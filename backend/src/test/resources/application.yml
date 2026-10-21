@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: apartment-manager-test
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;NON_KEYWORDS=DAY
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    open-in-view: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: https://example.invalid/.well-known/jwks.json
+app:
+  jwt:
+    signer-key: "test-only-signing-key-that-is-deliberately-long-enough-for-hs512-0123456789"
+    expiration-ms: 3600000
