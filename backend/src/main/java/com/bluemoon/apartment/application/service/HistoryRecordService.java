@@ -1,0 +1,85 @@
+package com.bluemoon.apartment.application.service;
+
+import com.bluemoon.apartment.api.response.HistoryRecordResponse;
+import com.bluemoon.apartment.application.mapping.ResponseMappers;
+import com.bluemoon.apartment.common.error.EntityNotFoundException;
+import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.domain.entity.HistoryRecord;
+import com.bluemoon.apartment.domain.repository.HistoryRecordRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Slf4j
+@Service
+public class HistoryRecordService {
+    private final HistoryRecordRepository records;
+
+    public HistoryRecordService(HistoryRecordRepository records) {
+        this.records = records;
+    }
+
+    /** Audit-trail write: validation fails fast, but a storage failure must not break the caller. */
+    @Transactional
+    public void recordAction(String entityType, Integer entityId, String actionType) {
+        if (entityType == null || entityType.isBlank()) {
+            throw new InvalidRequestException("Entity type cannot be empty");
+        }
+        if (entityId == null) {
+            throw new InvalidRequestException("Entity ID cannot be null");
+        }
+        if (actionType == null || actionType.isBlank()) {
+            throw new InvalidRequestException("Action type cannot be empty");
+        }
+        HistoryRecord record = HistoryRecord.builder()
+                .entityType(entityType)
+                .entityId(entityId)
+                .actionType(actionType)
+                .timestamp(LocalDateTime.now())
+                .build();
+        try {
+            records.save(record);
+            log.debug("Recorded action: {} on {}:{}", actionType, entityType, entityId);
+        } catch (RuntimeException ex) {
+            log.error("Failed to record history action", ex);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public HistoryRecordResponse getById(Integer id) {
+        return records.findById(id)
+                .map(ResponseMappers::toHistoryRecordResponse)
+                .orElseThrow(() -> new EntityNotFoundException("History record not found with id: " + id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<HistoryRecordResponse> listByEntityAndId(String entityType, Integer entityId) {
+        return records.findAllByEntityTypeAndEntityIdOrderByTimestampDesc(entityType, entityId).stream()
+                .map(ResponseMappers::toHistoryRecordResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<HistoryRecordResponse> listAll(Pageable pageable) {
+        return records.findAll(pageable).map(ResponseMappers::toHistoryRecordResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public List<HistoryRecordResponse> listByEntityType(String entityType) {
+        return records.findAllByEntityTypeOrderByTimestampDesc(entityType).stream()
+                .map(ResponseMappers::toHistoryRecordResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<HistoryRecordResponse> listByActionType(String actionType) {
+        return records.findAllByActionType(actionType).stream()
+                .map(ResponseMappers::toHistoryRecordResponse)
+                .toList();
+    }
+}
