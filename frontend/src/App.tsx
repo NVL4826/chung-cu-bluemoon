@@ -1,0 +1,53 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import Layout from './components/Layout';
+import PrivateRoute from './components/PrivateRoute';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import ForgotResetPage from './pages/ForgotResetPage';
+import DashboardPage from './pages/DashboardPage';
+import HouseholdPage from './pages/HouseholdPage';
+import ResidentPage from './pages/ResidentPage';
+import FeeManagementPage from './pages/FeeManagementPage';
+import UtilityBillPage from './pages/UtilityBillPage';
+import VehiclePage from './pages/VehiclePage';
+import VehicleFeePage from './pages/VehicleFeePage';
+import VehicleFeeConfigPage from './pages/VehicleFeeConfigPage';
+import DonationPage from './pages/DonationPage';
+import DonationCampaignPage from './pages/DonationCampaignPage';
+import PopulationChangePage from './pages/PopulationChangePage';
+import UserManagementPage from './pages/UserManagementPage';
+import HistoryPage from './pages/HistoryPage';
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotResetPage />} />
+      <Route
+        path="/"
+        element={(
+          <PrivateRoute>
+            <Layout />
+          </PrivateRoute>
+        )}
+      >
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="households" element={<HouseholdPage />} />
+        <Route path="residents" element={<ResidentPage />} />
+        <Route path="fees" element={<FeeManagementPage />} />
+        <Route path="utility-bills" element={<UtilityBillPage />} />
+        <Route path="vehicles" element={<VehiclePage />} />
+        <Route path="vehicle-fees" element={<VehicleFeePage />} />
+        <Route path="vehicle-fee-configs" element={<VehicleFeeConfigPage />} />
+        <Route path="donations" element={<DonationPage />} />
+        <Route path="donation-campaigns" element={<DonationCampaignPage />} />
+        <Route path="population-changes" element={<PopulationChangePage />} />
+        <Route path="users" element={<UserManagementPage />} />
+        <Route path="history" element={<HistoryPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
