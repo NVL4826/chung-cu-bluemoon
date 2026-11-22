@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react';
+import { householdService } from '../services/household.service';
+import { residentService } from '../services/household.service';
+import { donationCampaignService } from '../services/donation.service';
+import { populationChangeService } from '../services/populationChange.service';
+import { feeCollectionService } from '../services/fee.service';
+
+interface Stat {
+  label: string;
+  value: string;
+}
+
+export default function DashboardPage() {
+  const [stats, setStats] = useState<Stat[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const now = new Date();
+        const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const [households, residents, active, pending, feeStats] = await Promise.all([
+          householdService.list(0, 1),
+          residentService.list(0, 1),
+          donationCampaignService.listActive(),
+          populationChangeService.pending(),
+          feeCollectionService.statistics(month),
+        ]);
+        setStats([
+          { label: 'Households', value: String(households.totalElements) },
+          { label: 'Residents', value: String(residents.totalElements) },
+          { label: 'Active donation campaigns', value: String(active.length) },
+          { label: 'Pending population changes', value: String(pending.length) },
+          { label: `Fees expected (${month})`, value: String(feeStats.expectedAmount ?? 0) },
+          { label: `Fees collected (${month})`, value: String(feeStats.collectedAmount ?? 0) },
+          { label: `Collection rate (${month})`, value: `${feeStats.collectionRate ?? 0}%` },
+        ]);
+      } catch {
+        setError('Could not load dashboard data. Is the backend running and are you signed in?');
+      }
+    }
+    void load();
+  }, []);
+
+  return (
+    <div>
+      <h1 className="page-title">Dashboard</h1>
+      {error && <div className="error-box">{error}</div>}
+      <div className="card-grid">
+        {stats.map((stat) => (
+          <div className="stat-card" key={stat.label}>
+            <div className="value">{stat.value}</div>
+            <div className="label">{stat.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
