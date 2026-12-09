@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { authService } from '../services/auth.service';
 import { errorMessage } from '../services/api';
 import Field from '../components/Field';
