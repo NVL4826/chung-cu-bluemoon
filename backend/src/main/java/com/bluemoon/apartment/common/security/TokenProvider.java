@@ -4,12 +4,12 @@ import com.bluemoon.apartment.domain.vocabulary.UserRole;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.security.Key;
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.Date;
@@ -20,7 +20,7 @@ import java.util.Set;
 /** Issues and reads HS512 tokens carrying the username subject and a roles claim. */
 @Component
 public class TokenProvider {
-    private final Key signingKey;
+    private final SecretKey signingKey;
     private final long expirationMs;
 
     public TokenProvider(@Value("${app.jwt.signer-key}") String signerKey,
@@ -29,7 +29,7 @@ public class TokenProvider {
             throw new IllegalStateException(
                     "JWT signing key is not configured: set JWT_SECRET (app.jwt.signer-key)");
         }
-        this.signingKey = Keys.hmacShaKeyFor(signerKey.getBytes());
+        this.signingKey = Keys.hmacShaKeyFor(signerKey.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
     }
 
@@ -42,11 +42,11 @@ public class TokenProvider {
             }
         }
         return Jwts.builder()
-                .setSubject(username)
+                .subject(username)
                 .claim("roles", roleNames)
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plusMillis(expirationMs)))
-                .signWith(signingKey, SignatureAlgorithm.HS512)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusMillis(expirationMs)))
+                .signWith(signingKey, Jwts.SIG.HS512)
                 .compact();
     }
 
@@ -84,10 +84,10 @@ public class TokenProvider {
     }
 
     private Claims parseClaims(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(signingKey)
+        return Jwts.parser()
+                .verifyWith(signingKey)
                 .build()
-                .parseClaimsJws(token)
-                .getBody();
+                .parseSignedClaims(token)
+                .getPayload();
     }
 }

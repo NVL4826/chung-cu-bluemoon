@@ -11,10 +11,8 @@ import com.bluemoon.apartment.api.stats.DonationMonthStats;
 import com.bluemoon.apartment.domain.vocabulary.Gender;
 import com.bluemoon.apartment.domain.vocabulary.RelationshipType;
 import com.bluemoon.apartment.domain.vocabulary.UserRole;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
@@ -34,10 +32,8 @@ class DtoContractTest {
     private static final Validator VALIDATOR =
             Validation.buildDefaultValidatorFactory().getValidator();
 
-    private static final ObjectMapper MAPPER = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
+    // Jackson 3: JavaTime support is built into databind and dates serialize as ISO strings by default.
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
     private static Map<String, String> violationsOf(Object dto) {
         return VALIDATOR.validate(dto).stream()
