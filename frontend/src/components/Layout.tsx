@@ -1,0 +1,43 @@
+import { NavLink, Outlet } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+const LINKS: Array<[string, string]> = [
+  ['/dashboard', 'Dashboard'],
+  ['/households', 'Households'],
+  ['/residents', 'Residents'],
+  ['/fees', 'Fees'],
+  ['/utility-bills', 'Utility Bills'],
+  ['/vehicles', 'Vehicles'],
+  ['/vehicle-fees', 'Vehicle Fees'],
+  ['/vehicle-fee-configs', 'Vehicle Fee Configs'],
+  ['/donations', 'Donations'],
+  ['/donation-campaigns', 'Donation Campaigns'],
+  ['/population-changes', 'Population Changes'],
+  ['/users', 'Users'],
+  ['/history', 'History'],
+];
+
+export default function Layout() {
+  const { username, logout } = useAuth();
+  return (
+    <div className="layout">
+      <aside className="sidebar">
+        <div className="brand">Blue Moon</div>
+        <nav>
+          {LINKS.map(([to, label]) => (
+            <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          <span>{username ?? ''}</span>
+          <button type="button" className="btn secondary" onClick={logout}>Log out</button>
+        </div>
+      </aside>
+      <main className="content">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
