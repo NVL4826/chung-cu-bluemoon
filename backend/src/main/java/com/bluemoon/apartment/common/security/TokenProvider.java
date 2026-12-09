@@ -1,0 +1,93 @@
+package com.bluemoon.apartment.common.security;
+
+import com.bluemoon.apartment.domain.vocabulary.UserRole;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.security.Key;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Issues and reads HS512 tokens carrying the username subject and a roles claim. */
+@Component
+public class TokenProvider {
+    private final Key signingKey;
+    private final long expirationMs;
+
+    public TokenProvider(@Value("${app.jwt.signer-key}") String signerKey,
+                         @Value("${app.jwt.expiration-ms:86400000}") long expirationMs) {
+        if (signerKey == null || signerKey.isBlank()) {
+            throw new IllegalStateException(
+                    "JWT signing key is not configured: set JWT_SECRET (app.jwt.signer-key)");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(signerKey.getBytes());
+        this.expirationMs = expirationMs;
+    }
+
+    public String createToken(String username, Set<UserRole> roles) {
+        Instant now = Instant.now();
+        Set<String> roleNames = new HashSet<>();
+        if (roles != null) {
+            for (UserRole role : roles) {
+                roleNames.add(role.name());
+            }
+        }
+        return Jwts.builder()
+                .setSubject(username)
+                .claim("roles", roleNames)
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(now.plusMillis(expirationMs)))
+                .signWith(signingKey, SignatureAlgorithm.HS512)
+                .compact();
+    }
+
+    public String subjectOf(String token) {
+        return parseClaims(token).getSubject();
+    }
+
+    /** Roles recorded at issuance; unknown role names in the claim are ignored. */
+    public Set<UserRole> rolesOf(String token) {
+        List<?> raw = parseClaims(token).get("roles", List.class);
+        if (raw == null) {
+            return Collections.emptySet();
+        }
+        Set<UserRole> roles = new HashSet<>();
+        for (Object entry : raw) {
+            if (entry instanceof String name) {
+                try {
+                    roles.add(UserRole.valueOf(name));
+                } catch (IllegalArgumentException ignored) {
+                    // Unknown role name in claim: skip it rather than fail the request.
+                }
+            }
+        }
+        return roles;
+    }
+
+    public boolean isValid(String token) {
+        try {
+            Claims claims = parseClaims(token);
+            Date expiry = claims.getExpiration();
+            return expiry != null && expiry.after(Date.from(Instant.now()));
+        } catch (JwtException | IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private Claims parseClaims(String token) {
+        return Jwts.parserBuilder()
+                .setSigningKey(signingKey)
+                .build()
+                .parseClaimsJws(token)
+                .getBody();
+    }
+}
