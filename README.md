@@ -1,45 +1,45 @@
-# Blue Moon Apartment Manager
+# Blue Moon — Quản lý chung cư
 
-Spring Boot backend + React/TypeScript frontend for managing an apartment building:
-households, residents, population changes, fee types/collections, utility bills,
-vehicles and vehicle fees, donation campaigns and donations, users and audit history.
-Also exposes a GraphQL endpoint (`/graphql`) for household/donation queries and stats.
+Ứng dụng web quản lý chung cư: hộ gia đình, cư dân, thay đổi nhân khẩu, thu phí, hóa đơn điện nước, phương tiện, quyên góp, người dùng và lịch sử kiểm toán.
 
-## Requirements
+- Backend: Spring Boot, REST và GraphQL tại `/graphql`, cổng `8081`.
+- Frontend: React + TypeScript, cổng `3000`.
+- Cơ sở dữ liệu: MySQL 8.4. Môi trường phát triển có thể dùng H2 in-memory.
 
-- Java 25+ (Gradle toolchain tự tải JDK 25 qua foojay nếu máy chưa có)
-- Node.js 26+
-- MySQL 8.4 (or Docker Compose)
+## Yêu cầu
 
-> VS Code: install the **TypeScript 7** extension (`TypeScriptTeam.native-preview`)
-> so the editor's language server matches the `tsc` 7.0.2 used in CI.
+- Java 25 trở lên. Gradle tự tải Temurin 25 qua foojay nếu máy chưa có.
+- Node.js 26 trở lên.
+- MySQL 8.4: chỉ cần khi chạy backend với MySQL trực tiếp. Không cần khi dùng Docker Compose hoặc profile `local`.
 
-## Run with Docker Compose (backend + MySQL)
+## Chạy bằng Docker Compose
 
 ```bash
-export JWT_SECRET='<at least 64 characters>'
+export JWT_SECRET='<ít nhất 64 ký tự>'
 docker compose up --build
 ```
 
-Backend listens on `http://localhost:8081`. Mail is optional: set `MAIL_HOST`,
-`MAIL_USERNAME`, `MAIL_PASSWORD` to enable outbound mail.
+- `JWT_SECRET` là bắt buộc.
+- `MYSQL_ROOT_PASSWORD` mặc định là `root`, database là `bluemoon_db` tại `localhost:3306`.
+- Dịch vụ MySQL trong compose **không có volume**: dữ liệu bị mất khi xóa container. Không dùng cấu hình này cho dữ liệu thật.
+- Dừng dịch vụ: `docker compose down`.
 
-## Chạy local không cần MySQL
+## Chạy local
+
+Backend với H2 in-memory (không cần MySQL, schema tự tạo mỗi lần chạy, dữ liệu mất khi tắt ứng dụng):
 
 ```bash
 cd backend
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
-H2 in-memory, schema tự tạo. Truy cập `/h2-console` để xem DB.
+H2 Console: `http://localhost:8081/h2-console`. Profile này dùng secret mẫu chỉ cho phát triển; không dùng ngoài môi trường local.
 
-## Run locally
-
-Backend:
+Backend với MySQL:
 
 ```bash
 cd backend
-export JWT_SECRET='<at least 64 characters>'
+export JWT_SECRET='<ít nhất 64 ký tự>'
 ./gradlew bootRun
 ```
 
@@ -48,15 +48,33 @@ Frontend:
 ```bash
 cd frontend
 npm install
-npm run dev    # http://localhost:3000
+npm run dev
 ```
 
-Configuration is entirely through environment variables (see
-`backend/src/main/resources/application.yml`); no credentials are stored in the repo.
+Truy cập `http://localhost:3000`.
 
-## Tests
+## Biến môi trường
 
-- Backend: `cd backend && ./gradlew test`
-- Frontend: `cd frontend && npm run build` (type-check + production build)
+| Biến | Ý nghĩa | Mặc định |
+|---|---|---|
+| `JWT_SECRET` | Khóa ký token JWT, tối thiểu 64 ký tự. Bắt buộc trừ profile `local`. | — |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Kết nối MySQL | `jdbc:mysql://localhost:3306/bluemoon_db`, `root`, rỗng |
+| `JWT_EXPIRATION_MS` | Thời hạn token (ms) | `86400000` |
+| `PORT` | Cổng backend | `8081` |
+| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Gửi mail; không đặt thì tắt tính năng mail | — |
+| `MYSQL_ROOT_PASSWORD` | Mật khẩu MySQL của compose | `root` |
 
-See `Testing.md` for a summary of the test coverage.
+Không lưu thông tin đăng nhập trong mã nguồn; cấu hình nằm tại `backend/src/main/resources/application.yml`.
+
+## Kiểm thử
+
+```bash
+cd backend && ./gradlew test
+cd frontend && npm run build && npm test
+```
+
+Mô tả phạm vi kiểm thử: xem `Testing.md`.
+
+## Lưu ý phát triển
+
+VS Code cần extension **TypeScript 7** (`TypeScriptTeam.native-preview`) để bộ kiểm tra kiểu khớp với `tsc` 7.0.2 dùng trong CI.
