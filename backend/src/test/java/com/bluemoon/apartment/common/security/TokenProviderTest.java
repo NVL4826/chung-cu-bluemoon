@@ -2,7 +2,6 @@ package com.bluemoon.apartment.common.security;
 
 import com.bluemoon.apartment.domain.vocabulary.UserRole;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
 
@@ -59,11 +58,11 @@ class TokenProviderTest {
     @Test
     void unknownRoleNamesAreIgnored() {
         String token = Jwts.builder()
-                .setSubject("carol")
+                .subject("carol")
                 .claim("roles", List.of("WIZARD", "USER"))
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + 60_000))
-                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes()), SignatureAlgorithm.HS512)
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes()), Jwts.SIG.HS512)
                 .compact();
 
         assertEquals(Set.of(UserRole.USER), provider.rolesOf(token));
