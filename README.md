@@ -8,8 +8,11 @@ Also exposes a GraphQL endpoint (`/graphql`) for household/donation queries and 
 ## Requirements
 
 - Java 17+
-- Node.js 18+
+- Node.js 26+
 - MySQL 8.0 (or Docker Compose)
+
+> VS Code: install the **TypeScript 7** extension (`TypeScriptTeam.native-preview`)
+> so the editor's language server matches the `tsc` 7.0.2 used in CI.
 
 ## Run with Docker Compose (backend + MySQL)
 
