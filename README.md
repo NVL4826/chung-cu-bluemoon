@@ -7,9 +7,9 @@ Also exposes a GraphQL endpoint (`/graphql`) for household/donation queries and 
 
 ## Requirements
 
-- Java 17+
+- Java 25+ (Gradle toolchain tự tải JDK 25 qua foojay nếu máy chưa có)
 - Node.js 26+
-- MySQL 8.0 (or Docker Compose)
+- MySQL 8.4 (or Docker Compose)
 
 > VS Code: install the **TypeScript 7** extension (`TypeScriptTeam.native-preview`)
 > so the editor's language server matches the `tsc` 7.0.2 used in CI.

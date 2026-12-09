@@ -38,7 +38,7 @@ class ApiErrorHandlerTest {
     void missingResourceIs404Not500() {
         var response = handler.onMissingResource(
                 new org.springframework.web.servlet.resource.NoResourceFoundException(
-                        org.springframework.http.HttpMethod.GET, "/nope"));
+                        org.springframework.http.HttpMethod.GET, "/nope", "/nope"));
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertEquals("Resource not found", response.getBody().message());

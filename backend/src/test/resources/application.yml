@@ -10,11 +10,6 @@ spring:
       ddl-auto: create-drop
     show-sql: false
     open-in-view: false
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          jwk-set-uri: https://example.invalid/.well-known/jwks.json
 app:
   jwt:
     signer-key: "test-only-signing-key-that-is-deliberately-long-enough-for-hs512-0123456789"
