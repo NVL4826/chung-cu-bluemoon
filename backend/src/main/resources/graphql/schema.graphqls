@@ -1,0 +1,162 @@
+type Query {
+  searchHouseholds(keyword: String!): [Household]
+  getHouseholdById(id: ID!): Household
+  getHouseholdByCode(code: String!): Household
+
+  getDonationsByHousehold(householdId: ID!): [Donation]
+  getDonationsByCampaign(campaignId: ID!): [Donation]
+
+  getHouseholdDonationStatsByMonth(month: Int!, year: Int!): HouseholdDonationStats
+  getDonationTotalByMonth(month: Int!, year: Int!): DonationTotalStats
+  getDonationStatsByType(startDate: String!, endDate: String!): [DonationCampaignStats]
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum RelationshipType {
+  OWNER
+  SPOUSE
+  CHILD
+  PARENT
+  SIBLING
+  GRANDPARENT
+  GRANDCHILD
+  RELATIVE
+  OTHER
+}
+
+enum ChangeType {
+  MOVE_IN
+  MOVE_OUT
+  TEMPORARY_RESIDENCE
+  TEMPORARY_ABSENCE
+  BIRTH
+  DEATH
+  CHANGE_INFO
+}
+
+type Household {
+  id: ID!
+  householdCode: String!
+  apartmentNumber: String!
+  areaM2: Float!
+  address: String!
+  ownerName: String!
+  phoneNumber: String!
+  registrationDate: String
+  residentCount: Int
+  createdAt: String
+  residents: [Resident]
+  members: [Resident]
+  donations: [Donation]
+  feeCollections: [FeeCollection]
+  populationChanges: [PopulationChange]
+}
+
+type Resident {
+  id: ID!
+  householdId: Int!
+  householdCode: String
+  fullName: String!
+  dateOfBirth: String
+  gender: Gender
+  idCardNumber: String
+  relationshipWithOwner: RelationshipType
+  isOwner: Boolean
+  createdAt: String
+}
+
+type FeeCollection {
+  id: ID!
+  householdId: Int!
+  householdCode: String
+  apartmentNumber: String
+  feeTypeId: Int!
+  feeTypeName: String
+  yearMonth: String
+  amount: Float!
+  isPaid: Boolean
+  paidDate: String
+  paidBy: String
+  collectedBy: String
+  createdBy: String
+  createdAt: String
+}
+
+type PopulationChange {
+  id: ID!
+  residentId: Int!
+  residentName: String
+  householdId: Int!
+  householdCode: String
+  changeType: ChangeType
+  startDate: String
+  endDate: String
+  reason: String
+  destinationAddress: String
+  sourceAddress: String
+  isApproved: Boolean
+  createdAt: String
+}
+
+type DonationCampaign {
+  id: ID!
+  name: String!
+  description: String!
+  startDate: String
+  endDate: String
+  targetAmount: Float
+  totalDonated: Float
+  createdAt: String
+}
+
+type Donation {
+  id: ID!
+  householdId: Int!
+  householdCode: String
+  apartmentNumber: String
+  donationCampaignId: Int!
+  campaignName: String
+  amount: Float!
+  donationDate: String
+  createdBy: String
+  createdAt: String
+}
+
+type HouseholdDonationDetail {
+  householdId: Int!
+  householdCode: String
+  apartmentNumber: String
+  totalAmount: Float!
+  donationCount: Int!
+}
+
+type HouseholdDonationStats {
+  month: Int!
+  year: Int!
+  householdDetails: [HouseholdDonationDetail]
+  totalAmount: Float!
+  totalDonations: Int!
+  participatingHouseholds: Int!
+}
+
+type DonationTotalStats {
+  month: Int!
+  year: Int!
+  totalAmount: Float!
+  totalDonations: Int!
+  uniqueDonors: Int!
+  averageAmount: Float!
+}
+
+type DonationCampaignStats {
+  campaignId: ID!
+  campaignName: String!
+  totalAmount: Float!
+  donorCount: Int!
+  averageAmount: Float!
+}
