@@ -53,6 +53,10 @@ npm run dev
 
 Truy cập `http://localhost:3000`.
 
+## Chạy dự án
+
+Xem hướng dẫn đầy đủ tại [HUONG-DAN-CHAY.md](HUONG-DAN-CHAY.md).
+
 ## Biến môi trường
 
 | Biến | Ý nghĩa | Mặc định |
