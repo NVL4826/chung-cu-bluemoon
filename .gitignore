@@ -1,6 +1,10 @@
 # Dependencies
 node_modules/
 
+# Docs — PDF/DOCX tham khảo nặng, giữ trên máy, không commit
+docs/*.pdf
+docs/*.docx
+
 # Build outputs
 build/
 target/
@@ -33,3 +37,7 @@ Thumbs.db
 # Test / coverage
 coverage/
 .nyc_output/
+
+# AI
+.codegraph/
+opencode.json
