@@ -15,7 +15,6 @@ import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../i18n/LocaleContext';
 import type { Dictionary } from '../i18n/dictionary';
 import LanguageSwitcher from './LanguageSwitcher';
-import { landingPathForToken } from '../services/tokenClaims';
 
 type GroupKey = keyof Dictionary['menuGroups'];
 
@@ -71,7 +70,7 @@ const LINKS: LinkItem[] = [
 ];
 
 export default function Layout() {
-  const { username, logout, isAdmin, mustChangePassword, token } = useAuth();
+  const { username, logout, isAdmin, mustChangePassword } = useAuth();
   const navigate = useNavigate();
   const { t } = useLocale();
   const location = useLocation();
