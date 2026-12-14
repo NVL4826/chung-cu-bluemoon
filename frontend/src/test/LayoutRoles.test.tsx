@@ -17,9 +17,9 @@ function tokenWithRoles(roles: string[]): string {
   return `header.${payload}.signature`;
 }
 
-function renderLayout() {
+function renderLayout(path = '/') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
         <Layout />
       </AuthProvider>
@@ -53,6 +53,35 @@ describe('Layout role-based menu (FE-6)', () => {
     for (const label of ['Dashboard', 'Vehicles', 'Users', 'Households', 'Complaints']) {
       expect(screen.queryByRole('link', { name: label })).toBeNull();
     }
+  });
+
+  it('UX-1: admin sidebar is grouped by area and header shows breadcrumb, account and logout', () => {
+    localStorage.clear();
+    localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
+    localStorage.setItem('auth_username', 'root.admin@example.com');
+    renderLayout('/households');
+
+    for (const group of ['Overview', 'Residents', 'Billing', 'Vehicles', 'Donations', 'Statistics', 'System']) {
+      // Nhãn nhóm có thể trùng tên link con (Vehicles/Donations) nên dùng getAllByText.
+      expect(screen.getAllByText(group).length).toBeGreaterThanOrEqual(1);
+    }
+    // Breadcrumb ở header: nhóm > trang hiện tại (Households cũng là link menu).
+    expect(screen.getAllByText('Households').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('root.admin@example.com')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+  });
+
+  it('UX-1: resident sees no empty admin groups, only own groups', () => {
+    localStorage.clear();
+    localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
+    renderLayout('/profile');
+
+    for (const group of ['Vehicles', 'Donations', 'Operations', 'System']) {
+      expect(screen.getAllByText(group).length).toBeGreaterThanOrEqual(1);
+    }
+    expect(screen.queryByText('Billing')).toBeNull();
+    expect(screen.queryByText('Statistics')).toBeNull();
+    expect(screen.queryByText('Overview')).toBeNull();
   });
 
   it('admin sees the management menus', () => {

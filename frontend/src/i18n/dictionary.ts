@@ -11,9 +11,13 @@ export interface Dictionary {
     donationCampaigns: string; populationChanges: string; residencyProfiles: string;
     complaints: string; notifications: string; profile: string; users: string; history: string;
   };
+  menuGroups: {
+    overview: string; residents: string; billing: string; vehicles: string;
+    donations: string; operations: string; statistics: string; system: string;
+  };
   common: {
     logout: string; edit: string; delete: string; actions: string;
-    noRecords: string; language: string;
+    noRecords: string; language: string; back: string;
   };
   auth: {
     signInSubtitle: string; username: string; password: string; signIn: string;
@@ -39,9 +43,13 @@ export const en: Dictionary = {
     residencyProfiles: 'Residency Profiles', complaints: 'Complaints',
     notifications: 'Notifications', profile: 'Profile', users: 'Users', history: 'History',
   },
+  menuGroups: {
+    overview: 'Overview', residents: 'Residents', billing: 'Billing', vehicles: 'Vehicles',
+    donations: 'Donations', operations: 'Operations', statistics: 'Statistics', system: 'System',
+  },
   common: {
     logout: 'Log out', edit: 'Edit', delete: 'Delete', actions: 'Actions',
-    noRecords: 'No records yet.', language: 'Language',
+    noRecords: 'No records yet.', language: 'Language', back: 'Back',
   },
   auth: {
     signInSubtitle: 'Apartment management — sign in', username: 'Username',
@@ -67,9 +75,13 @@ export const vi: Dictionary = {
     residencyProfiles: 'Hồ sơ cư trú', complaints: 'Khiếu nại', notifications: 'Thông báo',
     profile: 'Hồ sơ', users: 'Người dùng', history: 'Lịch sử',
   },
+  menuGroups: {
+    overview: 'Tổng quan', residents: 'Dân cư', billing: 'Thu phí', vehicles: 'Phương tiện',
+    donations: 'Đóng góp', operations: 'Vận hành', statistics: 'Thống kê', system: 'Hệ thống',
+  },
   common: {
     logout: 'Đăng xuất', edit: 'Sửa', delete: 'Xóa', actions: 'Thao tác',
-    noRecords: 'Chưa có bản ghi nào.', language: 'Ngôn ngữ',
+    noRecords: 'Chưa có bản ghi nào.', language: 'Ngôn ngữ', back: 'Quay lại',
   },
   auth: {
     signInSubtitle: 'Quản lý chung cư — đăng nhập', username: 'Tên đăng nhập',
