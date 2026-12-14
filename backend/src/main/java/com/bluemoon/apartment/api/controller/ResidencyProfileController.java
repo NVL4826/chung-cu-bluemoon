@@ -39,7 +39,16 @@ public class ResidencyProfileController {
             String agencyName,
             String documentNumber,
             Boolean includeContact,
-            Boolean includeChangeReason) {
+            Boolean includeChangeReason,
+            // C3 (UC015): CSV (bảng tính) hoặc PRINT (bản in); trống mặc định CSV.
+            String format) {
+
+        public ExportRequest(String scope, Integer apartmentId, Integer householdId, Integer residentId,
+                             LocalDate fromDate, LocalDate toDate, String agencyName, String documentNumber,
+                             Boolean includeContact, Boolean includeChangeReason) {
+            this(scope, apartmentId, householdId, residentId, fromDate, toDate, agencyName, documentNumber,
+                    includeContact, includeChangeReason, null);
+        }
     }
 
     @GetMapping
@@ -53,9 +62,11 @@ public class ResidencyProfileController {
             @RequestParam(required = false) String agencyName,
             @RequestParam(required = false) String documentNumber,
             @RequestParam(defaultValue = "true") boolean includeContact,
-            @RequestParam(defaultValue = "false") boolean includeChangeReason) {
+            @RequestParam(defaultValue = "false") boolean includeChangeReason,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
         return ResponseEntity.ok(ApiResponse.ok(profiles.build(scope, apartmentId, householdId, residentId,
-                fromDate, toDate, agencyName, documentNumber, includeContact, includeChangeReason)));
+                fromDate, toDate, agencyName, documentNumber, includeContact, includeChangeReason, page, size)));
     }
 
     @PostMapping("/export")
@@ -64,6 +75,13 @@ public class ResidencyProfileController {
         ResidencyProfile profile = profiles.build(request.scope(), request.apartmentId(), request.householdId(),
                 request.residentId(), request.fromDate(), request.toDate(), request.agencyName(),
                 request.documentNumber(), includeContact, Boolean.TRUE.equals(request.includeChangeReason()));
+        if ("PRINT".equalsIgnoreCase(request.format() == null ? "" : request.format().trim())) {
+            byte[] text = profiles.exportPrint(profile, includeContact);
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"residency-profile.txt\"")
+                    .contentType(new MediaType("text", "plain", StandardCharsets.UTF_8))
+                    .body(text);
+        }
         byte[] csv = profiles.exportCsv(profile, includeContact);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"residency-profile.csv\"")

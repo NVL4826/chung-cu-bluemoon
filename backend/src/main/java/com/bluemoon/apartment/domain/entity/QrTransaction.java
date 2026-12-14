@@ -1,7 +1,9 @@
 package com.bluemoon.apartment.domain.entity;
 
 import com.bluemoon.apartment.domain.vocabulary.QrTransactionStatus;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -67,6 +69,13 @@ public class QrTransaction {
     @ManyToOne
     @JoinColumn(name = "payment_record_id")
     private PaymentRecord paymentRecord;
+
+    /** C3 (UC042): các Khoản thu người dùng chọn khi tạo QR hoá đơn (trống = toàn bộ khoản chưa nộp như cũ). */
+    @ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+    @CollectionTable(name = "qr_transaction_fee_collections", joinColumns = @JoinColumn(name = "qr_transaction_id"))
+    @Column(name = "fee_collection_id")
+    @Builder.Default
+    private java.util.List<Integer> feeCollectionIds = new java.util.ArrayList<>();
 
     @CreationTimestamp
     private LocalDateTime createdAt;

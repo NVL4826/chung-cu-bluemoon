@@ -70,7 +70,17 @@ public record ResidencyProfile(
             LocalDate plannedEndDate,
             String departureChange,
             LocalDate departureDate,
-            List<ChangeRow> changes) {
+            List<ChangeRow> changes,
+            // C3 (UC015): ngày bắt đầu đợt tạm trú/tạm vắng đang mở tại cuối kỳ (null khi không có đợt mở).
+            LocalDate currentTemporaryStart) {
+
+        public MemberRow(Integer residentId, String fullName, Integer birthYear, String gender,
+                         String phoneNumber, String email, LocalDate joinedAt, boolean head,
+                         String statusAtEnd, LocalDate plannedEndDate, String departureChange,
+                         LocalDate departureDate, List<ChangeRow> changes) {
+            this(residentId, fullName, birthYear, gender, phoneNumber, email, joinedAt, head, statusAtEnd,
+                    plannedEndDate, departureChange, departureDate, changes, null);
+        }
     }
 
     public record ChangeRow(

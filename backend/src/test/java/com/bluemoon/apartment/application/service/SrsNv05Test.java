@@ -157,7 +157,7 @@ class SrsNv05Test {
     void plateNormalizedAndUniqueOnlyAmongSendingOrPending() {
         Fixture f = new Fixture();
         Vehicle vehicle = create(f.vehicleService, f, " 29a 111-11 ", VehicleType.CAR);
-        assertEquals("29A11111", vehicle.getLicensePlate());
+        assertEquals("29a 111-11", vehicle.getLicensePlate()); // BR-NV05-02: lưu dạng thô đã cắt đầu/cuối
         assertEquals(VehicleStatus.SENDING, vehicle.getStatus());
         assertTrue(vehicle.getIsActive());
         assertEquals("resident1", vehicle.getCreatedBy());
@@ -167,8 +167,10 @@ class SrsNv05Test {
         assertThrows(InvalidRequestException.class,
                 () -> f.vehicleService.registerByResident(
                         new ResidentVehicleRegisterRequest(1, "29a-11111", VehicleType.MOTORBIKE)));
+        // C3/BR-NV05-02: khoá sau chuẩn hoá chỉ cần 1-15 ký tự (bỏ tối thiểu 4 ký tự); ký tự ngoài
+        // chữ/số/khoảng trắng/gạch ngang vẫn bị chặn.
         assertThrows(InvalidRequestException.class,
-                () -> f.vehicleService.create(new VehicleRequest(1, "AB", VehicleType.CAR, null)));
+                () -> f.vehicleService.create(new VehicleRequest(1, "29A@111", VehicleType.CAR, null)));
         assertThrows(InvalidRequestException.class,
                 () -> f.vehicleService.create(new VehicleRequest(1, "ABCDEFGHIJKLMNOPQ", VehicleType.CAR, null)));
 
@@ -178,7 +180,7 @@ class SrsNv05Test {
                 new ResidentVehicleRegisterRequest(1, "29A-11111", VehicleType.CAR, null)));
         var again = f.vehicleService.registerByResident(
                 new ResidentVehicleRegisterRequest(1, "29A-11111", VehicleType.CAR, true));
-        assertEquals("29A11111", again.licensePlate());
+        assertEquals("29A-11111", again.licensePlate());
         assertEquals(VehicleStatus.PENDING_VERIFICATION, again.status());
         assertEquals(0, f.vehicles.stream().filter(v -> v.getStatus() == VehicleStatus.SENDING).count());
         assertEquals(1, f.vehicles.stream().filter(v -> v.getStatus() == VehicleStatus.STOPPED).count());
@@ -347,11 +349,11 @@ class SrsNv05Test {
 
         var sending = f.vehicleService.search(VehicleStatus.SENDING, null, null);
         assertEquals(1, sending.size());
-        assertEquals("29A30002", sending.get(0).licensePlate());
+        assertEquals("29A-30002", sending.get(0).licensePlate());
 
         var byPlate = f.vehicleService.search(null, null, "29a-30001");
         assertEquals(1, byPlate.size());
-        assertEquals("29A30001", byPlate.get(0).licensePlate());
+        assertEquals("29A-30001", byPlate.get(0).licensePlate());
 
         var byType = f.vehicleService.search(null, VehicleType.MOTORBIKE, null);
         assertEquals(1, byType.size());
@@ -418,7 +420,7 @@ class SrsNv05Test {
                 new ResidentVehicleRegisterRequest(1, "31A-11111", VehicleType.CAR));
         var edited = f.vehicleService.residentUpdate(pending.id(),
                 new VehicleRequest(1, "31a-22222", VehicleType.MOTORBIKE, null));
-        assertEquals("31A22222", edited.licensePlate());
+        assertEquals("31a-22222", edited.licensePlate());
         assertEquals(VehicleType.MOTORBIKE, edited.type());
 
         f.vehicleService.verify(pending.id(), true, null);
@@ -459,12 +461,12 @@ class SrsNv05Test {
         Fixture f = new Fixture();
         Vehicle vehicle = create(f.vehicleService, f, "29A-12321", VehicleType.CAR);
         verify(f.historyMock).recordAction("Vehicle", vehicle.getId(), "CREATE",
-                "licensePlate: -> 29A12321; type: -> CAR; status: -> SENDING");
+                "licensePlate: -> 29A-12321; type: -> CAR; status: -> SENDING");
 
         f.vehicleService.update(vehicle.getId(),
                 new VehicleRequest(1, "29A-12322", VehicleType.MOTORBIKE, null));
         verify(f.historyMock).recordAction("Vehicle", vehicle.getId(), "UPDATE",
-                "licensePlate: 29A12321 -> 29A12322; type: CAR -> MOTORBIKE; household: 1 -> 1");
+                "licensePlate: 29A-12321 -> 29A-12322; type: CAR -> MOTORBIKE; household: 1 -> 1");
 
         f.vehicleService.stopSending(vehicle.getId(), "sold");
         verify(f.historyMock).recordAction("Vehicle", vehicle.getId(), "STOP_SENDING",

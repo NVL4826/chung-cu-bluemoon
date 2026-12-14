@@ -49,6 +49,10 @@ public class QrPaymentService {
     private final AccountScope accountScope;
     private final HistoryRecordService history;
 
+    /** C3 (UC042): token kênh callback cổng (cấu hình qr.callback-token); trống = kênh gateway chưa bật. */
+    @org.springframework.beans.factory.annotation.Value("${qr.callback-token:}")
+    private String callbackToken;
+
     public QrPaymentService(QrTransactionRepository qrTransactions, InvoiceRepository invoices,
                             FeeCollectionRepository collections, DonationRepository donations,
                             PaymentService payments, AccountScope accountScope) {
@@ -83,6 +87,14 @@ public class QrPaymentService {
     }
 
     public QrTransactionResponse createForInvoice(Integer invoiceId) {
+        return createForInvoice(invoiceId, null);
+    }
+
+    /**
+     * C3 (UC042): tạo QR cho một hoặc nhiều Khoản thu đã chọn của hoá đơn; danh sách trống/null giữ
+     * hành vi cũ (toàn bộ khoản chưa nộp). Mã giao dịch cổng được lưu ngay khi tạo.
+     */
+    public QrTransactionResponse createForInvoice(Integer invoiceId, List<Integer> feeCollectionIds) {
         Invoice invoice = invoices.findById(invoiceId)
                 .orElseThrow(() -> new EntityNotFoundException("Invoice not found with id: " + invoiceId));
         accountScope.requireHouseholdAccess(invoice.getHousehold().getId());
@@ -97,16 +109,35 @@ public class QrPaymentService {
         if (unpaid.isEmpty()) {
             throw new InvalidRequestException("Invoice has no unpaid fee items");
         }
-        long amountVnd = unpaid.stream().mapToLong(c -> Math.round(c.getAmount())).sum();
+        List<FeeCollection> selected = unpaid;
+        if (feeCollectionIds != null && !feeCollectionIds.isEmpty()) {
+            if (Set.copyOf(feeCollectionIds).size() != feeCollectionIds.size()) {
+                throw new InvalidRequestException("Duplicate fee collections in QR payment");
+            }
+            selected = unpaid.stream().filter(c -> feeCollectionIds.contains(c.getId())).toList();
+            if (selected.size() != feeCollectionIds.size()) {
+                throw new InvalidRequestException(
+                        "Selected fee collections must be unpaid items of this invoice");
+            }
+        }
+        long amountVnd = selected.stream().mapToLong(c -> Math.round(c.getAmount())).sum();
+        List<Integer> selectedIds = selected.stream().map(FeeCollection::getId).toList();
         QrTransaction saved = qrTransactions.save(QrTransaction.builder()
                 .invoice(invoice)
                 .amountVnd(amountVnd)
                 .status(QrTransactionStatus.PENDING)
+                .gatewayTxCode(newGatewayTxCode())
+                .feeCollectionIds(new java.util.ArrayList<>(selectedIds))
                 .expiresAt(LocalDateTime.now().plusMinutes(10))
                 .build());
         record(saved, "CREATE_QR", "invoiceId: -> " + invoiceId + "; amountVnd: -> " + amountVnd
-                + "; status: -> PENDING");
+                + "; items: -> " + selectedIds + "; status: -> PENDING");
         return toResponse(saved);
+    }
+
+    /** Mã giao dịch cổng lưu ngay khi tạo (callback về sau đối chiếu/khớp mã này). */
+    private String newGatewayTxCode() {
+        return "QR-" + java.util.UUID.randomUUID().toString().substring(0, 12).toUpperCase(java.util.Locale.ROOT);
     }
 
     public QrTransactionResponse createForDonation(Integer donationId) {
@@ -136,6 +167,7 @@ public class QrPaymentService {
                 .donation(donation)
                 .amountVnd(Math.round(donation.getAmount()))
                 .status(QrTransactionStatus.PENDING)
+                .gatewayTxCode(newGatewayTxCode())
                 .expiresAt(LocalDateTime.now().plusMinutes(10))
                 .build());
         record(saved, "CREATE_QR", "donationId: -> " + donationId + "; amountVnd: -> " + saved.getAmountVnd()
@@ -143,13 +175,31 @@ public class QrPaymentService {
         return toResponse(saved);
     }
 
-    /** Xử lý callback giả lập từ cổng theo bảng quyết định ba biến ở javadoc lớp. */
+    /** Xử lý callback giả lập từ cổng theo bảng quyết định ba biến ở javadoc lớp (kênh người dùng đăng nhập). */
     public QrTransactionResponse confirm(Integer qrId, QrConfirmRequest request) {
+        return doConfirm(qrId, request, true);
+    }
+
+    /**
+     * C3 (UC042): nhánh xác thực callback riêng cho cổng thanh toán — đối chiếu token chia sẻ
+     * cấu hình (qr.callback-token) thay cho phiên đăng nhập/phạm vi hộ; logic bảng quyết định dùng chung.
+     */
+    public QrTransactionResponse confirmFromGateway(Integer qrId, QrConfirmRequest request, String presentedToken) {
+        if (callbackToken == null || callbackToken.isBlank()) {
+            throw new InvalidRequestException("QR gateway callback channel is not configured");
+        }
+        if (presentedToken == null || !callbackToken.equals(presentedToken)) {
+            throw new com.bluemoon.apartment.common.error.UnauthenticatedException("Invalid QR callback token");
+        }
+        return doConfirm(qrId, request, false);
+    }
+
+    private QrTransactionResponse doConfirm(Integer qrId, QrConfirmRequest request, boolean checkHouseholdScope) {
         QrTransaction qr = load(qrId);
         Integer householdId = qr.getInvoice() != null
                 ? qr.getInvoice().getHousehold().getId()
                 : qr.getDonation() == null ? null : qr.getDonation().getHousehold().getId();
-        if (householdId != null) {
+        if (checkHouseholdScope && householdId != null) {
             accountScope.requireHouseholdAccess(householdId);
         }
         if (qr.getStatus() != QrTransactionStatus.PENDING) {
@@ -160,7 +210,9 @@ public class QrPaymentService {
         boolean gatewaySuccess = Boolean.TRUE.equals(request.gatewaySuccess());
         qr.setGatewaySuccess(gatewaySuccess);
         qr.setGatewayPaidAt(paidAt);
-        qr.setGatewayTxCode(request.gatewayTxCode());
+        if (request.gatewayTxCode() != null && !request.gatewayTxCode().isBlank()) {
+            qr.setGatewayTxCode(request.gatewayTxCode());
+        }
 
         String confirmDetails = "gatewayTxCode: -> " + qr.getGatewayTxCode();
         if (!gatewaySuccess) {
@@ -225,9 +277,12 @@ public class QrPaymentService {
 
     private void apply(QrTransaction qr) {
         if (qr.getInvoice() != null) {
+            // C3 (UC042): chỉ áp đúng các Khoản thu đã chọn lúc tạo QR (giao dịch cũ không chọn thì toàn bộ chưa nộp).
+            List<Integer> wanted = qr.getFeeCollectionIds() == null ? List.of() : qr.getFeeCollectionIds();
             List<Integer> unpaidIds = collections.findAllByFeeBatchId(qr.getInvoice().getFeeBatch().getId()).stream()
                     .filter(c -> c.getHousehold().getId().equals(qr.getInvoice().getHousehold().getId()))
                     .filter(c -> !Boolean.TRUE.equals(c.getVoided()) && !Boolean.TRUE.equals(c.getIsPaid()))
+                    .filter(c -> wanted.isEmpty() || wanted.contains(c.getId()))
                     .map(FeeCollection::getId)
                     .toList();
             PaymentRecord payment = payments.applyToInvoice(qr.getInvoice(), unpaidIds,

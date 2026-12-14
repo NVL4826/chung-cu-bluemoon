@@ -58,6 +58,15 @@ public class DonationController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Donations retrieved successfully", donations.listByCampaign(campaignId)));
     }
 
+    /** UC044: hộ đã đăng ký chưa nộp trong đợt (lọc tùy chọn số căn/chủ hộ). */
+    @GetMapping("/campaign/{campaignId}/registered-unpaid")
+    public ResponseEntity<ApiResponse<List<DonationResponse>>> listRegisteredUnpaid(@PathVariable Integer campaignId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String apartmentNumber,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String headName) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donations retrieved successfully",
+                donations.listRegisteredUnpaid(campaignId, apartmentNumber, headName)));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<DonationResponse>> update(@PathVariable Integer id,
                                                                @Valid @RequestBody DonationRequest request) {

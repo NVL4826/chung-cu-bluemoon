@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -261,12 +262,17 @@ class SrsNv03Test {
         var draft = f.service.createDraft(f.request(YearMonth.of(2026, 5)));
         f.service.issue(draft.id());
         var replacement = f.service.replace(draft.id());
-        assertTrue(f.collections.get(0).getVoided());
-        assertEquals(FeeBatchStatus.CLOSED, f.batches.get(0).getStatus());
-        assertEquals(replacement.id(), f.batches.get(0).getReplacedByBatchId());
-        // Đợt thay thế phát hành lại được vì khoản vô hiệu không còn tính trùng.
+        // C3 (UC034): tạo nháp thay thế chưa vô hiệu khoản chưa nộp và chưa đóng đợt gốc.
+        assertFalse(f.collections.get(0).getVoided());
+        assertEquals(FeeBatchStatus.ISSUED, f.batches.get(0).getStatus());
+        assertNull(f.batches.get(0).getReplacedByBatchId());
+        // Phát hành đợt thay thế mới vô hiệu khoản chưa nộp của đợt gốc và đóng đợt gốc.
         var issued = f.service.issue(replacement.id());
         assertEquals(FeeBatchStatus.ISSUED, issued.status());
+        assertTrue(f.collections.stream().filter(c -> c.getFeeBatch().getId().equals(draft.id()))
+                .allMatch(c -> c.getVoided()));
+        assertEquals(FeeBatchStatus.CLOSED, f.batches.get(0).getStatus());
+        assertEquals(replacement.id(), f.batches.get(0).getReplacedByBatchId());
     }
 
     // ---------- UC033: cấu hình theo cách tính dự kiến của loại ----------

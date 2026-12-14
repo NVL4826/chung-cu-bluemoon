@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -106,6 +107,12 @@ public class PopulationChangeService {
                         + "; startDate: " + start
                         + (request.endDate() == null ? "" : "; endDate: " + request.endDate())
                         + "; reason: " + reason);
+        // C3 (UC009 luồng 4c/4i): biến động chuyển đi/mất của chủ hộ xử lý chủ hộ/hộ ngay trong
+        // cùng thao tác (biến động mất được ghi trước; người còn lại không bị ghi chuyển đi thay).
+        if ((request.changeType() == ChangeType.MOVE_OUT || request.changeType() == ChangeType.DEATH)
+                && Boolean.TRUE.equals(resident.getIsOwner())) {
+            resolveHeadDeparture(request, resident, household, start, reason);
+        }
         return ResponseMappers.toPopulationChangeResponse(saved);
     }
 
@@ -168,6 +175,127 @@ public class PopulationChangeService {
         return ResponseMappers.toPopulationChangeResponse(saved);
     }
 
+    /**
+     * C3 (UC009 luồng 4c/4i + UC008): xử lý chủ hộ khi chủ hộ chuyển đi/mất trong cùng giao dịch —
+     * chọn chủ hộ mới đủ 18 tuổi không thuộc đợt tạm trú mở từ ngoài hộ, hoặc ghi chuyển đi cho người
+     * còn lại và kết thúc hộ; không còn ai còn cư trú thì hộ tự kết thúc tại ngày hiệu lực. Người đã
+     * mất không bao giờ bị ghi chuyển đi.
+     */
+    private void resolveHeadDeparture(PopulationChangeRequest request, Resident departingHead,
+                                      Household household, LocalDate start, String reason) {
+        List<Resident> remaining = residents.findAllByHouseholdId(household.getId()).stream()
+                .filter(m -> !m.getId().equals(departingHead.getId()))
+                .filter(m -> ResidencyService.derive(
+                        changes.findAllByResidentIdOrderByStartDateAscCreatedAtAsc(m.getId()), start).isResiding())
+                .toList();
+        if (remaining.isEmpty()) {
+            endHouseholdNow(household, start, reason, "AUTO_END");
+            return;
+        }
+        if (request.newHeadResidentId() != null) {
+            Resident newHead = remaining.stream()
+                    .filter(m -> m.getId().equals(request.newHeadResidentId()))
+                    .findFirst()
+                    .orElseThrow(() -> new InvalidRequestException(
+                            "New head must be a residing member of this household"));
+            if (newHead.getDateOfBirth() == null
+                    || java.time.Period.between(newHead.getDateOfBirth(), start).getYears() < 18) {
+                throw new InvalidRequestException("New head must be at least 18 years old");
+            }
+            if (isOutsideOpenTemporary(newHead, start)) {
+                throw new InvalidRequestException(
+                        "A resident on a temporary stay from outside the household cannot become head");
+            }
+            departingHead.setIsOwner(false);
+            residents.save(departingHead);
+            newHead.setIsOwner(true);
+            newHead.setRelationshipWithOwner(com.bluemoon.apartment.domain.vocabulary.RelationshipType.OWNER);
+            residents.save(newHead);
+            history.recordAction("Household", household.getId(), "CHANGE_HEAD",
+                    "head: " + departingHead.getFullName() + " -> " + newHead.getFullName()
+                            + "; reason: " + reason);
+            return;
+        }
+        if (Boolean.TRUE.equals(request.endHousehold())) {
+            for (Resident member : remaining) {
+                Optional<PopulationChange> latest = latestChange(
+                        changes.findAllByResidentIdOrderByStartDateAscCreatedAtAsc(member.getId()), start);
+                if (latest.isPresent() && latest.get().getChangeType() == ChangeType.DEATH) {
+                    continue; // người đã mất không bị ghi chuyển đi
+                }
+                changes.save(PopulationChange.builder()
+                        .resident(member)
+                        .household(household)
+                        .changeType(ChangeType.MOVE_OUT)
+                        .startDate(start)
+                        .reason(reason)
+                        .isApproved(true)
+                        .fromOutsideHousehold(false)
+                        .createdBy(CurrentUser.currentUsername())
+                        .build());
+            }
+            endHouseholdNow(household, start, reason, "END_HOUSEHOLD");
+            return;
+        }
+        throw new InvalidRequestException(
+                "Moving out or recording death of the head requires choosing a new head or ending the household");
+    }
+
+    private boolean isOutsideOpenTemporary(Resident member, LocalDate asOf) {
+        return latestChange(changes.findAllByResidentIdOrderByStartDateAscCreatedAtAsc(member.getId()), asOf)
+                .filter(c -> c.getChangeType() == ChangeType.TEMPORARY_RESIDENCE
+                        && Boolean.TRUE.equals(c.getFromOutsideHousehold())
+                        && (c.getEndDate() == null || c.getEndDate().isAfter(asOf)))
+                .isPresent();
+    }
+
+    private void endHouseholdNow(Household household, LocalDate endDate, String reason, String action) {
+        household.setStatus(HouseholdStatus.ENDED);
+        household.setEndedDate(endDate);
+        household.setEndedReason(reason);
+        households.save(household);
+        history.recordAction("Household", household.getId(), action,
+                "status: ACTIVE -> ENDED; endDate: -> " + endDate + "; reason: " + reason);
+    }
+
+    /**
+     * C3 (UC009 job nền): tự kết thúc đợt tạm trú/tạm vắng đã quá ngày kết thúc dự kiến mà chưa có
+     * biến động kết thúc thủ công — đánh dấu autoEnded và ghi vết hệ thống. Trạng thái cư trú đã suy
+     * đúng qua ResidencyService.derive; cờ này ghi nhận đợt đã được hệ thống tự đóng.
+     */
+    @Transactional
+    public List<PopulationChange> autoEndExpiredTemporary() {
+        LocalDate today = LocalDate.now();
+        List<PopulationChange> expired = changes.findAll().stream()
+                .filter(c -> c.getChangeType() == ChangeType.TEMPORARY_RESIDENCE
+                        || c.getChangeType() == ChangeType.TEMPORARY_ABSENCE)
+                .filter(c -> c.getEndDate() != null && c.getEndDate().isBefore(today))
+                .filter(c -> !Boolean.TRUE.equals(c.getAutoEnded()))
+                .sorted(Comparator.comparing(PopulationChange::getEndDate))
+                .toList();
+        List<PopulationChange> ended = new ArrayList<>();
+        for (PopulationChange temp : expired) {
+            ChangeType endType = temp.getChangeType() == ChangeType.TEMPORARY_RESIDENCE
+                    ? ChangeType.END_TEMPORARY_RESIDENCE : ChangeType.END_TEMPORARY_ABSENCE;
+            boolean alreadyEndedManually = changes.findAllByResidentId(temp.getResident().getId()).stream()
+                    .anyMatch(c -> c.getChangeType() == endType
+                            && c.getHousehold() != null && temp.getHousehold() != null
+                            && c.getHousehold().getId().equals(temp.getHousehold().getId())
+                            && c.getStartDate() != null && temp.getStartDate() != null
+                            && !c.getStartDate().isBefore(temp.getStartDate()));
+            if (alreadyEndedManually) {
+                continue;
+            }
+            temp.setAutoEnded(true);
+            PopulationChange saved = changes.save(temp);
+            history.recordAction("PopulationChange", saved.getId(), "AUTO_END",
+                    "type: " + saved.getChangeType() + "; plannedEndDate: " + saved.getEndDate()
+                            + "; resident: " + saved.getResident().getFullName());
+            ended.add(saved);
+        }
+        return ended;
+    }
+
     private void validateByType(PopulationChangeRequest request, Resident resident,
                                 Household household, LocalDate start) {
         ChangeType type = request.changeType();
@@ -214,10 +342,8 @@ public class PopulationChangeService {
                 }
             }
             case MOVE_OUT, DEATH -> {
-                if (Boolean.TRUE.equals(resident.getIsOwner())) {
-                    throw new InvalidRequestException(
-                            "Moving out or recording death of the head requires choosing a new head or ending the household");
-                }
+                // C3: chủ hộ chuyển đi/mất không chặn cứng — xử lý chủ hộ mới/kết thúc hộ trong
+                // cùng thao tác ở resolveHeadDeparture sau khi ghi biến động.
             }
             case CHANGE_INFO -> throw new InvalidRequestException(
                     "CHANGE_INFO is not a population change type recorded by UC009");

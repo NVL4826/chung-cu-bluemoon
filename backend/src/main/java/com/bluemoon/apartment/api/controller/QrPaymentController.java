@@ -1,5 +1,6 @@
 package com.bluemoon.apartment.api.controller;
 
+import com.bluemoon.apartment.api.request.CreateQrInvoiceRequest;
 import com.bluemoon.apartment.api.request.QrConfirmRequest;
 import com.bluemoon.apartment.api.request.QrRefundRequest;
 import com.bluemoon.apartment.api.request.QrResolveRequest;
@@ -26,10 +27,12 @@ public class QrPaymentController {
     }
 
     @PostMapping("/invoice/{invoiceId}")
-    public ResponseEntity<ApiResponse<QrTransactionResponse>> createForInvoice(@PathVariable Integer invoiceId) {
+    public ResponseEntity<ApiResponse<QrTransactionResponse>> createForInvoice(@PathVariable Integer invoiceId,
+            @RequestBody(required = false) CreateQrInvoiceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "QR transaction created successfully",
-                        qrPayments.createForInvoice(invoiceId)));
+                        qrPayments.createForInvoice(invoiceId,
+                                request == null ? null : request.feeCollectionIds())));
     }
 
     @PostMapping("/donation/{donationId}")
@@ -39,11 +42,20 @@ public class QrPaymentController {
                         qrPayments.createForDonation(donationId)));
     }
 
+    /**
+     * C3 (UC042): callback cổng dùng header X-QR-Callback-Token (xác thực riêng ở service);
+     * không có header thì giữ đường cũ cho người dùng đã đăng nhập (kiểm phạm vi hộ).
+     */
     @PostMapping("/{id}/confirm")
     public ResponseEntity<ApiResponse<QrTransactionResponse>> confirm(@PathVariable Integer id,
-                                                                      @RequestBody QrConfirmRequest request) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "QR transaction confirmed successfully",
-                qrPayments.confirm(id, request)));
+                                                                      @RequestBody QrConfirmRequest request,
+                                                                      @org.springframework.web.bind.annotation.RequestHeader(
+                                                                              value = "X-QR-Callback-Token",
+                                                                              required = false) String callbackToken) {
+        var result = callbackToken != null
+                ? qrPayments.confirmFromGateway(id, request, callbackToken)
+                : qrPayments.confirm(id, request);
+        return ResponseEntity.ok(new ApiResponse<>(true, "QR transaction confirmed successfully", result));
     }
 
     @PostMapping("/{id}/expire")

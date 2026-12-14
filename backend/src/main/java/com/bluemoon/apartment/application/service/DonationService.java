@@ -11,6 +11,10 @@ import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.Donation;
 import com.bluemoon.apartment.domain.entity.DonationCampaign;
 import com.bluemoon.apartment.domain.entity.Household;
+import com.bluemoon.apartment.domain.entity.PaymentRecord;
+import com.bluemoon.apartment.domain.repository.PaymentRecordRepository;
+import com.bluemoon.apartment.domain.vocabulary.PaymentMethod;
+import com.bluemoon.apartment.domain.vocabulary.PaymentStatus;
 import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
 import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
 import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
@@ -40,15 +44,24 @@ public class DonationService {
     private final DonationCampaignRepository campaigns;
     private final QrTransactionRepository qrTransactions;
     private final HistoryRecordService history;
+    private final PaymentRecordRepository payments;
 
     public DonationService(DonationRepository donations, HouseholdRepository households,
                            DonationCampaignRepository campaigns, QrTransactionRepository qrTransactions,
                            HistoryRecordService history) {
+        this(donations, households, campaigns, qrTransactions, history, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public DonationService(DonationRepository donations, HouseholdRepository households,
+                           DonationCampaignRepository campaigns, QrTransactionRepository qrTransactions,
+                           HistoryRecordService history, PaymentRecordRepository payments) {
         this.donations = donations;
         this.households = households;
         this.campaigns = campaigns;
         this.qrTransactions = qrTransactions;
         this.history = history;
+        this.payments = payments;
     }
 
     public DonationResponse create(DonationRequest request) {
@@ -150,6 +163,31 @@ public class DonationService {
     }
 
     /**
+     * UC044: hộ đã đăng ký chưa nộp trong một Đợt đóng góp để BQT đối chiếu thu tiền mặt/tiền QR,
+     * lọc tùy chọn theo số căn và chủ hộ (snapshot hiện tại của hộ).
+     */
+    @Transactional(readOnly = true)
+    public List<DonationResponse> listRegisteredUnpaid(Integer campaignId, String apartmentNumber, String headName) {
+        campaigns.findById(campaignId)
+                .orElseThrow(() -> new EntityNotFoundException("Donation campaign not found with id: " + campaignId));
+        return donations.findAllByDonationCampaignId(campaignId).stream()
+                .filter(d -> d.getRegistrationStatus() == DonationRegistrationStatus.REGISTERED)
+                .filter(d -> apartmentNumber == null || apartmentNumber.isBlank()
+                        || (d.getHousehold() != null && d.getHousehold().getApartmentNumber() != null
+                                && d.getHousehold().getApartmentNumber().toLowerCase(java.util.Locale.ROOT)
+                                        .contains(apartmentNumber.trim().toLowerCase(java.util.Locale.ROOT))))
+                .filter(d -> headName == null || headName.isBlank()
+                        || com.bluemoon.apartment.common.validation.TextSearch.containsNormalized(
+                                d.getHousehold() == null ? null : d.getHousehold().getOwnerName(), headName))
+                .sorted(java.util.Comparator.comparing(
+                                (Donation d) -> d.getHousehold() == null || d.getHousehold().getApartmentNumber() == null
+                                        ? "" : d.getHousehold().getApartmentNumber(), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(d -> d.getCreatedAt() == null ? java.time.LocalDateTime.MIN : d.getCreatedAt()))
+                .map(ResponseMappers::toDonationResponse)
+                .toList();
+    }
+
+    /**
      * UC044: ghi nhận hộ đã nộp khoản đã đăng ký bằng tiền mặt; đợt đã đóng vẫn nộp tiếp được
      * khoản đăng ký trước khi đóng, số tiền không đổi so với đã đăng ký.
      */
@@ -164,6 +202,20 @@ public class DonationService {
         donation.setRegistrationStatus(DonationRegistrationStatus.PAID);
         donation.setDonationDate(LocalDate.now());
         Donation saved = donations.save(donation);
+        // C3 (UC044): tiền mặt cũng tạo PaymentRecord như đường QR (hình thức/người/thời điểm ghi nhận
+        // hiện ở UC040; huỷ ghi nhận qua PaymentService.cancelPayment đưa khoản về REGISTERED).
+        if (payments != null) {
+            PaymentRecord payment = payments.save(PaymentRecord.builder()
+                    .donation(saved)
+                    .method(PaymentMethod.CASH)
+                    .amountVnd(Math.round(saved.getAmount()))
+                    .status(PaymentStatus.EFFECTIVE)
+                    .recordedBy(CurrentUser.currentUsername())
+                    .build());
+            history.recordAction("PaymentRecord", payment.getId(), "RECORD_PAYMENT",
+                    "method: -> CASH; amountVnd: -> " + payment.getAmountVnd()
+                            + "; donationId: -> " + saved.getId());
+        }
         history.recordAction("Donation", saved.getId(), "PAY");
         return ResponseMappers.toDonationResponse(saved);
     }

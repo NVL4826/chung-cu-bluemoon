@@ -396,6 +396,8 @@ class SrsPlanWaveC1Test {
         var replacement = f.service.replace(draft.id());
         verify(f.history).recordAction(eq("FeeBatch"), eq(replacement.id()), eq("CREATE_REPLACEMENT"),
                 contains("replacesBatchId: -> " + draft.id()));
+        // C3: đợt gốc chỉ đóng (REPLACED) cùng lúc phát hành đợt thay thế.
+        f.service.issue(replacement.id());
         verify(f.history).recordAction(eq("FeeBatch"), eq(draft.id()), eq("REPLACED"),
                 contains("replacedByBatchId: -> " + replacement.id()));
 

@@ -70,13 +70,24 @@ public class FeeBatchService {
     private final ResidentRepository residents;
     private final VehicleRepository vehicles;
     private final HistoryRecordService history;
+    private final com.bluemoon.apartment.domain.repository.InvoiceRepository invoices;
+    private final com.bluemoon.apartment.domain.repository.QrTransactionRepository qrTransactions;
 
     public FeeBatchService(FeeBatchRepository batches, FeeBatchTypeRepository batchTypes,
                            FeeBatchHouseholdAmountRepository householdAmounts, FeeTypeRepository feeTypes,
                            FeeCollectionRepository collections, HouseholdRepository households,
                            ResidentRepository residents, VehicleRepository vehicles) {
         this(batches, batchTypes, householdAmounts, feeTypes, collections, households, residents,
-                vehicles, null);
+                vehicles, null, null, null);
+    }
+
+    public FeeBatchService(FeeBatchRepository batches, FeeBatchTypeRepository batchTypes,
+                           FeeBatchHouseholdAmountRepository householdAmounts, FeeTypeRepository feeTypes,
+                           FeeCollectionRepository collections, HouseholdRepository households,
+                           ResidentRepository residents, VehicleRepository vehicles,
+                           HistoryRecordService history) {
+        this(batches, batchTypes, householdAmounts, feeTypes, collections, households, residents,
+                vehicles, history, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -84,7 +95,9 @@ public class FeeBatchService {
                            FeeBatchHouseholdAmountRepository householdAmounts, FeeTypeRepository feeTypes,
                            FeeCollectionRepository collections, HouseholdRepository households,
                            ResidentRepository residents, VehicleRepository vehicles,
-                           HistoryRecordService history) {
+                           HistoryRecordService history,
+                           com.bluemoon.apartment.domain.repository.InvoiceRepository invoices,
+                           com.bluemoon.apartment.domain.repository.QrTransactionRepository qrTransactions) {
         this.batches = batches;
         this.batchTypes = batchTypes;
         this.householdAmounts = householdAmounts;
@@ -94,6 +107,8 @@ public class FeeBatchService {
         this.residents = residents;
         this.vehicles = vehicles;
         this.history = history;
+        this.invoices = invoices;
+        this.qrTransactions = qrTransactions;
     }
 
     /** C1: ghi vết đợt thu (UC033/UC034) kèm trạng thái/cấu hình chính. */
@@ -202,7 +217,8 @@ public class FeeBatchService {
     @Transactional(readOnly = true)
     public FeeBatchPreviewResponse preview(Integer id) {
         FeeBatch batch = load(id);
-        return computePreview(batch, activeHouseholds());
+        // UC033: xem trước nêu cả lý do hộ không sinh khoản (gồm hộ đã kết thúc cư trú).
+        return computePreview(batch, households.findAll());
     }
 
     public FeeBatchResponse issue(Integer id) {
@@ -213,6 +229,23 @@ public class FeeBatchService {
         validateForIssue(batch, configuredTypes, activeHouseholds);
         // C2 (UC034): kiểm lại đợt còn nháp ngay trước khi sinh khoản thu.
         requireStatus(load(id), FeeBatchStatus.DRAFT, "Only a draft fee batch can be issued");
+
+        // C3 (UC034): đợt thay thế chỉ vô hiệu khoản chưa nộp của đợt gốc cùng lúc phát hành (không phải
+        // khi tạo nháp thay thế); tiền kiện trên hoá đơn/QR chưa kết thúc của đợt gốc chặn phát hành.
+        FeeBatch replacedBatch = null;
+        int voidedUnpaidCount = 0;
+        if (batch.getReplacesBatchId() != null) {
+            replacedBatch = load(batch.getReplacesBatchId());
+            requireReplaceable(replacedBatch);
+            for (FeeCollection collection : collections.findAllByFeeBatchId(replacedBatch.getId())) {
+                if (!Boolean.TRUE.equals(collection.getIsPaid()) && !Boolean.TRUE.equals(collection.getVoided())) {
+                    collection.setVoided(true);
+                    collection.setVoidReason("Replaced by fee batch " + batch.getId());
+                    collections.save(collection);
+                    voidedUnpaidCount++;
+                }
+            }
+        }
 
         FeeBatchPreviewResponse preview = computePreview(batch, activeHouseholds);
         if (!preview.conflicts().isEmpty()) {
@@ -242,8 +275,50 @@ public class FeeBatchService {
         batch.setIssuedAt(LocalDateTime.now());
         batches.save(batch);
         record(batch, "ISSUE", "status: DRAFT -> ISSUED; items: -> " + preview.rows().size()
-                + "; households: -> " + preview.householdCount() + "; totalVnd: -> " + preview.totalAmountVnd());
+                + "; households: -> " + preview.householdCount() + "; totalVnd: -> " + preview.totalAmountVnd()
+                + (replacedBatch == null ? "" : "; voidedUnpaidFromReplaced: -> " + voidedUnpaidCount));
+        if (replacedBatch != null) {
+            // C3 (UC034): đợt gốc đóng cùng lúc đợt thay thế phát hành.
+            replacedBatch.setStatus(FeeBatchStatus.CLOSED);
+            replacedBatch.setClosedAt(LocalDateTime.now());
+            replacedBatch.setReplacedByBatchId(batch.getId());
+            batches.save(replacedBatch);
+            record(replacedBatch, "REPLACED",
+                    "status: -> CLOSED; replacedByBatchId: -> " + batch.getId()
+                            + "; voidedUnpaid: -> " + voidedUnpaidCount);
+        }
         return toResponse(batch);
+    }
+
+    /**
+     * C3 (UC034): đợt gốc không thay thế được khi còn vướng tiền — hoá đơn chưa huỷ còn khoản
+     * chưa nộp hoặc giao dịch QR chưa kết thúc trên hoá đơn của đợt gốc.
+     */
+    private void requireReplaceable(FeeBatch oldBatch) {
+        if (invoices == null || qrTransactions == null) {
+            return; // khởi tạo cũ trong unit test không có kho hoá đơn/QR: bỏ qua kiểm phụ trợ này
+        }
+        for (com.bluemoon.apartment.domain.entity.Invoice invoice
+                : invoices.findAllByFeeBatchId(oldBatch.getId())) {
+            if (invoice.getStatus() == com.bluemoon.apartment.domain.vocabulary.InvoiceStatus.CANCELLED) {
+                continue;
+            }
+            boolean openQr = !qrTransactions.findAllByInvoiceIdAndStatusIn(invoice.getId(),
+                    java.util.Set.of(com.bluemoon.apartment.domain.vocabulary.QrTransactionStatus.PENDING,
+                            com.bluemoon.apartment.domain.vocabulary.QrTransactionStatus.NEEDS_PROCESSING))
+                    .isEmpty();
+            if (openQr) {
+                throw new InvalidRequestException("Cannot replace fee batch: invoice " + invoice.getCode()
+                        + " has an unfinished QR transaction");
+            }
+            boolean hasUnpaid = collections.findAllByFeeBatchId(oldBatch.getId()).stream()
+                    .anyMatch(c -> c.getHousehold().getId().equals(invoice.getHousehold().getId())
+                            && !Boolean.TRUE.equals(c.getIsPaid()) && !Boolean.TRUE.equals(c.getVoided()));
+            if (hasUnpaid) {
+                throw new InvalidRequestException("Cannot replace fee batch: invoice " + invoice.getCode()
+                        + " is still active with unpaid items");
+            }
+        }
     }
 
     public FeeBatchResponse close(Integer id) {
@@ -267,8 +342,8 @@ public class FeeBatchService {
     }
 
     /**
-     * UC034: sửa sai sau phát hành — đóng đợt cũ, lập đợt thay thế ở trạng thái soạn,
-     * vô hiệu các khoản chưa nộp của đợt cũ (khoản đã nộp giữ nguyên toàn bộ).
+     * UC034: sửa sai sau phát hành — lập đợt thay thế ở trạng thái soạn từ cấu hình đợt cũ.
+     * Đợt gốc chỉ đóng và khoản chưa nộp chỉ vô hiệu cùng lúc phát hành đợt thay thế (xem issue()).
      */
     public FeeBatchResponse replace(Integer id) {
         FeeBatch old = load(id);
@@ -302,20 +377,10 @@ public class FeeBatchService {
                         .build());
             }
         }
-        for (FeeCollection collection : collections.findAllByFeeBatchId(old.getId())) {
-            if (!Boolean.TRUE.equals(collection.getIsPaid()) && !Boolean.TRUE.equals(collection.getVoided())) {
-                collection.setVoided(true);
-                collection.setVoidReason("Replaced by fee batch " + savedReplacement.getId());
-                collections.save(collection);
-            }
-        }
-        old.setStatus(FeeBatchStatus.CLOSED);
-        old.setClosedAt(LocalDateTime.now());
-        old.setReplacedByBatchId(savedReplacement.getId());
-        batches.save(old);
+        // C3 (UC034): tạo nháp thay thế KHÔNG vô hiệu khoản chưa nộp và KHÔNG đóng đợt gốc —
+        // hai việc đó xảy ra cùng lúc phát hành đợt thay thế trong issue().
         record(savedReplacement, "CREATE_REPLACEMENT",
                 "replacesBatchId: -> " + old.getId() + "; status: -> DRAFT");
-        record(old, "REPLACED", "status: -> CLOSED; replacedByBatchId: -> " + savedReplacement.getId());
         return toResponse(savedReplacement);
     }
 
@@ -327,12 +392,27 @@ public class FeeBatchService {
         Set<Integer> householdsInBatch = new HashSet<>();
         List<FeeBatchPreviewResponse.Row> rows = new ArrayList<>();
         List<String> conflicts = new ArrayList<>();
+        List<FeeBatchPreviewResponse.SkippedRow> skipped = new ArrayList<>();
 
         for (Household household : activeHouseholds) {
+            boolean householdActive = household.getStatus() == null
+                    || household.getStatus() == HouseholdStatus.ACTIVE;
             for (FeeBatchType type : types) {
+                if (!householdActive) {
+                    skipped.add(new FeeBatchPreviewResponse.SkippedRow(household.getId(),
+                            household.getHouseholdCode(), household.getApartmentNumber(),
+                            type.getFeeType().getId(), type.getFeeType().getName(),
+                            "Household has ended; no fee item is generated"));
+                    continue;
+                }
                 long amount = amountFor(household, type);
                 if (amount == 0) {
-                    continue; // ô trống thu hộ / không có xe / làm tròn về 0₫: không sinh Khoản thu
+                    // ô trống thu hộ / không có xe / làm tròn về 0₫: không sinh Khoản thu (UC033 nêu lý do ở preview)
+                    skipped.add(new FeeBatchPreviewResponse.SkippedRow(household.getId(),
+                            household.getHouseholdCode(), household.getApartmentNumber(),
+                            type.getFeeType().getId(), type.getFeeType().getName(),
+                            zeroAmountReason(type)));
+                    continue;
                 }
                 if (type.getCalculationType() != FeeCalculationType.PER_AREA && amount > MAX_ITEM_AMOUNT_VND) {
                     throw new InvalidRequestException(
@@ -347,6 +427,22 @@ public class FeeBatchService {
                                 && c.getFeeBatch() != null
                                 && batch.getReplacesBatchId().equals(c.getFeeBatch().getId()));
                 if (settledInReplacedBatch) {
+                    skipped.add(new FeeBatchPreviewResponse.SkippedRow(household.getId(),
+                            household.getHouseholdCode(), household.getApartmentNumber(),
+                            type.getFeeType().getId(), type.getFeeType().getName(),
+                            "Already paid in the replaced batch; kept there and not regenerated"));
+                    continue;
+                }
+                // C3 (UC034): khoản chưa nộp của đợt gốc sẽ bị vô hiệu cùng lúc phát hành đợt thay thế
+                // nên không còn là xung đột trùng lặp nữa.
+                boolean allFromReplacedBatch = batch.getReplacesBatchId() != null && !existing.isEmpty()
+                        && existing.stream().allMatch(c -> c.getFeeBatch() != null
+                                && batch.getReplacesBatchId().equals(c.getFeeBatch().getId()));
+                if (allFromReplacedBatch) {
+                    skipped.add(new FeeBatchPreviewResponse.SkippedRow(household.getId(),
+                            household.getHouseholdCode(), household.getApartmentNumber(),
+                            type.getFeeType().getId(), type.getFeeType().getName(),
+                            "Unpaid item of the replaced batch will be voided when this batch is issued"));
                     continue;
                 }
                 if (!existing.isEmpty()) {
@@ -361,7 +457,16 @@ public class FeeBatchService {
             }
         }
         long total = rows.stream().mapToLong(FeeBatchPreviewResponse.Row::amountVnd).sum();
-        return new FeeBatchPreviewResponse(batch.getId(), rows, conflicts, total, householdsInBatch.size());
+        return new FeeBatchPreviewResponse(batch.getId(), rows, conflicts, total, householdsInBatch.size(),
+                skipped);
+    }
+
+    private String zeroAmountReason(FeeBatchType type) {
+        return switch (type.getCalculationType()) {
+            case PER_AREA -> "Amount rounds to 0 VND (area x unit price)";
+            case PER_VEHICLE -> "No sending vehicle in this household";
+            case COLLECTION_ON_BEHALF -> "No on-behalf amount configured for this household";
+        };
     }
 
     /** UC033 bước 4/7: phát hành bắt buộc đủ cấu hình cho loại áp dụng và hạn nộp không trước ngày phát hành. */

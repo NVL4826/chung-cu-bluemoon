@@ -63,9 +63,11 @@ public class VehicleService {
     /** UC047 kênh BQT: đăng ký trực tiếp vào thẳng đang gửi; vị trí gửi là tùy chọn (gắn 1-1 nếu chọn). */
     public VehicleResponse create(VehicleRequest request) {
         Household household = requireActiveHousehold(request.householdId());
-        String plate = LicensePlateValidator.normalize(request.licensePlate());
-        requirePlateAvailable(plate, null);
-        requirePlateHistoryConfirmed(plate, null, request.confirmPlateHistory());
+        // BR-NV05-02: lưu biển dạng thô đã cắt đầu/cuối; kiểm trùng/cảnh báo lịch sử theo khoá đối chiếu.
+        String plate = LicensePlateValidator.raw(request.licensePlate());
+        String plateKey = LicensePlateValidator.key(plate);
+        requirePlateAvailable(plateKey, null);
+        requirePlateHistoryConfirmed(plateKey, null, request.confirmPlateHistory());
         ParkingSlot slot = request.parkingSlotId() == null ? null
                 : requireFreeSlot(request.parkingSlotId(), null);
         Vehicle vehicle = Vehicle.builder()
@@ -94,9 +96,10 @@ public class VehicleService {
     public VehicleResponse registerByResident(ResidentVehicleRegisterRequest request) {
         Household household = requireActiveHousehold(request.householdId());
         requireCallerHousehold(household.getId());
-        String plate = LicensePlateValidator.normalize(request.licensePlate());
-        requirePlateAvailable(plate, null);
-        requirePlateHistoryConfirmed(plate, null, request.confirmPlateHistory());
+        String plate = LicensePlateValidator.raw(request.licensePlate());
+        String plateKey = LicensePlateValidator.key(plate);
+        requirePlateAvailable(plateKey, null);
+        requirePlateHistoryConfirmed(plateKey, null, request.confirmPlateHistory());
         Vehicle saved = vehicles.save(Vehicle.builder()
                 .household(household)
                 .licensePlate(plate)
@@ -264,11 +267,12 @@ public class VehicleService {
             throw new InvalidRequestException(
                     "A cancelled or stopped vehicle cannot be updated; register a new vehicle instead");
         }
-        String plate = LicensePlateValidator.normalize(request.licensePlate());
-        requirePlateAvailable(plate, id);
+        String plate = LicensePlateValidator.raw(request.licensePlate());
+        String plateKey = LicensePlateValidator.key(plate);
+        requirePlateAvailable(plateKey, id);
         // UC048 bước 4: biển mới chỉ từng thuộc xe đã ngừng/đã huỷ thì cảnh báo, xác nhận mới lưu.
-        if (!plate.equals(LicensePlateValidator.normalize(vehicle.getLicensePlate()))) {
-            requirePlateHistoryConfirmed(plate, id, request.confirmPlateHistory());
+        if (!plateKey.equals(LicensePlateValidator.key(vehicle.getLicensePlate()))) {
+            requirePlateHistoryConfirmed(plateKey, id, request.confirmPlateHistory());
         }
         Household household = households.findById(request.householdId())
                 .orElseThrow(() -> new EntityNotFoundException("Household not found"));
@@ -300,10 +304,11 @@ public class VehicleService {
             throw new InvalidRequestException(
                     "Residents can only edit a vehicle awaiting verification; contact the board for a sending vehicle");
         }
-        String plate = LicensePlateValidator.normalize(request.licensePlate());
-        requirePlateAvailable(plate, id);
-        if (!plate.equals(LicensePlateValidator.normalize(vehicle.getLicensePlate()))) {
-            requirePlateHistoryConfirmed(plate, id, request.confirmPlateHistory());
+        String plate = LicensePlateValidator.raw(request.licensePlate());
+        String plateKey = LicensePlateValidator.key(plate);
+        requirePlateAvailable(plateKey, id);
+        if (!plateKey.equals(LicensePlateValidator.key(vehicle.getLicensePlate()))) {
+            requirePlateHistoryConfirmed(plateKey, id, request.confirmPlateHistory());
         }
         String oldPlate = vehicle.getLicensePlate();
         VehicleType oldType = vehicle.getType();
@@ -387,7 +392,7 @@ public class VehicleService {
         return vehicles.findAll().stream()
                 .filter(v -> status == null || v.getStatus() == status)
                 .filter(v -> type == null || v.getType() == type)
-                .filter(v -> plate == null || LicensePlateValidator.normalize(v.getLicensePlate()).contains(plate))
+                .filter(v -> plate == null || LicensePlateValidator.key(v.getLicensePlate()).contains(plate))
                 .filter(v -> apartmentNumber == null || apartmentNumber.isBlank()
                         || (v.getHousehold() != null && v.getHousehold().getApartmentNumber() != null
                                 && v.getHousehold().getApartmentNumber().toLowerCase(java.util.Locale.ROOT)
@@ -397,7 +402,7 @@ public class VehicleService {
                                 && com.bluemoon.apartment.common.validation.TextSearch
                                         .containsNormalized(v.getHousehold().getOwnerName(), headName)))
                 .sorted(java.util.Comparator.comparing(
-                                (Vehicle v) -> LicensePlateValidator.normalize(v.getLicensePlate()))
+                                (Vehicle v) -> LicensePlateValidator.key(v.getLicensePlate()))
                         .thenComparing(Vehicle::getRegisteredDate,
                                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .map(ResponseMappers::toVehicleResponse)
@@ -413,9 +418,9 @@ public class VehicleService {
                 .filter(v -> v.getHousehold() != null && mine.getId().equals(v.getHousehold().getId()))
                 .filter(v -> status == null || v.getStatus() == status)
                 .filter(v -> type == null || v.getType() == type)
-                .filter(v -> plate == null || LicensePlateValidator.normalize(v.getLicensePlate()).contains(plate))
+                .filter(v -> plate == null || LicensePlateValidator.key(v.getLicensePlate()).contains(plate))
                 .sorted(java.util.Comparator.comparing(
-                                (Vehicle v) -> LicensePlateValidator.normalize(v.getLicensePlate()))
+                                (Vehicle v) -> LicensePlateValidator.key(v.getLicensePlate()))
                         .thenComparing(Vehicle::getRegisteredDate,
                                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .map(ResponseMappers::toVehicleResponse)
@@ -530,7 +535,7 @@ public class VehicleService {
         return vehicles.findAll().stream()
                 .anyMatch(v -> (excludeId == null || !v.getId().equals(excludeId))
                         && (v.getStatus() == VehicleStatus.STOPPED || v.getStatus() == VehicleStatus.CANCELLED)
-                        && LicensePlateValidator.normalize(v.getLicensePlate()).equals(normalizedPlate));
+                        && LicensePlateValidator.key(v.getLicensePlate()).equals(normalizedPlate));
     }
 
     /**
@@ -546,15 +551,20 @@ public class VehicleService {
         }
     }
 
-    private void requirePlateAvailable(String normalizedPlate, Integer excludeId) {
+    /** BR-NV05-02: trùng biển tính theo khoá đối chiếu trên biển thô đã lưu (chỉ xe đang gửi/đang chờ). */
+    private void requirePlateAvailable(String plateKey, Integer excludeId) {
         if (excludeId != null) {
             Vehicle self = vehicles.findById(excludeId).orElse(null);
-            if (self != null && normalizedPlate.equals(self.getLicensePlate())) {
+            if (self != null && plateKey.equals(LicensePlateValidator.key(self.getLicensePlate()))) {
                 return;
             }
         }
-        if (vehicles.existsByLicensePlateAndStatusIn(normalizedPlate,
-                java.util.List.of(VehicleStatus.SENDING, VehicleStatus.PENDING_VERIFICATION))) {
+        boolean duplicate = vehicles.findAll().stream()
+                .anyMatch(v -> (excludeId == null || !v.getId().equals(excludeId))
+                        && (v.getStatus() == VehicleStatus.SENDING
+                                || v.getStatus() == VehicleStatus.PENDING_VERIFICATION)
+                        && plateKey.equals(LicensePlateValidator.key(v.getLicensePlate())));
+        if (duplicate) {
             throw new InvalidRequestException("License plate already exists");
         }
     }

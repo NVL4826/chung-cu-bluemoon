@@ -62,6 +62,10 @@ public class AuthService {
     private final SessionService sessions;
     private final HistoryRecordService history;
 
+    /** C3 (UC021): token chống bot khi tự đăng ký; cấu hình registration.captcha-token (trống = không kiểm). */
+    @org.springframework.beans.factory.annotation.Value("${registration.captcha-token:}")
+    private String registrationCaptchaToken;
+
     /** Nhịp đăng ký theo nguồn trong tiến trình (UC021: 5/giờ, 10/24 giờ từ một nguồn). */
     private final Map<String, CopyOnWriteArrayList<LocalDateTime>> registrationAttempts = new ConcurrentHashMap<>();
 
@@ -98,6 +102,10 @@ public class AuthService {
 
     /** UC021: tự đăng ký chỉ tạo tài khoản chờ kích hoạt, chưa gắn hồ sơ, không mở phiên. */
     public AuthResponse register(RegisterRequest request) {
+        if (registrationCaptchaToken != null && !registrationCaptchaToken.isBlank()
+                && !registrationCaptchaToken.equals(request.captchaToken())) {
+            throw new InvalidRequestException("Captcha verification failed");
+        }
         requireText(request.username(), "Username is required");
         requireText(request.name(), "Name is required");
         // UC021: SĐT, năm sinh và số căn tự khai là bắt buộc để BQT đối chiếu khi kích hoạt (UC019).

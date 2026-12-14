@@ -499,7 +499,7 @@ class SrsPlanWaveB2Test {
         assertTrue(createError.getMessage().contains("PLATE_HISTORY_WARNING"));
         var created = f.service.create(new VehicleRequest(1, "29a 77777", VehicleType.CAR,
                 LocalDate.now(), null, true));
-        assertEquals("29A77777", created.licensePlate());
+        assertEquals("29a 77777", created.licensePlate()); // BR-NV05-02: lưu dạng thô
 
         var updateError = assertThrows(InvalidRequestException.class, () -> f.service.update(2,
                 new VehicleRequest(1, "29A66666", VehicleType.CAR, LocalDate.now(), null, null)));

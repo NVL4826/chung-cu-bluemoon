@@ -163,13 +163,15 @@ class ServiceBatch2aTest {
         HouseholdRepository households = mock(HouseholdRepository.class);
         VehicleService service = new VehicleService(vehicles, households, mock(com.bluemoon.apartment.domain.repository.ParkingSlotRepository.class), mock(com.bluemoon.apartment.domain.repository.FeeCollectionRepository.class), mock(com.bluemoon.apartment.domain.repository.AppUserRepository.class), mock(ResidencyService.class), mock(HistoryRecordService.class));
         when(households.findById(1)).thenReturn(Optional.of(household(1, 50.0)));
-        when(vehicles.existsByLicensePlateAndStatusIn(eq("29A11111"), any())).thenReturn(true);
+        // C3/BR-NV05-02: trùng biển kiểm theo khoá đối chiếu trên biển thô đã lưu (quét danh sách).
+        when(vehicles.findAll()).thenReturn(java.util.List.of(
+                com.bluemoon.apartment.domain.entity.Vehicle.builder().id(1).licensePlate("29A-11111")
+                        .status(com.bluemoon.apartment.domain.vocabulary.VehicleStatus.SENDING).build()));
 
         var duplicate = assertThrows(InvalidRequestException.class, () -> service.create(
                 new VehicleRequest(1, "29A-11111", VehicleType.CAR, null)));
         assertEquals("License plate already exists", duplicate.getMessage());
 
-        when(vehicles.existsByLicensePlateAndStatusIn(eq("29A22222"), any())).thenReturn(false);
         when(vehicles.save(any())).thenAnswer(inv -> {
             Vehicle entity = inv.getArgument(0);
             entity.setId(2);

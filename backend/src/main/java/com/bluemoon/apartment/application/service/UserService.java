@@ -376,6 +376,33 @@ public class UserService {
         }
     }
 
+    /**
+     * C3 (UC021 mục 5.3): tự huỷ tài khoản tự đăng ký còn chờ kích hoạt sau 30 ngày (giải phóng tên
+     * đăng nhập để đăng ký lại được); ghi vết AUTO_CANCEL_PENDING do hệ thống thực hiện.
+     */
+    @Transactional
+    public int autoCancelStalePendingRegistrations() {
+        java.time.LocalDateTime cutoff = java.time.LocalDateTime.now().minusDays(30);
+        int cancelled = 0;
+        for (AppUser user : users.findAll()) {
+            if (user.getStatus() != AccountStatus.PENDING_ACTIVATION
+                    || user.getSource() != AccountSource.SELF_REGISTERED
+                    || user.getRegistrationRequestedAt() == null
+                    || !user.getRegistrationRequestedAt().isBefore(cutoff)) {
+                continue;
+            }
+            String originalUsername = user.getUsername();
+            user.setStatus(AccountStatus.CANCELLED);
+            releaseUsername(user);
+            bumpVersion(user);
+            users.save(user);
+            record(user, "AUTO_CANCEL_PENDING",
+                    "status: PENDING_ACTIVATION -> CANCELLED; usernameReleased: " + originalUsername);
+            cancelled++;
+        }
+        return cancelled;
+    }
+
     /** Giải phóng tên đăng nhập khi tài khoản chờ bị từ chối/huỷ: đổi tên bản ghi cũ sang tên hậu tố. */
     private void releaseUsername(AppUser user) {
         user.setUsername(user.getUsername() + "~" + UUID.randomUUID().toString().substring(0, 8));

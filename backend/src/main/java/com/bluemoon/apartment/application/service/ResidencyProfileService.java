@@ -58,6 +58,18 @@ public class ResidencyProfileService {
     public ResidencyProfile build(String scope, Integer apartmentId, Integer householdId, Integer residentId,
                                   LocalDate fromDate, LocalDate toDate, String agencyName, String documentNumber,
                                   boolean includeContact, boolean includeChangeReason) {
+        return build(scope, apartmentId, householdId, residentId, fromDate, toDate, agencyName,
+                documentNumber, includeContact, includeChangeReason, null, null);
+    }
+
+    /**
+     * C3 (UC015): như {@link #build(String, Integer, Integer, Integer, LocalDate, LocalDate, String, String,
+     * boolean, boolean)} kèm phân trang khối căn hộ tùy chọn (trang 5/10/20 khối; tổng số liệu giữ toàn kỳ).
+     */
+    public ResidencyProfile build(String scope, Integer apartmentId, Integer householdId, Integer residentId,
+                                  LocalDate fromDate, LocalDate toDate, String agencyName, String documentNumber,
+                                  boolean includeContact, boolean includeChangeReason,
+                                  Integer page, Integer size) {
         if (scope == null || scope.isBlank()) {
             throw new InvalidRequestException("Scope is required");
         }
@@ -167,7 +179,10 @@ public class ResidencyProfileService {
                             .stream().map(Resident::getId).toList());
                 }
             }
-            boolean occupied = !inPeriod.isEmpty();
+            // C3 (UC015): trạng thái căn hộ tại cuối kỳ — có hộ đang sống tại toDate hay không.
+            boolean occupied = inPeriod.stream().anyMatch(h ->
+                    (h.getRegistrationDate() == null || !h.getRegistrationDate().toLocalDate().isAfter(toDate))
+                            && (h.getEndedDate() == null || h.getEndedDate().isAfter(toDate)));
             blocks.add(new ResidencyProfile.ApartmentBlock(apartment.getId(), apartment.getCode(),
                     apartment.getApartmentNumber(), apartment.getAreaM2(), apartment.getFloor(), apartment.getType(),
                     occupied ? "OCCUPIED" : "EMPTY", owners, householdBlocks));
@@ -179,9 +194,22 @@ public class ResidencyProfileService {
                 && !"ALL".equals(normalizedScope)) {
             throw new InvalidRequestException("Khong co du lieu trong ky da chon");
         }
-        return new ResidencyProfile(normalizedScope, scopeLabel, fromDate, toDate, LocalDateTime.now(),
-                CurrentUser.currentUsername(), trim(agencyName), trim(documentNumber),
+        ResidencyProfile full = new ResidencyProfile(normalizedScope, scopeLabel, fromDate, toDate,
+                LocalDateTime.now(), CurrentUser.currentUsername(), trim(agencyName), trim(documentNumber),
                 blocks.size(), householdCount, memberRows, distinctResidents.size(), blocks);
+        if (size == null) {
+            return full;
+        }
+        if (size != 5 && size != 10 && size != 20) {
+            throw new InvalidRequestException("Page size must be one of 5, 10, 20");
+        }
+        int effectivePage = page == null ? 0 : Math.max(page, 0);
+        int from = Math.min(effectivePage * size, blocks.size());
+        int to = Math.min(from + size, blocks.size());
+        return new ResidencyProfile(full.scope(), full.scopeLabel(), full.fromDate(), full.toDate(),
+                full.createdAt(), full.createdBy(), full.agencyName(), full.documentNumber(),
+                full.apartmentCount(), full.householdCount(), full.memberRowCount(),
+                full.distinctResidentCount(), blocks.subList(from, to));
     }
 
     /** Kết xuất đúng bản xem trước thành CSV (bảng tính) và ghi nhật ký lập kèm loại tệp. */
@@ -229,6 +257,57 @@ public class ResidencyProfileService {
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
+    /** C3 (UC015): kết xuất bản in (text thuần) đúng bản xem trước, kèm ghi nhật ký loại tệp PRINT. */
+    @Transactional
+    public byte[] exportPrint(ResidencyProfile profile, boolean includeContact) {
+        StringBuilder out = new StringBuilder();
+        out.append("HO SO CU TRU\n");
+        out.append("Pham vi: ").append(profile.scopeLabel()).append('\n');
+        out.append("Ky: ").append(profile.fromDate()).append(" - ").append(profile.toDate()).append('\n');
+        out.append("Thoi diem lap: ").append(profile.createdAt()).append('\n');
+        out.append("Nguoi lap: ").append(profile.createdBy()).append('\n');
+        if (profile.agencyName() != null) {
+            out.append("Co quan yeu cau: ").append(profile.agencyName()).append('\n');
+        }
+        if (profile.documentNumber() != null) {
+            out.append("So van ban: ").append(profile.documentNumber()).append('\n');
+        }
+        out.append("So can ho: ").append(profile.apartmentCount())
+                .append(", So ho: ").append(profile.householdCount())
+                .append(", So dong nhan khau: ").append(profile.memberRowCount())
+                .append(", So cu dan khac nhau: ").append(profile.distinctResidentCount()).append("\n");
+        for (ResidencyProfile.ApartmentBlock block : profile.apartments()) {
+            out.append("\nCAN ").append(block.apartmentNumber())
+                    .append(" (").append(block.statusAtEnd()).append(")\n");
+            for (ResidencyProfile.HouseholdBlock household : block.households()) {
+                out.append("  Ho ").append(household.apartmentNumber())
+                        .append(" [").append(household.statusAtEnd()).append("] chu ho: ")
+                        .append(household.headName() == null ? "" : household.headName()).append('\n');
+                if (household.members().isEmpty()) {
+                    out.append("    (Khong co nhan khau trong ky)\n");
+                }
+                for (ResidencyProfile.MemberRow member : household.members()) {
+                    out.append("    - ").append(member.fullName())
+                            .append(" | Nam sinh: ").append(member.birthYear() == null ? "" : member.birthYear())
+                            .append(" | Trang thai cuoi ky: ")
+                            .append(member.statusAtEnd() == null ? "" : member.statusAtEnd())
+                            .append(" | Thuoc ho tu: ")
+                            .append(member.joinedAt() == null ? "" : member.joinedAt());
+                    if (includeContact) {
+                        out.append(" | Dien thoai: ").append(member.phoneNumber() == null ? "" : member.phoneNumber())
+                                .append(" | Email: ").append(member.email() == null ? "" : member.email());
+                    }
+                    out.append('\n');
+                }
+            }
+        }
+        history.recordAction("ResidencyProfile", (int) profile.apartmentCount(),
+                "EXPORT scope=" + profile.scope() + ";from=" + profile.fromDate() + ";to=" + profile.toDate()
+                        + ";agency=" + profile.agencyName() + ";document=" + profile.documentNumber()
+                        + ";file=PRINT");
+        return out.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
     // ---------- helpers ----------
 
     private ResidencyProfile.HouseholdBlock householdBlock(Household household, Resident selectedResident,
@@ -243,11 +322,10 @@ public class ResidencyProfileService {
                     headName != null && headName.equals(resident.getFullName())));
         }
         counts[0] = rows.size();
-        if (rows.isEmpty()) {
-            return null;
-        }
+        // C3 (UC015): hộ trong kỳ không có nhân khẩu vẫn hiện khối (không có dòng nhân khẩu) thay vì biến mất.
+        boolean endedAtEnd = household.getEndedDate() != null && !household.getEndedDate().isAfter(toDate);
         return new ResidencyProfile.HouseholdBlock(household.getId(), labelOf(household),
-                household.getStatus() == null ? HouseholdStatus.ACTIVE.name() : household.getStatus().name(),
+                endedAtEnd ? HouseholdStatus.ENDED.name() : HouseholdStatus.ACTIVE.name(),
                 household.getRegistrationDate(), endAt(household, toDate), headName,
                 includeContact ? household.getPhoneNumber() : null,
                 includeContact ? household.getContactEmail() : null, rows);
@@ -303,7 +381,8 @@ public class ResidencyProfileService {
                 plannedEnd(own),
                 departure == null ? null : departure.getChangeType().name(),
                 departure == null ? null : departure.getStartDate(),
-                historyRows);
+                historyRows,
+                currentTemporaryStart(own, toDate));
     }
 
     private boolean householdInPeriod(Household household, LocalDate fromDate, LocalDate toDate) {
@@ -339,6 +418,29 @@ public class ResidencyProfileService {
                 .map(PopulationChange::getStartDate)
                 .max(Comparator.naturalOrder())
                 .orElse(own.isEmpty() ? null : own.get(own.size() - 1).getStartDate());
+    }
+
+    /** C3 (UC015): ngày bắt đầu đợt tạm đang mở tại cuối kỳ — đợt tạm gần nhất chưa kết thúc tại toDate. */
+    private LocalDate currentTemporaryStart(List<PopulationChange> own, LocalDate toDate) {
+        PopulationChange open = null;
+        for (PopulationChange c : own) {
+            if (c.getStartDate() == null || c.getStartDate().isAfter(toDate)) {
+                continue;
+            }
+            if (c.getChangeType() == ChangeType.TEMPORARY_RESIDENCE
+                    || c.getChangeType() == ChangeType.TEMPORARY_ABSENCE) {
+                open = c;
+            } else if (c.getChangeType() == ChangeType.END_TEMPORARY_RESIDENCE
+                    || c.getChangeType() == ChangeType.END_TEMPORARY_ABSENCE
+                    || c.getChangeType() == ChangeType.MOVE_OUT
+                    || c.getChangeType() == ChangeType.DEATH) {
+                open = null;
+            }
+        }
+        if (open == null) {
+            return null;
+        }
+        return open.getEndDate() == null || !open.getEndDate().isBefore(toDate) ? open.getStartDate() : null;
     }
 
     private LocalDate plannedEnd(List<PopulationChange> own) {
