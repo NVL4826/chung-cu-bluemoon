@@ -6,20 +6,26 @@ import { VEHICLE_TYPES } from '../types/domain';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
-import { Alert, Button, Card, Drawer, Flex, Form, InputNumber, Select } from 'antd';
+import { Alert, Button, Card, Drawer, Flex, Form, InputNumber, Select, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
-const INITIAL_VALUES: VehicleFeeConfigRequest = { vehicleType: 'MOTORBIKE', ticketType: 'MONTHLY', price: 0 };
+const money = (value: number | null | undefined) => `${Number(value ?? 0).toLocaleString('vi-VN')} ₫`;
 
 export default function VehicleFeeConfigPage() {
   const { t } = useLocale();
+  const CFG = t.pages.vehicleFeeConfigs;
   const ticketTypeLabel = (v: string): string =>
-    (v === 'MONTHLY' ? t.pages.vehicleFeeConfigs.monthly : v === 'DAILY' ? t.pages.vehicleFeeConfigs.daily : v);
+    (v === 'MONTHLY' ? CFG.monthly : v === 'DAILY' ? CFG.daily : `${t.common.unknown} (${v})`);
+  const vehicleTypeLabel = (v: string): string =>
+    (v === 'MOTORBIKE' ? t.pages.vehicles.typeMotorbike : v === 'CAR' ? t.pages.vehicles.typeCar : `${t.common.unknown} (${v})`);
   const [items, setItems] = useState<VehicleFeeConfig[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [antdForm] = Form.useForm();
   const [formOpen, setFormOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
     setError(null);
@@ -35,13 +41,25 @@ export default function VehicleFeeConfigPage() {
   }, [reload]);
 
   async function onFinish(values: VehicleFeeConfigRequest) {
+    setDuplicateError(null);
+    const duplicate = items.some(
+      (c) => c.id !== editingId && c.vehicleType === values.vehicleType && c.ticketType === values.ticketType,
+    );
+    if (duplicate) {
+      setDuplicateError(CFG.duplicatePair);
+      return;
+    }
     setError(null);
+    setSuccess(null);
+    setBusy(true);
     try {
       const payload = { ...values, price: Number(values.price) };
       if (editingId === null) {
         await vehicleFeeConfigService.create(payload);
+        setSuccess(CFG.createdSuccess);
       } else {
         await vehicleFeeConfigService.update(editingId, payload);
+        setSuccess(CFG.updatedSuccess);
       }
       setEditingId(null);
       antdForm.resetFields();
@@ -49,17 +67,22 @@ export default function VehicleFeeConfigPage() {
       await reload();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   }
 
   function openCreate() {
     setEditingId(null);
+    setDuplicateError(null);
     antdForm.resetFields();
+    antdForm.setFieldsValue({ vehicleType: 'MOTORBIKE', ticketType: 'MONTHLY', price: undefined });
     setFormOpen(true);
   }
 
   function closeForm() {
     setEditingId(null);
+    setDuplicateError(null);
     antdForm.resetFields();
     setFormOpen(false);
   }
@@ -70,78 +93,72 @@ export default function VehicleFeeConfigPage() {
         title={t.menu.vehicleFeeConfigs}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            {t.pages.vehicleFeeConfigs.newConfig}
+            {CFG.newConfig}
           </Button>
         }
       />
-      {error && !formOpen && <Alert
-        type='error'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={error}></Alert>}
-      <Card style={{
-        marginBottom: 18
-      }}>
+      {error && !formOpen && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
+      <Card style={{ marginBottom: 18 }}>
         <ResourceTable
           columns={[
-            { key: 'vehicleType', label: t.pages.vehicleFeeConfigs.vehicleType },
-            { key: 'ticketType', label: t.pages.vehicleFeeConfigs.ticketType, render: (r) => ticketTypeLabel(r.ticketType) },
-            { key: 'price', label: t.pages.vehicleFeeConfigs.price },
+            { key: 'vehicleType', label: CFG.vehicleType, render: (r) => vehicleTypeLabel(r.vehicleType) },
+            { key: 'ticketType', label: CFG.ticketType, render: (r) => ticketTypeLabel(r.ticketType) },
+            { key: 'price', label: CFG.priceUnit, render: (r) => money(r.price) },
           ]}
           rows={items}
           onEdit={(row) => {
             setEditingId(row.id);
+            setDuplicateError(null);
             antdForm.setFieldsValue({ vehicleType: row.vehicleType, ticketType: row.ticketType, price: row.price });
             setFormOpen(true);
-          }}
-          onDelete={async (row) => {
-            try {
-              await vehicleFeeConfigService.remove(row.id);
-              await reload();
-            } catch (err) {
-              setError(errorMessage(err));
-            }
           }}
         />
       </Card>
 
       <Drawer
-        title={editingId === null ? t.pages.vehicleFeeConfigs.createTitle : t.pages.vehicleFeeConfigs.editTitle}
+        title={editingId === null ? CFG.createTitle : CFG.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
-            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
+            <Button onClick={closeForm} htmlType="button">{t.common.cancel}</Button>
+            <Button type="primary" loading={busy} disabled={busy} onClick={() => antdForm.submit()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
-        {error && <Alert
-          type='error'
-          showIcon
-          style={{
-            marginBottom: 14
-          }}
-          title={error}></Alert>}
+        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+        {duplicateError && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={duplicateError} />}
         <Form
           form={antdForm}
           layout="vertical"
-          initialValues={INITIAL_VALUES}
           onFinish={(v) => void onFinish(v)}
         >
-          <Form.Item label={t.pages.vehicleFeeConfigs.vehicleType} name="vehicleType" rules={[{ required: true, message: t.pages.vehicleFeeConfigs.vehicleType }]}>
-            <Select options={VEHICLE_TYPES.map((t) => ({ value: t, label: t }))} />
+          <Form.Item label={CFG.vehicleType} name="vehicleType" rules={[{ required: true, message: t.common.type }]}>
+            <Select options={VEHICLE_TYPES.map((vt) => ({ value: vt, label: vehicleTypeLabel(vt) }))} />
           </Form.Item>
-          <Form.Item label={t.pages.vehicleFeeConfigs.ticketType} name="ticketType" rules={[{ required: true, message: t.pages.vehicleFeeConfigs.ticketType }]}>
-            <Select options={[{ value: 'MONTHLY', label: t.pages.vehicleFeeConfigs.monthly }, { value: 'DAILY', label: t.pages.vehicleFeeConfigs.daily }]} />
+          <Form.Item label={CFG.ticketType} name="ticketType" rules={[{ required: true, message: t.common.type }]}>
+            <Select options={[{ value: 'MONTHLY', label: CFG.monthly }, { value: 'DAILY', label: CFG.daily }]} />
           </Form.Item>
-          <Form.Item label={t.pages.vehicleFeeConfigs.price} name="price" rules={[{ required: true, message: t.pages.vehicleFeeConfigs.price }]}>
-            <InputNumber min={0} step={0.01} style={{ width: '100%' }} />
+          <Form.Item
+            label={CFG.priceUnit}
+            name="price"
+            rules={[
+              { required: true, message: CFG.priceInvalid },
+              {
+                validator: async (_rule, value: number | null) => {
+                  if (value == null || !Number.isInteger(value) || value <= 0) {
+                    throw new Error(CFG.priceInvalid);
+                  }
+                },
+              },
+            ]}
+          >
+            <InputNumber min={1} step={1} precision={0} style={{ width: '100%' }} />
           </Form.Item>
+          <Typography.Text type="secondary">{CFG.priceInvalid}</Typography.Text>
         </Form>
       </Drawer>
     </div>

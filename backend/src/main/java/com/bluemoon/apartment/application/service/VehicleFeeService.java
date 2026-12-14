@@ -159,8 +159,28 @@ public class VehicleFeeService {
 
     public VehicleFeeResponse update(Integer id, VehicleFeeRequest request) {
         VehicleFee fee = load(id);
-        fee.setVehicle(loadVehicle(request.vehicleId()));
-        fee.setMonthYear(request.monthYear());
+        // VF-05: không chuyển khoản phí sang xe khác khi sửa; loại vé/ngày không đổi được sau khi lập.
+        if (request.vehicleId() != null && !request.vehicleId().equals(fee.getVehicle().getId())) {
+            throw new InvalidRequestException("Vehicle of an existing fee item cannot be changed");
+        }
+        if (request.monthYear() != null) {
+            fee.setMonthYear(request.monthYear());
+        }
+        return ResponseMappers.toVehicleFeeResponse(fees.save(fee));
+    }
+
+    /** PAY-01: huỷ ghi nhận đã trả sai kèm lý do bắt buộc (giữ vết trên bản ghi). */
+    public VehicleFeeResponse unmarkPaid(Integer id, String reason) {
+        VehicleFee fee = load(id);
+        if (!Boolean.TRUE.equals(fee.getIsPaid())) {
+            throw new InvalidRequestException("Fee item is not paid");
+        }
+        if (reason == null || reason.isBlank() || reason.trim().length() > 500) {
+            throw new InvalidRequestException("Cancel reason is required (max 500 characters)");
+        }
+        fee.setIsPaid(false);
+        fee.setPaidDate(null);
+        fee.setCancelReason(reason.trim());
         return ResponseMappers.toVehicleFeeResponse(fees.save(fee));
     }
 

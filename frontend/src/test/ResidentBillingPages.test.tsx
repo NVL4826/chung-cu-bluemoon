@@ -124,7 +124,7 @@ describe('Resident billing pages (USER)', () => {
 
     // Biển số hiện ở ô lọc theo xe và ở cột xe của bảng.
     expect((await screen.findAllByText('29A-11111')).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('2026-12')).toBeTruthy();
+    expect(screen.getByText(/12\/2026/)).toBeTruthy();
     expect(vehicleService.searchMine).toHaveBeenCalled();
     expect(vehicleService.listAll).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'New parking fee' })).toBeNull();

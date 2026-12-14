@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickByLabel } from './selectHelper';
 import VehicleFeePage from '../pages/VehicleFeePage';
-import { vehicleFeeService, vehicleService } from '../services/vehicle.service';
+import { vehicleFeeConfigService, vehicleFeeService, vehicleService } from '../services/vehicle.service';
 
 vi.mock('../services/vehicle.service', () => ({
   vehicleFeeService: {
@@ -12,6 +12,7 @@ vi.mock('../services/vehicle.service', () => ({
     listByVehicle: vi.fn(), listByVehicleAndMonth: vi.fn(),
   },
   vehicleService: { listAll: vi.fn() },
+  vehicleFeeConfigService: { listAll: vi.fn() },
 }));
 
 const fee = {
@@ -23,6 +24,7 @@ describe('VehicleFeePage (FE-4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(vehicleFeeService.listAll).mockResolvedValue([fee] as never);
+    vi.mocked(vehicleFeeConfigService.listAll).mockResolvedValue([] as never);
     vi.mocked(vehicleService.listAll).mockResolvedValue([
       { id: 7, licensePlate: '29A-11111' },
       { id: 8, licensePlate: '30B-22222' },
@@ -52,17 +54,20 @@ describe('VehicleFeePage (FE-4)', () => {
     ));
   });
 
-  it('queries fees by vehicle, and by vehicle and month when a month is given', async () => {
+  it('filters fees by vehicle and month on Search without the old show-all split', async () => {
     const user = userEvent.setup();
     render(<VehicleFeePage />);
 
-    await screen.findByText('2026-12');
-    await pickByLabel(user, 'License plate', '30B-22222');
+    expect(await screen.findByText(/12\/2026/)).toBeTruthy();
+    await pickByLabel(user, 'License plate', '29A-11111');
     await user.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(vehicleFeeService.listByVehicle).toHaveBeenCalledWith(8, 0, 20));
+    expect(await screen.findByText(/12\/2026/)).toBeTruthy();
 
-    await user.type(screen.getByLabelText('Period'), '12/2026{enter}');
+    const monthInput = await screen.findByLabelText('Month to look up');
+    await user.clear(monthInput);
+    await user.type(monthInput, '01/2027{enter}');
     await user.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(vehicleFeeService.listByVehicleAndMonth).toHaveBeenCalledWith(8, '2026-12', 0, 20));
+    await waitFor(() => expect(screen.queryByText(/12\/2026/)).toBeNull());
+    expect(vehicleFeeService.listByVehicle).not.toHaveBeenCalled();
   });
 });

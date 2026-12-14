@@ -57,6 +57,8 @@ public class UtilityBill {
     private String collectedBy;
     private String createdBy;
 
+    private String cancelReason;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 }

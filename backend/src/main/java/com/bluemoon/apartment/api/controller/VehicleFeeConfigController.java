@@ -37,6 +37,8 @@ public class VehicleFeeConfigController {
 
     @PostMapping
     public ResponseEntity<VehicleFeeConfigResponse> create(@Validated @RequestBody VehicleFeeConfigRequest request) {
+        requireValidPrice(request);
+        requirePairAvailable(request, null);
         VehicleFeeConfig saved = configs.save(VehicleFeeConfig.builder()
                 .vehicleType(request.vehicleType())
                 .ticketType(request.ticketType())
@@ -50,6 +52,8 @@ public class VehicleFeeConfigController {
                                                            @Validated @RequestBody VehicleFeeConfigRequest request) {
         VehicleFeeConfig config = configs.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Vehicle fee config not found with id: " + id));
+        requireValidPrice(request);
+        requirePairAvailable(request, id);
         config.setVehicleType(request.vehicleType());
         config.setTicketType(request.ticketType());
         config.setPrice(request.price());
@@ -60,6 +64,23 @@ public class VehicleFeeConfigController {
     public ResponseEntity<Void> delete(@PathVariable Integer id) {
         configs.deleteById(id);
         return ResponseEntity.noContent().build();
+    }
+
+
+    private void requireValidPrice(VehicleFeeConfigRequest request) {
+        if (request.price() == null || request.price() <= 0 || request.price() != Math.rint(request.price())) {
+            throw new com.bluemoon.apartment.common.error.InvalidRequestException(
+                    "Price must be a positive whole number");
+        }
+    }
+
+    private void requirePairAvailable(VehicleFeeConfigRequest request, Integer excludeId) {
+        configs.findByVehicleTypeAndTicketType(request.vehicleType(), request.ticketType())
+                .filter(existing -> excludeId == null || !existing.getId().equals(excludeId))
+                .ifPresent(existing -> {
+                    throw new com.bluemoon.apartment.common.error.DuplicateDataException(
+                            "Fee config already exists for this vehicle type and ticket type");
+                });
     }
 
     private VehicleFeeConfigResponse toResponse(VehicleFeeConfig config) {

@@ -831,6 +831,8 @@ export interface ApartmentStatsView {
 export interface UtilityBill {
   id: number;
   householdId: number;
+  householdCode?: string;
+  apartmentNumber?: string;
   monthYear: string;
   type: UtilityType;
   amount: number;

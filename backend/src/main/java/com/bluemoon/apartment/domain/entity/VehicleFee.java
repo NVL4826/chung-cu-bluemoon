@@ -63,4 +63,5 @@ public class VehicleFee {
     private LocalDate validFrom;
     private LocalDate validTo;
     private LocalDate day;
+    private String cancelReason;
 }

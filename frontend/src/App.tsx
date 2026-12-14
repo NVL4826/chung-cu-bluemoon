@@ -85,7 +85,7 @@ export default function App() {
           <Route path="invoices" element={<InvoicePage />} />
           <Route path="fee-batch-payment-status" element={<AdminRoute><HouseholdPaymentStatusPage /></AdminRoute>} />
           <Route path="nv01-statistics" element={<AdminRoute><Nv01StatisticsPage /></AdminRoute>} />
-          <Route path="utility-bills" element={<AdminRoute><UtilityBillPage /></AdminRoute>} />
+          <Route path="utility-bills" element={<UtilityBillPage />} />
           <Route path="vehicles" element={<VehiclePage />} />
           <Route path="vehicle-fees" element={<VehicleFeePage />} />
           <Route path="vehicle-fee-configs" element={<AdminRoute><VehicleFeeConfigPage /></AdminRoute>} />

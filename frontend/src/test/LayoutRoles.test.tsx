@@ -38,9 +38,10 @@ describe('Layout role-based menu (FE-6)', () => {
     // Phần đóng tiền của cư dân: hóa đơn của hộ mình + phí phương tiện của mình.
     expect(screen.getByRole('link', { name: 'Invoices' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Parking Fees' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Utility Bills' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Complaints' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'My account' })).toBeTruthy();
-    for (const label of ['Dashboard', 'Accounts', 'Households', 'Fee Batches', 'System log', 'Fee & Parking Statistics', 'Parking Slots', 'Parking Fee Configs', 'Utility Bills']) {
+    for (const label of ['Dashboard', 'Accounts', 'Households', 'Fee Batches', 'System log', 'Fee & Parking Statistics', 'Parking Slots', 'Parking Fee Configs']) {
       expect(screen.queryByRole('link', { name: label })).toBeNull();
     }
   });

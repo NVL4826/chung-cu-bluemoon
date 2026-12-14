@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/utility-bills")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class UtilityBillController {
     private final UtilityBillService bills;
 
@@ -29,17 +28,20 @@ public class UtilityBillController {
         this.bills = bills;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PostMapping
     public ResponseEntity<ApiResponse<UtilityBillResponse>> create(@Valid @RequestBody UtilityBillRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(bills.create(request)));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<UtilityBillResponse>> update(@PathVariable Integer id,
                                                                    @Valid @RequestBody UtilityBillRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(bills.update(id, request)));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Integer id) {
         bills.delete(id);
@@ -83,6 +85,15 @@ public class UtilityBillController {
                 bills.listByHouseholdAndMonth(householdId, monthYear, Paged.pageRequest(page, size, sortBy, direction))));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PatchMapping("/{id}/unmark-as-paid")
+    public ResponseEntity<ApiResponse<UtilityBillResponse>> unmarkPaid(@PathVariable Integer id,
+            @RequestBody(required = false) java.util.Map<String, String> body) {
+        String reason = body == null ? null : body.get("reason");
+        return ResponseEntity.ok(ApiResponse.ok(bills.unmarkPaid(id, reason)));
+    }
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PatchMapping("/{id}/mark-as-paid")
     public ResponseEntity<ApiResponse<UtilityBillResponse>> markPaid(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(bills.markPaid(id)));

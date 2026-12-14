@@ -16,5 +16,7 @@ public record UtilityBillResponse(
         String paidBy,
         String collectedBy,
         String createdBy,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        String householdCode,
+        String apartmentNumber) {
 }

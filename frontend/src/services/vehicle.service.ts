@@ -114,6 +114,7 @@ export const vehicleFeeService = {
   createDayTicket: (data: VehicleFeeRequest) => unwrap<VehicleFee>(api.post('/vehicle-fees/day-ticket', data)),
   renew: (id: number) => unwrap<VehicleFee>(api.post(`/vehicle-fees/${id}/renew`)),
   markPaid: (id: number) => unwrap<VehicleFee>(api.patch(`/vehicle-fees/${id}/mark-as-paid`)),
+  unmarkPaid: (id: number, reason: string) => unwrap<VehicleFee>(api.patch(`/vehicle-fees/${id}/unmark-as-paid`, { reason })),
   remove: (id: number) => unwrap<void>(api.delete(`/vehicle-fees/${id}`)),
 };
 

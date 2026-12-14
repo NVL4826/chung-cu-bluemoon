@@ -50,7 +50,8 @@ const LINKS: LinkItem[] = [
   // Hóa đơn: cư dân xem hóa đơn của hộ mình và trả QR (backend thu hẹp theo hộ); thao tác lập/hủy vẫn admin ở trang.
   { to: '/invoices', labelKey: 'invoices', group: 'billing', icon: FileTextOutlined },
   { to: '/fee-batch-payment-status', labelKey: 'paymentStatus', group: 'billing', icon: CheckCircleOutlined, adminOnly: true },
-  { to: '/utility-bills', labelKey: 'utilityBills', group: 'billing', icon: BulbOutlined, adminOnly: true },
+  // Hóa đơn tiện ích: cư dân xem hóa đơn tiện ích của hộ mình (backend thu hẹp theo hộ); ghi vẫn admin ở trang.
+  { to: '/utility-bills', labelKey: 'utilityBills', group: 'billing', icon: BulbOutlined },
   { to: '/vehicles', labelKey: 'vehicles', group: 'vehicles', icon: CarOutlined },
   // Phí gửi xe: cư dân xem phí xe của hộ mình (backend thu hẹp theo hộ); ghi nhận/gia hạn vẫn admin ở trang.
   { to: '/vehicle-fees', labelKey: 'vehicleFees', group: 'vehicles', icon: DollarOutlined },

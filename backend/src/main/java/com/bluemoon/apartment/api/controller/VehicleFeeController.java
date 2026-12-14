@@ -85,6 +85,15 @@ public class VehicleFeeController {
                 fees.listByVehicleAndMonth(vehicleId, monthYear, Paged.pageRequest(page, size, sortBy, direction))));
     }
 
+    @PatchMapping("/{id}/unmark-as-paid")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.VehicleFeeResponse>> unmarkPaid(
+            @PathVariable Integer id,
+            @RequestBody(required = false) java.util.Map<String, String> body) {
+        String reason = body == null ? null : body.get("reason");
+        return ResponseEntity.ok(ApiResponse.ok(fees.unmarkPaid(id, reason)));
+    }
+
     @PatchMapping("/{id}/mark-as-paid")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleFeeResponse>> markPaid(@PathVariable Integer id) {

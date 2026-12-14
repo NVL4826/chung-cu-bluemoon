@@ -28,7 +28,7 @@ describe('UtilityBillPage (UX-2)', () => {
     const user = userEvent.setup();
     render(<UtilityBillPage />);
 
-    expect(await screen.findByText('2026-11')).toBeTruthy();
+    expect(await screen.findByText(/11\/2026/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /New bill/ }));
 
     expect(await screen.findByText('Create bill')).toBeTruthy();

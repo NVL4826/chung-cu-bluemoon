@@ -136,7 +136,9 @@ public final class ResponseMappers {
                 bill.getPaidBy(),
                 bill.getCollectedBy(),
                 bill.getCreatedBy(),
-                bill.getCreatedAt());
+                bill.getCreatedAt(),
+                bill.getHousehold() == null ? null : bill.getHousehold().getHouseholdCode(),
+                bill.getHousehold() == null ? null : bill.getHousehold().getApartmentNumber());
     }
 
     public static VehicleResponse toVehicleResponse(Vehicle vehicle) {

@@ -20,4 +20,5 @@ export const utilityBillService = {
     unwrap<UtilityBill>(api.put(`/utility-bills/${id}`, data)),
   remove: (id: number) => unwrap<void>(api.delete(`/utility-bills/${id}`)),
   markPaid: (id: number) => unwrap<UtilityBill>(api.patch(`/utility-bills/${id}/mark-as-paid`)),
+  unmarkPaid: (id: number, reason: string) => unwrap<UtilityBill>(api.patch(`/utility-bills/${id}/unmark-as-paid`, { reason })),
 };
