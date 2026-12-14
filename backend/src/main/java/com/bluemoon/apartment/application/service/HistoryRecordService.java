@@ -30,16 +30,27 @@ public class HistoryRecordService {
      */
     @Transactional
     public void recordAction(String entityType, Integer entityId, String actionType) {
+        recordAction(entityType, entityId == null ? null : String.valueOf(entityId), actionType, null);
+    }
+
+    @Transactional
+    public void recordAction(String entityType, String entityId, String actionType) {
         recordAction(entityType, entityId, actionType, null);
+    }
+
+    /** Tương thích ngược: entityId số được lưu dạng chuỗi (cùng cột với id dạng chuỗi như AppUser). */
+    @Transactional
+    public void recordAction(String entityType, Integer entityId, String actionType, String details) {
+        recordAction(entityType, entityId == null ? null : String.valueOf(entityId), actionType, details);
     }
 
     /** Audit-trail write kèm mô tả thay đổi (giá trị cũ → mới) cho các UC yêu cầu ghi vết chi tiết. */
     @Transactional
-    public void recordAction(String entityType, Integer entityId, String actionType, String details) {
+    public void recordAction(String entityType, String entityId, String actionType, String details) {
         if (entityType == null || entityType.isBlank()) {
             throw new InvalidRequestException("Entity type cannot be empty");
         }
-        if (entityId == null) {
+        if (entityId == null || entityId.isBlank()) {
             throw new InvalidRequestException("Entity ID cannot be null");
         }
         if (actionType == null || actionType.isBlank()) {
@@ -65,7 +76,7 @@ public class HistoryRecordService {
     }
 
     @Transactional(readOnly = true)
-    public List<HistoryRecordResponse> listByEntityAndId(String entityType, Integer entityId) {
+    public List<HistoryRecordResponse> listByEntityAndId(String entityType, String entityId) {
         return records.findAllByEntityTypeAndEntityIdOrderByTimestampDesc(entityType, entityId).stream()
                 .map(ResponseMappers::toHistoryRecordResponse)
                 .toList();

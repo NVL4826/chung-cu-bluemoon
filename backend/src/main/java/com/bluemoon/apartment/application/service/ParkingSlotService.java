@@ -30,10 +30,25 @@ import java.util.List;
 public class ParkingSlotService {
     private final ParkingSlotRepository slots;
     private final VehicleRepository vehicles;
+    private final HistoryRecordService history;
 
     public ParkingSlotService(ParkingSlotRepository slots, VehicleRepository vehicles) {
+        this(slots, vehicles, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ParkingSlotService(ParkingSlotRepository slots, VehicleRepository vehicles,
+                              HistoryRecordService history) {
         this.slots = slots;
         this.vehicles = vehicles;
+        this.history = history;
+    }
+
+    /** C1: ghi vết vị trí gửi xe (UC049) kèm giá trị cũ → mới khi sửa. */
+    private void record(ParkingSlot slot, String actionType, String details) {
+        if (history != null && slot != null && slot.getId() != null) {
+            history.recordAction("ParkingSlot", slot.getId(), actionType, details);
+        }
     }
 
     public ParkingSlotResponse create(ParkingSlotRequest request) {
@@ -48,6 +63,7 @@ public class ParkingSlotService {
                 .stopped(false)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        record(saved, "CREATE", "code: -> " + code + "; area: -> " + saved.getArea());
         return toResponse(saved);
     }
 
@@ -67,9 +83,16 @@ public class ParkingSlotService {
             }
             slot.setCode(code);
         }
+        String oldCode = slot.getCode();
+        String oldArea = slot.getArea();
+        String oldDescription = slot.getDescription();
         slot.setArea(trimLength(request.area(), "Area"));
         slot.setDescription(trimLength(request.description(), "Description"));
-        return toResponse(slots.save(slot));
+        ParkingSlot saved = slots.save(slot);
+        record(saved, "UPDATE", "code: " + oldCode + " -> " + saved.getCode()
+                + "; area: " + oldArea + " -> " + saved.getArea()
+                + "; description: " + oldDescription + " -> " + saved.getDescription());
+        return toResponse(saved);
     }
 
     public ParkingSlotResponse stopUsing(Integer id) {
@@ -81,7 +104,9 @@ public class ParkingSlotService {
             throw new InvalidRequestException("Parking slot still has a sending vehicle assigned");
         }
         slot.setStopped(true);
-        return toResponse(slots.save(slot));
+        ParkingSlot saved = slots.save(slot);
+        record(saved, "STOP_USING", "stopped: false -> true");
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)

@@ -69,11 +69,22 @@ public class FeeBatchService {
     private final HouseholdRepository households;
     private final ResidentRepository residents;
     private final VehicleRepository vehicles;
+    private final HistoryRecordService history;
 
     public FeeBatchService(FeeBatchRepository batches, FeeBatchTypeRepository batchTypes,
                            FeeBatchHouseholdAmountRepository householdAmounts, FeeTypeRepository feeTypes,
                            FeeCollectionRepository collections, HouseholdRepository households,
                            ResidentRepository residents, VehicleRepository vehicles) {
+        this(batches, batchTypes, householdAmounts, feeTypes, collections, households, residents,
+                vehicles, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public FeeBatchService(FeeBatchRepository batches, FeeBatchTypeRepository batchTypes,
+                           FeeBatchHouseholdAmountRepository householdAmounts, FeeTypeRepository feeTypes,
+                           FeeCollectionRepository collections, HouseholdRepository households,
+                           ResidentRepository residents, VehicleRepository vehicles,
+                           HistoryRecordService history) {
         this.batches = batches;
         this.batchTypes = batchTypes;
         this.householdAmounts = householdAmounts;
@@ -82,6 +93,14 @@ public class FeeBatchService {
         this.households = households;
         this.residents = residents;
         this.vehicles = vehicles;
+        this.history = history;
+    }
+
+    /** C1: ghi vết đợt thu (UC033/UC034) kèm trạng thái/cấu hình chính. */
+    private void record(FeeBatch batch, String actionType, String details) {
+        if (history != null && batch != null && batch.getId() != null) {
+            history.recordAction("FeeBatch", batch.getId(), actionType, details);
+        }
     }
 
     public FeeBatchResponse createDraft(CreateFeeBatchRequest request) {
@@ -96,6 +115,9 @@ public class FeeBatchService {
                 .build();
         FeeBatch saved = batches.save(batch);
         saveConfigurations(saved, request.types(), resolved);
+        record(saved, "CREATE", "name: -> " + saved.getName() + "; period: -> " + saved.getPeriod()
+                + "; dueDate: -> " + saved.getDueDate() + "; feeTypes: -> " + resolved.size()
+                + "; status: -> DRAFT");
         return toResponse(saved);
     }
 
@@ -104,6 +126,9 @@ public class FeeBatchService {
         requireStatus(batch, FeeBatchStatus.DRAFT, "Only a draft fee batch can be updated");
         // Đợt nháp đã lưu vẫn giữ được loại đã ngừng áp dụng; ngừng chỉ chặn tạo đợt mới (BR-NV03-01).
         List<FeeType> resolved = resolveTypes(request.types(), false);
+        String oldName = batch.getName();
+        java.time.YearMonth oldPeriod = batch.getPeriod();
+        LocalDate oldDueDate = batch.getDueDate();
         batch.setName(normalizeName(request.name()));
         batch.setDescription(normalizeDescription(request.description()));
         batch.setPeriod(request.period());
@@ -114,6 +139,10 @@ public class FeeBatchService {
         }
         batchTypes.deleteAllByFeeBatchId(id);
         saveConfigurations(batch, request.types(), resolved);
+        record(batch, "UPDATE_DRAFT", "name: " + oldName + " -> " + batch.getName()
+                + "; period: " + oldPeriod + " -> " + batch.getPeriod()
+                + "; dueDate: " + oldDueDate + " -> " + batch.getDueDate()
+                + "; feeTypes: -> " + resolved.size());
         return toResponse(batch);
     }
 
@@ -208,6 +237,8 @@ public class FeeBatchService {
         batch.setStatus(FeeBatchStatus.ISSUED);
         batch.setIssuedAt(LocalDateTime.now());
         batches.save(batch);
+        record(batch, "ISSUE", "status: DRAFT -> ISSUED; items: -> " + preview.rows().size()
+                + "; households: -> " + preview.householdCount() + "; totalVnd: -> " + preview.totalAmountVnd());
         return toResponse(batch);
     }
 
@@ -217,6 +248,7 @@ public class FeeBatchService {
         batch.setStatus(FeeBatchStatus.CLOSED);
         batch.setClosedAt(LocalDateTime.now());
         batches.save(batch);
+        record(batch, "CLOSE", "status: ISSUED -> CLOSED");
         return toResponse(batch);
     }
 
@@ -226,6 +258,7 @@ public class FeeBatchService {
         requireStatus(batch, FeeBatchStatus.DRAFT, "Only a draft fee batch can be cancelled");
         batch.setStatus(FeeBatchStatus.DRAFT_CANCELLED);
         batches.save(batch);
+        record(batch, "CANCEL_DRAFT", "status: DRAFT -> DRAFT_CANCELLED");
         return toResponse(batch);
     }
 
@@ -276,6 +309,9 @@ public class FeeBatchService {
         old.setClosedAt(LocalDateTime.now());
         old.setReplacedByBatchId(savedReplacement.getId());
         batches.save(old);
+        record(savedReplacement, "CREATE_REPLACEMENT",
+                "replacesBatchId: -> " + old.getId() + "; status: -> DRAFT");
+        record(old, "REPLACED", "status: -> CLOSED; replacedByBatchId: -> " + savedReplacement.getId());
         return toResponse(savedReplacement);
     }
 

@@ -33,7 +33,7 @@ public class HistoryRecord {
     private String entityType;
 
     @Column(nullable = false)
-    private Integer entityId;
+    private String entityId;
 
     @Column(nullable = false)
     private String actionType;

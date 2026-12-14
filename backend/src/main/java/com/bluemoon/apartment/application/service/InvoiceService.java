@@ -54,13 +54,23 @@ public class InvoiceService {
     private final QrTransactionRepository qrTransactions;
     private final AccountScope accountScope;
     private final DonationRepository donations;
+    private final HistoryRecordService history;
 
     public InvoiceService(InvoiceRepository invoices, FeeBatchRepository batches,
                           HouseholdRepository households, FeeCollectionRepository collections,
                           PaymentRecordRepository payments, PaymentItemRepository paymentItems,
                           QrTransactionRepository qrTransactions, AccountScope accountScope) {
         this(invoices, batches, households, collections, payments, paymentItems, qrTransactions,
-                accountScope, null);
+                accountScope, null, null);
+    }
+
+    public InvoiceService(InvoiceRepository invoices, FeeBatchRepository batches,
+                          HouseholdRepository households, FeeCollectionRepository collections,
+                          PaymentRecordRepository payments, PaymentItemRepository paymentItems,
+                          QrTransactionRepository qrTransactions, AccountScope accountScope,
+                          DonationRepository donations) {
+        this(invoices, batches, households, collections, payments, paymentItems, qrTransactions,
+                accountScope, donations, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -68,7 +78,7 @@ public class InvoiceService {
                           HouseholdRepository households, FeeCollectionRepository collections,
                           PaymentRecordRepository payments, PaymentItemRepository paymentItems,
                           QrTransactionRepository qrTransactions, AccountScope accountScope,
-                          DonationRepository donations) {
+                          DonationRepository donations, HistoryRecordService history) {
         this.invoices = invoices;
         this.batches = batches;
         this.households = households;
@@ -78,6 +88,14 @@ public class InvoiceService {
         this.qrTransactions = qrTransactions;
         this.accountScope = accountScope;
         this.donations = donations;
+        this.history = history;
+    }
+
+    /** C1: ghi vết hoá đơn (UC039) kèm mã/số tiền/lý do huỷ. */
+    private void record(Invoice invoice, String actionType, String details) {
+        if (history != null && invoice != null && invoice.getId() != null) {
+            history.recordAction("Invoice", invoice.getId(), actionType, details);
+        }
     }
 
     public InvoiceResponse create(CreateInvoiceRequest request) {
@@ -105,6 +123,9 @@ public class InvoiceService {
                 .totalAmount(total)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        record(saved, "CREATE", "code: -> " + saved.getCode() + "; feeBatchId: -> " + batch.getId()
+                + "; householdId: -> " + household.getId() + "; totalAmount: -> " + total
+                + "; items: -> " + items.size());
         return toResponse(saved);
     }
 
@@ -125,7 +146,9 @@ public class InvoiceService {
         invoice.setCancelledReason(request.reason().trim());
         invoice.setCancelledBy(CurrentUser.currentUsername());
         invoice.setCancelledAt(LocalDateTime.now());
-        return toResponse(invoices.save(invoice));
+        Invoice saved = invoices.save(invoice);
+        record(saved, "CANCEL", "status: -> CANCELLED; reason: " + saved.getCancelledReason());
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)

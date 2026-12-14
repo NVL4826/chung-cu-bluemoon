@@ -37,13 +37,29 @@ public class PaymentService {
     private final PaymentRecordRepository payments;
     private final PaymentItemRepository paymentItems;
     private final FeeCollectionRepository collections;
+    private final HistoryRecordService history;
 
     public PaymentService(InvoiceRepository invoices, PaymentRecordRepository payments,
                           PaymentItemRepository paymentItems, FeeCollectionRepository collections) {
+        this(invoices, payments, paymentItems, collections, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PaymentService(InvoiceRepository invoices, PaymentRecordRepository payments,
+                          PaymentItemRepository paymentItems, FeeCollectionRepository collections,
+                          HistoryRecordService history) {
         this.invoices = invoices;
         this.payments = payments;
         this.paymentItems = paymentItems;
         this.collections = collections;
+        this.history = history;
+    }
+
+    /** C1: ghi vết ghi nhận nộp (UC041/UC042); bỏ qua khi bản ghi chưa được gán định danh (mock). */
+    private void record(PaymentRecord payment, String actionType, String details) {
+        if (history != null && payment != null && payment.getId() != null) {
+            history.recordAction("PaymentRecord", payment.getId(), actionType, details);
+        }
     }
 
     /** UC041: nộp trực tiếp (tiền mặt) một hoặc nhiều Khoản thu của đúng hoá đơn đó. */
@@ -104,6 +120,9 @@ public class PaymentService {
             collections.save(item);
         }
         recomputeInvoiceStatus(invoice);
+        record(payment, "RECORD_PAYMENT", "method: -> " + method + "; amountVnd: -> " + totalVnd
+                + "; invoiceId: -> " + invoice.getId() + "; items: -> " + feeCollectionIds
+                + (gatewayTxCode == null ? "" : "; gatewayTxCode: -> " + gatewayTxCode));
         return payment;
     }
 
@@ -123,6 +142,9 @@ public class PaymentService {
                 .build());
         donation.setRegistrationStatus(DonationRegistrationStatus.PAID);
         donation.setDonationDate(LocalDate.now());
+        record(payment, "RECORD_PAYMENT", "method: -> QR; amountVnd: -> " + amountVnd
+                + "; donationId: -> " + donation.getId()
+                + (gatewayTxCode == null ? "" : "; gatewayTxCode: -> " + gatewayTxCode));
         return payment;
     }
 
@@ -169,6 +191,8 @@ public class PaymentService {
         if (payment.getInvoice() != null) {
             recomputeInvoiceStatus(payment.getInvoice());
         }
+        record(payment, "CANCEL_PAYMENT", "status: EFFECTIVE -> CANCELLED; reason: " + payment.getCancelReason()
+                + (payment.getRefundTxCode() == null ? "" : "; refundTxCode: -> " + payment.getRefundTxCode()));
         return toResponse(payment);
     }
 

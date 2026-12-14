@@ -23,15 +23,29 @@ import java.util.List;
 public class DonationTypeService {
     private final DonationTypeRepository types;
     private final DonationCampaignRepository campaigns;
+    private final HistoryRecordService history;
 
     public DonationTypeService(DonationTypeRepository types) {
-        this(types, null);
+        this(types, null, null);
+    }
+
+    public DonationTypeService(DonationTypeRepository types, DonationCampaignRepository campaigns) {
+        this(types, campaigns, null);
     }
 
     @Autowired
-    public DonationTypeService(DonationTypeRepository types, DonationCampaignRepository campaigns) {
+    public DonationTypeService(DonationTypeRepository types, DonationCampaignRepository campaigns,
+                               HistoryRecordService history) {
         this.types = types;
         this.campaigns = campaigns;
+        this.history = history;
+    }
+
+    /** C1: ghi vết Loại đóng góp (UC030/UC031) kèm giá trị cũ → mới khi sửa. */
+    private void record(DonationType type, String actionType, String details) {
+        if (history != null && type != null && type.getId() != null) {
+            history.recordAction("DonationType", type.getId(), actionType, details);
+        }
     }
 
     public DonationTypeResponse create(DonationTypeRequest request) {
@@ -43,6 +57,7 @@ public class DonationTypeService {
         DonationType saved = types.save(DonationType.builder()
                 .name(name).description(request.description()).active(true)
                 .createdBy(CurrentUser.currentUsername()).build());
+        record(saved, "CREATE", "name: -> " + name + "; active: -> true");
         return toResponse(saved);
     }
 
@@ -92,9 +107,14 @@ public class DonationTypeService {
         requireLengths(name, request.description());
         types.findByNameIgnoreCase(name).filter(o -> !o.getId().equals(id))
                 .ifPresent(o -> { throw new DuplicateDataException("Donation type with this name already exists"); });
+        String oldName = type.getName();
+        String oldDescription = type.getDescription();
         type.setName(name);
         type.setDescription(request.description());
-        return toResponse(types.save(type));
+        DonationType saved = types.save(type);
+        record(saved, "UPDATE", "name: " + oldName + " -> " + saved.getName()
+                + "; description: " + oldDescription + " -> " + saved.getDescription());
+        return toResponse(saved);
     }
 
     public DonationTypeResponse stopApplying(Integer id) {
@@ -103,7 +123,9 @@ public class DonationTypeService {
             throw new InvalidRequestException("Donation type has already been stopped");
         }
         type.setActive(false);
-        return toResponse(types.save(type));
+        DonationType saved = types.save(type);
+        record(saved, "STOP_APPLYING", "active: true -> false");
+        return toResponse(saved);
     }
 
     /** UC030: tên ≤100, mô tả ≤500 (kiểm ở service để cả gọi nội bộ cũng đúng SRS). */

@@ -64,7 +64,8 @@ public class FeeTypeService {
                 .active(true)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
-        history.recordAction("FeeType", saved.getId(), "CREATE");
+        history.recordAction("FeeType", saved.getId(), "CREATE",
+                "name: -> " + saved.getName() + "; calculationType: -> " + saved.getCalculationType());
         return ResponseMappers.toFeeTypeResponse(saved);
     }
 
@@ -198,19 +199,19 @@ public class FeeTypeService {
         }
         feeType.setActive(false);
         FeeType saved = feeTypes.save(feeType);
-        history.recordAction("FeeType", saved.getId(), "STOP_APPLYING");
+        history.recordAction("FeeType", saved.getId(), "STOP_APPLYING", "active: true -> false");
         return ResponseMappers.toFeeTypeResponse(saved);
     }
 
     public void delete(Integer id) {
-        feeTypes.findById(id)
+        FeeType feeType = feeTypes.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Fee type not found with id: " + id));
 
         if (!feeCollections.findAllByFeeTypeId(id).isEmpty()) {
             throw new InvalidRequestException("Cannot delete fee type as it is used in fee collections");
         }
         feeTypes.deleteById(id);
-        history.recordAction("FeeType", id, "DELETE");
+        history.recordAction("FeeType", id, "DELETE", "name: " + feeType.getName() + " -> (deleted)");
     }
 
     /** Kiểm tra trùng tên trong các loại đang còn áp dụng, không phân biệt hoa/thường (BR-NV03-01). */

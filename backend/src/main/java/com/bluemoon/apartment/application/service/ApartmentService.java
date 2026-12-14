@@ -47,12 +47,27 @@ public class ApartmentService {
     private final ApartmentRepository apartments;
     private final OwnershipRepository ownerships;
     private final HouseholdRepository households;
+    private final HistoryRecordService history;
 
     public ApartmentService(ApartmentRepository apartments, OwnershipRepository ownerships,
                             HouseholdRepository households) {
+        this(apartments, ownerships, households, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ApartmentService(ApartmentRepository apartments, OwnershipRepository ownerships,
+                            HouseholdRepository households, HistoryRecordService history) {
         this.apartments = apartments;
         this.ownerships = ownerships;
         this.households = households;
+        this.history = history;
+    }
+
+    /** C1: ghi vết căn hộ/chủ sở hữu (UC012/UC013) kèm giá trị cũ → mới khi sửa. */
+    private void record(String entityType, Integer entityId, String actionType, String details) {
+        if (history != null && entityId != null) {
+            history.recordAction(entityType, entityId, actionType, details);
+        }
     }
 
     /**
@@ -83,7 +98,12 @@ public class ApartmentService {
         for (Ownership owner : preparedOwners) {
             owner.setApartment(saved);
             ownerships.save(owner);
+            record("Ownership", owner.getId(), "CREATE",
+                    "name: -> " + owner.getName() + "; ownerType: -> " + owner.getOwnerType()
+                            + "; startDate: -> " + owner.getStartDate());
         }
+        record("Apartment", saved.getId(), "CREATE",
+                "apartmentNumber: -> " + number + "; initialOwners: -> " + preparedOwners.size());
         return toResponse(saved);
     }
 
@@ -143,11 +163,21 @@ public class ApartmentService {
                 && apartments.existsByApartmentNumberIgnoreCase(number)) {
             throw new DuplicateDataException("Apartment number already exists");
         }
+        String oldNumber = apartment.getApartmentNumber();
+        Integer oldFloor = apartment.getFloor();
+        String oldType = apartment.getType();
+        Double oldArea = apartment.getAreaM2();
         apartment.setApartmentNumber(number);
         apartment.setFloor(request.floor());
         apartment.setType(normalizeType(request.type()));
         apartment.setAreaM2(request.areaM2());
-        return toResponse(apartments.save(apartment));
+        Apartment saved = apartments.save(apartment);
+        record("Apartment", saved.getId(), "UPDATE",
+                "apartmentNumber: " + oldNumber + " -> " + saved.getApartmentNumber()
+                        + "; floor: " + oldFloor + " -> " + saved.getFloor()
+                        + "; type: " + oldType + " -> " + saved.getType()
+                        + "; areaM2: " + oldArea + " -> " + saved.getAreaM2());
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -251,6 +281,9 @@ public class ApartmentService {
                 .startDate(start)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        record("Ownership", saved.getId(), "CREATE",
+                "name: -> " + name + "; ownerType: -> " + request.ownerType()
+                        + "; startDate: -> " + start);
         return toOwnershipResponse(saved);
     }
 
@@ -267,10 +300,18 @@ public class ApartmentService {
         }
         String name = requireName(request.name());
         requireNoDuplicateActiveOwner(apartmentId, name, ownershipId);
+        String oldName = ownership.getName();
+        String oldPhone = ownership.getPhoneNumber();
+        String oldEmail = ownership.getEmail();
         ownership.setName(name);
         ownership.setPhoneNumber(normalizePhone(request.ownerType(), request.phoneNumber()));
         ownership.setEmail(ContactValidator.normalizeEmail(request.email()));
-        return toOwnershipResponse(ownerships.save(ownership));
+        Ownership saved = ownerships.save(ownership);
+        record("Ownership", saved.getId(), "UPDATE",
+                "name: " + oldName + " -> " + saved.getName()
+                        + "; phoneNumber: " + oldPhone + " -> " + saved.getPhoneNumber()
+                        + "; email: " + oldEmail + " -> " + saved.getEmail());
+        return toOwnershipResponse(saved);
     }
 
     /** Kết thúc một đồng sở hữu (UC013 4e): chỉ khi căn hộ còn chủ đang hiệu lực khác. */
@@ -298,7 +339,10 @@ public class ApartmentService {
         }
         ownership.setEndDate(end);
         ownership.setEndReason(request.reason().trim());
-        return toOwnershipResponse(ownerships.save(ownership));
+        Ownership saved = ownerships.save(ownership);
+        record("Ownership", saved.getId(), "END",
+                "endDate: -> " + end + "; reason: " + saved.getEndReason());
+        return toOwnershipResponse(saved);
     }
 
     /** Thay thế chủ sở hữu (UC013 4c): đóng thời kỳ cũ trước ngày hiệu lực của chủ mới trong cùng thao tác. */
@@ -328,6 +372,9 @@ public class ApartmentService {
                 .startDate(start)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        record("Ownership", saved.getId(), "REPLACE",
+                "replacesOwnershipId: -> " + old.getId() + "; name: -> " + name
+                        + "; startDate: -> " + start + "; oldEndDate: -> " + old.getEndDate());
         return toOwnershipResponse(saved);
     }
 

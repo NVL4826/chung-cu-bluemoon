@@ -84,7 +84,9 @@ class ServiceBatch1Test {
         var created = service.create(request);
         assertEquals(7, created.id());
         assertEquals("system", created.createdBy());
-        verify(history).recordAction("FeeType", 7, "CREATE");
+        verify(history).recordAction(org.mockito.ArgumentMatchers.eq("FeeType"),
+                org.mockito.ArgumentMatchers.eq(7), org.mockito.ArgumentMatchers.eq("CREATE"),
+                org.mockito.ArgumentMatchers.contains("name: -> Water"));
     }
 
     @Test
@@ -114,7 +116,7 @@ class ServiceBatch1Test {
         assertEquals("Entity type cannot be empty",
                 assertThrows(InvalidRequestException.class, () -> service.recordAction("", 1, "CREATE")).getMessage());
         assertEquals("Entity ID cannot be null",
-                assertThrows(InvalidRequestException.class, () -> service.recordAction("Household", null, "CREATE")).getMessage());
+                assertThrows(InvalidRequestException.class, () -> service.recordAction("Household", (Integer) null, "CREATE")).getMessage());
         assertEquals("Action type cannot be empty",
                 assertThrows(InvalidRequestException.class, () -> service.recordAction("Household", 1, " ")).getMessage());
 

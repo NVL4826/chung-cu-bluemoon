@@ -47,16 +47,39 @@ public class QrPaymentService {
     private final DonationRepository donations;
     private final PaymentService payments;
     private final AccountScope accountScope;
+    private final HistoryRecordService history;
 
     public QrPaymentService(QrTransactionRepository qrTransactions, InvoiceRepository invoices,
                             FeeCollectionRepository collections, DonationRepository donations,
                             PaymentService payments, AccountScope accountScope) {
+        this(qrTransactions, invoices, collections, donations, payments, accountScope, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public QrPaymentService(QrTransactionRepository qrTransactions, InvoiceRepository invoices,
+                            FeeCollectionRepository collections, DonationRepository donations,
+                            PaymentService payments, AccountScope accountScope,
+                            HistoryRecordService history) {
         this.qrTransactions = qrTransactions;
         this.invoices = invoices;
         this.collections = collections;
         this.donations = donations;
         this.payments = payments;
         this.accountScope = accountScope;
+        this.history = history;
+    }
+
+    /** C1: ghi vết giao dịch QR (UC042) gồm trạng thái kết quả sau mỗi bước xử lý. */
+    private void record(QrTransaction qr, String actionType, String details) {
+        if (history != null && qr != null && qr.getId() != null) {
+            history.recordAction("QrTransaction", qr.getId(), actionType, details);
+        }
+    }
+
+    private QrTransactionResponse saveAndRespond(QrTransaction qr, String actionType, String details) {
+        QrTransaction saved = qrTransactions.save(qr);
+        record(saved, actionType, details);
+        return toResponse(saved);
     }
 
     public QrTransactionResponse createForInvoice(Integer invoiceId) {
@@ -81,6 +104,8 @@ public class QrPaymentService {
                 .status(QrTransactionStatus.PENDING)
                 .expiresAt(LocalDateTime.now().plusMinutes(10))
                 .build());
+        record(saved, "CREATE_QR", "invoiceId: -> " + invoiceId + "; amountVnd: -> " + amountVnd
+                + "; status: -> PENDING");
         return toResponse(saved);
     }
 
@@ -113,6 +138,8 @@ public class QrPaymentService {
                 .status(QrTransactionStatus.PENDING)
                 .expiresAt(LocalDateTime.now().plusMinutes(10))
                 .build());
+        record(saved, "CREATE_QR", "donationId: -> " + donationId + "; amountVnd: -> " + saved.getAmountVnd()
+                + "; status: -> PENDING");
         return toResponse(saved);
     }
 
@@ -135,21 +162,22 @@ public class QrPaymentService {
         qr.setGatewayPaidAt(paidAt);
         qr.setGatewayTxCode(request.gatewayTxCode());
 
+        String confirmDetails = "gatewayTxCode: -> " + qr.getGatewayTxCode();
         if (!gatewaySuccess) {
             qr.setStatus(now.isAfter(qr.getExpiresAt()) ? QrTransactionStatus.EXPIRED : QrTransactionStatus.FAILED);
-            return toResponse(qrTransactions.save(qr));
+            return saveAndRespond(qr, "CONFIRM_QR", confirmDetails + "; status: -> " + qr.getStatus());
         }
         boolean paidBeforeExpiry = !paidAt.isAfter(qr.getExpiresAt());
         if (!paidBeforeExpiry) {
             qr.setStatus(QrTransactionStatus.NEEDS_REFUND);
-            return toResponse(qrTransactions.save(qr));
+            return saveAndRespond(qr, "CONFIRM_QR", confirmDetails + "; status: -> NEEDS_REFUND");
         }
         if (now.isAfter(qr.getExpiresAt())) {
             qr.setStatus(QrTransactionStatus.NEEDS_PROCESSING);
-            return toResponse(qrTransactions.save(qr));
+            return saveAndRespond(qr, "CONFIRM_QR", confirmDetails + "; status: -> NEEDS_PROCESSING");
         }
         apply(qr);
-        return toResponse(qrTransactions.save(qr));
+        return saveAndRespond(qr, "CONFIRM_QR", confirmDetails + "; status: -> APPLIED");
     }
 
     /** Hết hạn QR đang chờ mà không có callback. */
@@ -162,7 +190,7 @@ public class QrPaymentService {
             throw new InvalidRequestException("QR transaction has not expired yet");
         }
         qr.setStatus(QrTransactionStatus.EXPIRED);
-        return toResponse(qrTransactions.save(qr));
+        return saveAndRespond(qr, "EXPIRE_QR", "status: PENDING -> EXPIRED");
     }
 
     /** BQT xử lý giao dịch cần xử lý: APPLY ghi nhận nộp như callback đúng hạn, REFUND chuyển cần hoàn tiền. */
@@ -178,7 +206,7 @@ public class QrPaymentService {
         } else {
             throw new InvalidRequestException("Action must be APPLY or REFUND");
         }
-        return toResponse(qrTransactions.save(qr));
+        return saveAndRespond(qr, "RESOLVE_QR", "action: -> " + action + "; status: -> " + qr.getStatus());
     }
 
     /** Xác nhận đã hoàn tiền ngoài hệ thống kèm mã giao dịch (yêu cầu tối thiểu của SRS UC042). */
@@ -192,7 +220,7 @@ public class QrPaymentService {
         }
         qr.setRefundTxCode(request.refundTxCode().trim());
         qr.setStatus(QrTransactionStatus.REFUNDED);
-        return toResponse(qrTransactions.save(qr));
+        return saveAndRespond(qr, "CONFIRM_REFUND", "refundTxCode: -> " + qr.getRefundTxCode());
     }
 
     private void apply(QrTransaction qr) {

@@ -10,6 +10,7 @@ import com.bluemoon.apartment.api.response.AuthResponse;
 import com.bluemoon.apartment.api.response.UserResponse;
 import com.bluemoon.apartment.application.mail.MailGateway;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
+import com.bluemoon.apartment.application.service.HistoryRecordService;
 import com.bluemoon.apartment.application.service.ResidencyService;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
@@ -59,25 +60,40 @@ public class AuthService {
     private final MailGateway mail;
     private final ResidencyService residency;
     private final SessionService sessions;
+    private final HistoryRecordService history;
 
     /** Nhịp đăng ký theo nguồn trong tiến trình (UC021: 5/giờ, 10/24 giờ từ một nguồn). */
     private final Map<String, CopyOnWriteArrayList<LocalDateTime>> registrationAttempts = new ConcurrentHashMap<>();
 
     public AuthService(AppUserRepository users, PasswordEncoder passwordEncoder,
                        TokenProvider tokens, MailGateway mail, ResidencyService residency) {
-        this(users, passwordEncoder, tokens, mail, residency, null);
+        this(users, passwordEncoder, tokens, mail, residency, null, null);
+    }
+
+    public AuthService(AppUserRepository users, PasswordEncoder passwordEncoder,
+                       TokenProvider tokens, MailGateway mail, ResidencyService residency,
+                       SessionService sessions) {
+        this(users, passwordEncoder, tokens, mail, residency, sessions, null);
     }
 
     @Autowired
     public AuthService(AppUserRepository users, PasswordEncoder passwordEncoder,
                        TokenProvider tokens, MailGateway mail, ResidencyService residency,
-                       SessionService sessions) {
+                       SessionService sessions, HistoryRecordService history) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
         this.mail = mail;
         this.residency = residency;
         this.sessions = sessions;
+        this.history = history;
+    }
+
+    /** C1: ghi vết tài khoản (entityId dạng chuỗi vì AppUser dùng id UUID). */
+    private void record(String userId, String actionType, String details) {
+        if (history != null && userId != null) {
+            history.recordAction("AppUser", userId, actionType, details);
+        }
     }
 
     /** UC021: tự đăng ký chỉ tạo tài khoản chờ kích hoạt, chưa gắn hồ sơ, không mở phiên. */
@@ -125,6 +141,8 @@ public class AuthService {
                 .roles(Set.of(UserRole.USER))
                 .build();
         users.save(user);
+        record(user.getId(), "REGISTER",
+                "username: -> " + username + "; status: -> PENDING_ACTIVATION; source: -> SELF_REGISTERED");
         return new AuthResponse("Registration submitted; account awaits activation", null);
     }
 
@@ -171,6 +189,8 @@ public class AuthService {
         user.setLastLoginAt(now);
         users.save(user);
 
+        record(user.getId(), "LOGIN", "lastLoginAt: -> " + now
+                + (Boolean.TRUE.equals(user.getMustChangePassword()) ? "; restricted: -> true" : ""));
         boolean restricted = Boolean.TRUE.equals(user.getMustChangePassword());
         String sessionId = sessions == null ? null : sessions.open(user.getUsername(), currentDeviceInfo());
         String token = tokens.createToken(user.getUsername(), user.getRoles(), version(user), restricted, sessionId);
@@ -197,6 +217,9 @@ public class AuthService {
     public void logout(String username, String sessionId) {
         if (sessions != null && sessionId != null) {
             sessions.revoke(username, sessionId);
+            users.findByUsername(UsernameValidator.normalize(username)).ifPresent(user ->
+                    record(user.getId(), "LOGOUT", "session: " + sessionId + " -> revoked (LOGOUT)"
+                            + "; device: " + currentDeviceInfo()));
             return;
         }
 
@@ -205,6 +228,8 @@ public class AuthService {
         user.setTokenVersion(version(user) + 1);
         user.setCurrentPasswordWrongCount(0);
         users.save(user);
+        record(user.getId(), "LOGOUT", "tokenVersion: -> " + user.getTokenVersion()
+                + "; device: " + currentDeviceInfo());
     }
 
     /** UC023: đổi mật khẩu khi đã đăng nhập; giữ phiên hiện tại qua token mới, thu hồi các phiên khác. */
@@ -224,6 +249,7 @@ public class AuthService {
         user.setCurrentPasswordWrongCount(0);
         user.setTokenVersion(version(user) + 1);
         users.save(user);
+        record(user.getId(), "CHANGE_PASSWORD", "tokenVersion: -> " + user.getTokenVersion());
         String sessionId = null;
         if (sessions != null) {
             sessions.revokeAll(user.getUsername());
@@ -255,13 +281,19 @@ public class AuthService {
             }
             user.setCurrentPasswordWrongCount(0);
         }
+        String oldPhone = user.getPhoneNumber();
+        String oldEmail = user.getEmail();
         if (request.phoneNumber() != null) {
             user.setPhoneNumber(newPhone);
         }
         if (request.email() != null) {
             user.setEmail(newEmail);
         }
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved.getId(), "UPDATE_PROFILE",
+                "phoneNumber: " + oldPhone + " -> " + saved.getPhoneNumber()
+                        + "; email: " + oldEmail + " -> " + saved.getEmail());
+        return ResponseMappers.toUserResponse(saved);
     }
 
     /**
@@ -322,6 +354,7 @@ public class AuthService {
         user.setLockedUntil(null);
         user.setTokenVersion(version(user) + 1);
         users.save(user);
+        record(user.getId(), "RESET_PASSWORD", "via: email-code");
         return new AuthResponse("Password has been reset successfully", null);
     }
 

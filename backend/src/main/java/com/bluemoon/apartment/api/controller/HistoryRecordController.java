@@ -31,7 +31,7 @@ public class HistoryRecordController {
 
     @GetMapping("/entity/{entityType}/{entityId}")
     public ResponseEntity<ApiResponse<List<HistoryRecordResponse>>> listByEntityAndId(
-            @PathVariable String entityType, @PathVariable Integer entityId) {
+            @PathVariable String entityType, @PathVariable String entityId) {
         return ResponseEntity.ok(new ApiResponse<>(true, "History records retrieved successfully", history.listByEntityAndId(entityType, entityId)));
     }
 

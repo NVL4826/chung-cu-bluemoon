@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface HistoryRecordRepository extends JpaRepository<HistoryRecord, Integer> {
-    List<HistoryRecord> findAllByEntityTypeAndEntityIdOrderByTimestampDesc(String entityType, Integer entityId);
+    List<HistoryRecord> findAllByEntityTypeAndEntityIdOrderByTimestampDesc(String entityType, String entityId);
 
     List<HistoryRecord> findAllByEntityTypeOrderByTimestampDesc(String entityType);
 

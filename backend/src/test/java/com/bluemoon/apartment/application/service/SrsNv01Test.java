@@ -245,7 +245,7 @@ class SrsNv01Test {
                 "  Nguyen An  ", LocalDate.of(1990, 1, 1), Gender.MALE, "012345678901",
                 RelationshipType.OWNER, true, " 0909123456 ", " AN@EXAMPLE.COM ")));
         verify(residents, never()).save(any());
-        verify(history, never()).recordAction(any(), any(), any(), any());
+        verify(history, never()).recordAction(any(String.class), any(Integer.class), any(String.class), any(String.class));
     }
 
     @Test

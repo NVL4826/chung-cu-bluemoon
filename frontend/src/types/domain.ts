@@ -360,7 +360,7 @@ export interface Donation {
 export interface HistoryRecord {
   id: number;
   entityType: string;
-  entityId: number;
+  entityId: string;
   actionType: string;
   timestamp?: string;
 }

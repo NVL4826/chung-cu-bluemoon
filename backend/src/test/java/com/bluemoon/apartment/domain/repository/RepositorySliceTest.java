@@ -180,11 +180,11 @@ class RepositorySliceTest {
         assertEquals(1, populationChanges.findAllByResidentId(resident.getId()).size());
 
         historyRecords.save(HistoryRecord.builder().entityType("Household")
-                .entityId(household.getId()).actionType("CREATE").build());
+                .entityId(String.valueOf(household.getId())).actionType("CREATE").build());
         historyRecords.save(HistoryRecord.builder().entityType("Household")
-                .entityId(household.getId()).actionType("UPDATE").build());
+                .entityId(String.valueOf(household.getId())).actionType("UPDATE").build());
         assertEquals(2, historyRecords.findAllByEntityTypeAndEntityIdOrderByTimestampDesc(
-                "Household", household.getId()).size());
+                "Household", String.valueOf(household.getId())).size());
         assertEquals(1, historyRecords.findAllByActionType("CREATE").size());
 
         vehicleFeeConfigs.save(VehicleFeeConfig.builder()

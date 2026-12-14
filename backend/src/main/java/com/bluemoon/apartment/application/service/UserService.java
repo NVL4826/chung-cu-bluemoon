@@ -43,13 +43,29 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final ResidentRepository residents;
     private final ResidencyService residency;
+    private final HistoryRecordService history;
 
     public UserService(AppUserRepository users, PasswordEncoder passwordEncoder,
                        ResidentRepository residents, ResidencyService residency) {
+        this(users, passwordEncoder, residents, residency, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public UserService(AppUserRepository users, PasswordEncoder passwordEncoder,
+                       ResidentRepository residents, ResidencyService residency,
+                       HistoryRecordService history) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.residents = residents;
         this.residency = residency;
+        this.history = history;
+    }
+
+    /** C1: ghi vết tài khoản (entityId dạng chuỗi vì AppUser dùng id UUID). */
+    private void record(AppUser user, String actionType, String details) {
+        if (history != null && user != null && user.getId() != null) {
+            history.recordAction("AppUser", user.getId(), actionType, details);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -82,6 +98,7 @@ public class UserService {
                 .source(AccountSource.ADMIN_CREATED)
                 .roles(request.roles() != null ? request.roles() : Set.of(UserRole.USER))
                 .build());
+        record(saved, "CREATE", "username: -> " + username + "; status: -> ACTIVE; source: -> ADMIN_CREATED");
         return ResponseMappers.toUserResponse(saved);
     }
 
@@ -114,6 +131,9 @@ public class UserService {
                 .mustChangePassword(true)
                 .roles(Set.of(UserRole.USER))
                 .build());
+        record(saved, "CREATE_RESIDENT_ACCOUNT",
+                "username: -> " + username + "; residentId: -> " + resident.getId()
+                        + "; status: -> PENDING_ACTIVATION");
         return new ResidentAccountCreatedResponse(ResponseMappers.toUserResponse(saved), temporaryPassword);
     }
 
@@ -148,7 +168,9 @@ public class UserService {
         }
         user.setResident(resident);
         user.setStatus(AccountStatus.ACTIVE);
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved, "ACTIVATE", "status: PENDING_ACTIVATION -> ACTIVE; residentId: -> " + resident.getId());
+        return ResponseMappers.toUserResponse(saved);
     }
 
     /** UC019: từ chối kích hoạt bắt buộc lý do; tài khoản chuyển đã hủy và giải phóng hồ sơ. */
@@ -164,7 +186,11 @@ public class UserService {
         // UC019: từ chối kích hoạt giải phóng tên đăng nhập để đăng ký lại được.
         releaseUsername(user);
         bumpVersion(user);
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved, "REJECT_ACTIVATION",
+                "status: PENDING_ACTIVATION -> CANCELLED; reason: " + checkedReason
+                        + "; usernameReleased: -> true");
+        return ResponseMappers.toUserResponse(saved);
     }
 
     /** UC020: khóa tài khoản đang hoạt động, thu hồi mọi phiên. */
@@ -177,7 +203,9 @@ public class UserService {
         user.setStatus(AccountStatus.LOCKED);
         user.setLockReason(checkedReason);
         bumpVersion(user);
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved, "LOCK", "status: ACTIVE -> LOCKED; reason: " + checkedReason);
+        return ResponseMappers.toUserResponse(saved);
     }
 
     /** UC020: mở khóa chỉ khi hồ sơ gắn (nếu có) còn đang cư trú. */
@@ -192,7 +220,9 @@ public class UserService {
         user.setStatus(AccountStatus.ACTIVE);
         user.setLockReason(null);
         // UC020: mở khoá không xoá bộ đếm sai liên tiếp/giới hạn đã tích luỹ do đăng nhập sai.
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved, "UNLOCK", "status: LOCKED -> ACTIVE");
+        return ResponseMappers.toUserResponse(saved);
     }
 
     /** UC020: hủy tài khoản (không xoá cứng); tên đăng nhập được giữ theo SRS khi đã từng hoạt động. */
@@ -210,7 +240,9 @@ public class UserService {
         // UC020: huỷ giải phóng hồ sơ cư dân để có thể cấp tài khoản mới cho cùng hồ sơ.
         user.setResident(null);
         bumpVersion(user);
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved, "CANCEL", "status: -> CANCELLED; reason: " + user.getLockReason());
+        return ResponseMappers.toUserResponse(saved);
     }
 
     /** UC025: BQT đặt lại mật khẩu — hệ thống sinh, bắt đổi lần đầu, thu hồi mọi phiên cũ. */
@@ -234,6 +266,7 @@ public class UserService {
         user.setCurrentPasswordWrongCount(0);
         bumpVersion(user);
         users.save(user);
+        record(user, "RESET_PASSWORD", "mustChangePassword: -> true; sessions: -> revoked");
         return new AdminResetResponse(user.getUsername(), temporaryPassword);
     }
 
@@ -301,15 +334,23 @@ public class UserService {
 
     public UserResponse updateRoles(String username, Set<UserRole> roles) {
         AppUser user = load(username);
+        Set<UserRole> oldRoles = user.getRoles();
         user.setRoles(roles != null ? roles : Set.of());
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved, "UPDATE_ROLES", "roles: " + oldRoles + " -> " + saved.getRoles());
+        return ResponseMappers.toUserResponse(saved);
     }
 
     public UserResponse update(String username, UserUpdateRequest request) {
         AppUser user = load(username);
+        String oldName = user.getName();
+        String oldEmail = user.getEmail();
         user.setName(request.name());
         user.setEmail(request.email());
-        return ResponseMappers.toUserResponse(users.save(user));
+        AppUser saved = users.save(user);
+        record(saved, "UPDATE", "name: " + oldName + " -> " + saved.getName()
+                + "; email: " + oldEmail + " -> " + saved.getEmail());
+        return ResponseMappers.toUserResponse(saved);
     }
 
     /** Hủy mềm (UC020): giữ bản ghi/trạng thái đã hủy thay vì xoá cứng như trước. */
@@ -320,6 +361,7 @@ public class UserService {
             user.setResident(null);
             bumpVersion(user);
             users.save(user);
+            record(user, "CANCEL", "status: -> CANCELLED; via: delete");
         }
     }
 
