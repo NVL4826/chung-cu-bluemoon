@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type { ApiResponse, Page } from '../types/domain';
+import { isRestrictedToken } from './tokenClaims';
 
 export const TOKEN_KEY = 'auth_token';
 
@@ -19,6 +20,13 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Lưới phòng thủ cho phiên hạn chế (thường chỉ xảy ra khi token thay đổi giữa chừng
+    // vì PrivateRoute đã chặn từ đầu): đưa về /profile thay vì hiện lỗi 403 khó hiểu.
+    if (error.response?.status === 403
+      && isRestrictedToken(localStorage.getItem(TOKEN_KEY))
+      && window.location.pathname !== '/profile') {
+      window.location.href = '/profile';
+    }
     if (error.response?.status === 401) {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem('auth_username');

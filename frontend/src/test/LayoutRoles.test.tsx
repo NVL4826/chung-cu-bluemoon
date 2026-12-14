@@ -42,6 +42,19 @@ describe('Layout role-based menu (FE-6)', () => {
     }
   });
 
+  it('restricted session sees only the Profile link (plus Log out)', () => {
+    localStorage.clear();
+    const payload = btoa(JSON.stringify({ roles: ['SUPER_ADMIN'], restricted: true })).replace(/=+$/g, '');
+    localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);
+    renderLayout();
+
+    expect(screen.getByRole('link', { name: 'Profile' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+    for (const label of ['Dashboard', 'Vehicles', 'Users', 'Households', 'Complaints']) {
+      expect(screen.queryByRole('link', { name: label })).toBeNull();
+    }
+  });
+
   it('admin sees the management menus', () => {
     localStorage.clear();
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));

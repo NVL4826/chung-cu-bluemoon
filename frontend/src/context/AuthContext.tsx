@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { authService } from '../services/auth.service';
 import { TOKEN_KEY } from '../services/api';
+import { isRestrictedToken, rolesFromToken } from '../services/tokenClaims';
+
+export { rolesFromToken } from '../services/tokenClaims';
 
 interface AuthState {
   token: string | null;
@@ -11,20 +14,10 @@ interface AuthState {
   isAdmin: boolean;
   /** Chỉ SUPER_ADMIN root: tạo/thăng cấp tài khoản admin ở giao diện quản lý tài khoản. */
   isSuperAdmin: boolean;
+  /** Phiên hạn chế (claim restricted): phải đổi mật khẩu ở /profile trước khi dùng phần còn lại. */
+  mustChangePassword: boolean;
   login: (username: string, token: string) => void;
   logout: () => void;
-}
-
-export function rolesFromToken(token: string | null): string[] {
-  if (!token) return [];
-  try {
-    const payload = token.split('.')[1];
-    if (!payload) return [];
-    const parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { roles?: unknown };
-    return Array.isArray(parsed.roles) ? parsed.roles.filter((r): r is string => typeof r === 'string') : [];
-  } catch {
-    return [];
-  }
 }
 
 const AuthContext = createContext<AuthState>({
@@ -33,6 +26,7 @@ const AuthContext = createContext<AuthState>({
   roles: [],
   isAdmin: false,
   isSuperAdmin: false,
+  mustChangePassword: false,
   login: () => undefined,
   logout: () => undefined,
 });
@@ -75,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token, username, roles,
       isAdmin: roles.includes('ADMIN') || roles.includes('SUPER_ADMIN'),
       isSuperAdmin: roles.includes('SUPER_ADMIN'),
+      mustChangePassword: isRestrictedToken(token),
       login, logout,
     }}
     >

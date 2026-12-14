@@ -38,8 +38,12 @@ const LINKS: LinkItem[] = [
 ];
 
 export default function Layout() {
-  const { username, logout, isAdmin } = useAuth();
-  const visibleLinks = LINKS.filter((link) => !link.adminOnly || isAdmin);
+  const { username, logout, isAdmin, mustChangePassword } = useAuth();
+  // Phiên hạn chế chỉ thấy link Profile (và nút Log out được backend cho qua) để khỏi
+  // bấm vào trang bị chặn rồi bị PrivateRoute đá ngược lại.
+  const visibleLinks = mustChangePassword
+    ? LINKS.filter((link) => link.to === '/profile')
+    : LINKS.filter((link) => !link.adminOnly || isAdmin);
   return (
     <div className="layout">
       <aside className="sidebar">

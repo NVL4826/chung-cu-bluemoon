@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { authService } from '../services/auth.service';
+import { isRestrictedToken } from '../services/tokenClaims';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../services/api';
 import Field from '../components/Field';
@@ -24,7 +25,9 @@ export default function LoginPage() {
         return;
       }
       login(username, response.token);
-      navigate('/dashboard');
+      // Phiên hạn chế (phải đổi mật khẩu lần đầu) chỉ vào được /profile phía backend;
+      // tính trực tiếp từ token vừa nhận vì state context cập nhật bất đồng bộ.
+      navigate(isRestrictedToken(response.token) ? '/profile' : '/dashboard', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {

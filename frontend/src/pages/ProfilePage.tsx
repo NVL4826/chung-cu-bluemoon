@@ -12,7 +12,7 @@ import Field from '../components/Field';
  * thường tự nhập thông tin hiện tại. Mọi lần lưu gửi kèm version lạc quan đã biết.
  */
 export default function ProfilePage() {
-  const { username: contextUsername, login } = useAuth();
+  const { username: contextUsername, login, mustChangePassword } = useAuth();
   const username = contextUsername ?? localStorage.getItem('auth_username');
   const [account, setAccount] = useState<AppUser | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
@@ -26,6 +26,12 @@ export default function ProfilePage() {
 
   const loadProfile = useCallback(async () => {
     if (!username) return;
+    // Phiên hạn chế (phải đổi mật khẩu lần đầu): backend chỉ cho đổi mật khẩu/hồ sơ,
+    // gọi tải hồ sơ chắc chắn 403 — bỏ qua và báo rõ thay thế.
+    if (mustChangePassword) {
+      setLoadNote('You must change your password before continuing; profile details will load afterwards.');
+      return;
+    }
     try {
       const own = await userService.getByUsername(username);
       setAccount(own);
@@ -36,7 +42,7 @@ export default function ProfilePage() {
       // Tài khoản thường không đọc được /users/{username} (chỉ ADMIN): giữ form trống để tự nhập.
       setLoadNote('Current details could not be loaded automatically; enter the values to save.');
     }
-  }, [username]);
+  }, [username, mustChangePassword]);
 
   useEffect(() => {
     void loadProfile();

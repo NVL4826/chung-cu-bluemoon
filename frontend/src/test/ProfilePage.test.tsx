@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ProfilePage from '../pages/ProfilePage';
+import { AuthProvider } from '../context/AuthContext';
 import { authService } from '../services/auth.service';
 import { userService } from '../services/user.service';
+import { TOKEN_KEY } from '../services/api';
 
 vi.mock('../services/auth.service', () => ({
   authService: {
@@ -85,5 +87,30 @@ describe('ProfilePage (UC022/023)', () => {
     expect(authService.changePassword).toHaveBeenCalledWith({
       currentPassword: 'secret1', newPassword: 'brandNew1', confirmNewPassword: 'brandNew1',
     });
+  });
+
+  it('restricted session: skips profile loading (would 403), shows the must-change notice, and saves the new token after changing password', async () => {
+    const payload = btoa(JSON.stringify({ roles: ['SUPER_ADMIN'], restricted: true })).replace(/=+$/g, '');
+    localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);
+    const user = userEvent.setup();
+    render(
+      <AuthProvider>
+        <ProfilePage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByText(/must change your password before continuing/i)).toBeTruthy();
+    expect(userService.getByUsername).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Password change current password'), 'bootstrap-secret');
+    await user.type(screen.getByLabelText('New password'), 'brandNew1');
+    await user.type(screen.getByLabelText('Confirm new password'), 'brandNew1');
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+
+    expect(authService.changePassword).toHaveBeenCalledWith({
+      currentPassword: 'bootstrap-secret', newPassword: 'brandNew1', confirmNewPassword: 'brandNew1',
+    });
+    // Token mới (không hạn chế) được lưu qua login() để phiên không bị văng.
+    await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBe('new-token'));
   });
 });

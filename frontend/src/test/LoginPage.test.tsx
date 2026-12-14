@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import LoginPage from '../pages/LoginPage';
 import { authService } from '../services/auth.service';
 
@@ -43,5 +43,45 @@ describe('LoginPage', () => {
     await waitFor(() =>
       expect(authService.login).toHaveBeenCalledWith({ username: 'alice', password: 'secret' }),
     );
+  });
+
+  function tokenWithRestricted(restricted: boolean): string {
+    const payload = btoa(JSON.stringify({ roles: ['SUPER_ADMIN'], restricted })).replace(/=+$/g, '');
+    return `header.${payload}.signature`;
+  }
+
+  function renderWithRoutes() {
+    return render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/dashboard" element={<div>DashboardHere</div>} />
+          <Route path="/profile" element={<div>ProfileHere</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('navigates restricted (must-change-password) sessions straight to /profile', async () => {
+    vi.mocked(authService.login).mockResolvedValue({ message: 'ok', token: tokenWithRestricted(true) });
+    renderWithRoutes();
+
+    await userEvent.type(screen.getByLabelText(/username/i), 'root.admin');
+    await userEvent.type(screen.getByLabelText(/password/i), 'bootstrap-secret');
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(await screen.findByText('ProfileHere')).toBeTruthy();
+    expect(screen.queryByText('DashboardHere')).toBeNull();
+  });
+
+  it('navigates normal sessions to /dashboard as before', async () => {
+    vi.mocked(authService.login).mockResolvedValue({ message: 'ok', token: tokenWithRestricted(false) });
+    renderWithRoutes();
+
+    await userEvent.type(screen.getByLabelText(/username/i), 'alice');
+    await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(await screen.findByText('DashboardHere')).toBeTruthy();
   });
 });
