@@ -6,7 +6,8 @@ export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
 export type RelationshipType =
   | 'OWNER' | 'SPOUSE' | 'CHILD' | 'PARENT' | 'SIBLING' | 'GRANDPARENT' | 'GRANDCHILD' | 'RELATIVE' | 'OTHER';
 export type ChangeType =
-  | 'MOVE_IN' | 'MOVE_OUT' | 'TEMPORARY_RESIDENCE' | 'TEMPORARY_ABSENCE' | 'BIRTH' | 'DEATH' | 'CHANGE_INFO';
+  | 'MOVE_IN' | 'MOVE_OUT' | 'TEMPORARY_RESIDENCE' | 'TEMPORARY_ABSENCE'
+  | 'END_TEMPORARY_RESIDENCE' | 'END_TEMPORARY_ABSENCE' | 'BIRTH' | 'DEATH' | 'CHANGE_INFO';
 export type VehicleType = 'MOTORBIKE' | 'CAR';
 export type FeeCalculationType = 'PER_AREA' | 'PER_VEHICLE' | 'COLLECTION_ON_BEHALF';
 export type TicketType = 'MONTHLY' | 'DAILY';
@@ -18,7 +19,8 @@ export const RELATIONSHIPS: RelationshipType[] = [
   'OWNER', 'SPOUSE', 'CHILD', 'PARENT', 'SIBLING', 'GRANDPARENT', 'GRANDCHILD', 'RELATIVE', 'OTHER',
 ];
 export const CHANGE_TYPES: ChangeType[] = [
-  'MOVE_IN', 'MOVE_OUT', 'TEMPORARY_RESIDENCE', 'TEMPORARY_ABSENCE', 'BIRTH', 'DEATH', 'CHANGE_INFO',
+  'MOVE_IN', 'MOVE_OUT', 'TEMPORARY_RESIDENCE', 'TEMPORARY_ABSENCE',
+  'END_TEMPORARY_RESIDENCE', 'END_TEMPORARY_ABSENCE', 'BIRTH', 'DEATH',
 ];
 export const VEHICLE_TYPES: VehicleType[] = ['MOTORBIKE', 'CAR'];
 export const UTILITY_TYPES: UtilityType[] = ['ELECTRICITY', 'WATER', 'INTERNET'];
@@ -910,6 +912,7 @@ export interface ResidencyChangeRow {
   startDate?: string | null;
   endDate?: string | null;
   reason?: string | null;
+  createdBy?: string | null;
 }
 
 export interface ResidencyMemberRow {

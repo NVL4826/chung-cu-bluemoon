@@ -76,8 +76,12 @@ describe('ResidencyProfilePage (FE-3, UC015)', () => {
     await pickByLabel(user, 'Scope', 'One apartment');
     await pickByLabel(user, 'Apartment', '101');
     // UX-6: From/To date là DatePicker hiển thị MM/DD/YYYY.
-    await user.type(await screen.findByLabelText('From date'), '01/01/2026{enter}');
-    await user.type(await screen.findByLabelText('To date'), '12/14/2026{enter}');
+    const fromInput = await screen.findByLabelText('From date');
+    await user.clear(fromInput);
+    await user.type(fromInput, '01/01/2026{enter}');
+    const toInput = await screen.findByLabelText('To date');
+    await user.clear(toInput);
+    await user.type(toInput, '12/14/2026{enter}');
     await user.type(screen.getByLabelText('Agency name'), 'CA Phuong 1');
     await user.type(screen.getByLabelText('Document number'), '12/2026');
   }
@@ -85,14 +89,14 @@ describe('ResidencyProfilePage (FE-3, UC015)', () => {
   it('previews nested apartment/household/member blocks for a scope', async () => {
     const user = userEvent.setup();
     await fillScope(user);
-    await user.click(screen.getByLabelText('Include change reason'));
+    await user.click(screen.getByLabelText('Change reason'));
 
     await user.click(screen.getByRole('button', { name: 'Preview profile' }));
 
     await waitFor(() => expect(residencyProfileService.preview).toHaveBeenCalledWith(
       expect.objectContaining({
         scope: 'APARTMENT', apartmentId: 10, fromDate: '2026-01-01', toDate: '2026-12-14',
-        agencyName: 'CA Phuong 1', documentNumber: '12/2026', includeContact: true,
+        agencyName: 'CA Phuong 1', documentNumber: '12/2026', includeContact: true, includeHouseholdContact: true, includeOwnerContact: true, includeRecordedBy: true,
       }),
     ));
     expect(await screen.findByText(/Can ho 101/)).toBeTruthy();
@@ -103,8 +107,10 @@ describe('ResidencyProfilePage (FE-3, UC015)', () => {
   it('exports the profile as CSV through the blob path with the CSV format', async () => {
     const user = userEvent.setup();
     await fillScope(user);
+    await user.click(screen.getByRole('button', { name: 'Preview profile' }));
+    await screen.findByText(/Can ho 101/);
 
-    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Export spreadsheet' }));
 
     await waitFor(() => expect(residencyProfileService.exportProfile).toHaveBeenCalledWith(
       expect.objectContaining({ scope: 'APARTMENT', apartmentId: 10, format: 'CSV' }),
@@ -115,8 +121,10 @@ describe('ResidencyProfilePage (FE-3, UC015)', () => {
   it('exports the profile as PRINT through the blob path with the PRINT format', async () => {
     const user = userEvent.setup();
     await fillScope(user);
+    await user.click(screen.getByRole('button', { name: 'Preview profile' }));
+    await screen.findByText(/Can ho 101/);
 
-    await user.click(screen.getByRole('button', { name: 'Export PRINT' }));
+    await user.click(screen.getByRole('button', { name: 'Export printable version' }));
 
     await waitFor(() => expect(residencyProfileService.exportProfile).toHaveBeenCalledWith(
       expect.objectContaining({ scope: 'APARTMENT', format: 'PRINT' }),

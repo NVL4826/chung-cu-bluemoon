@@ -70,6 +70,20 @@ public class ResidencyProfileService {
                                   LocalDate fromDate, LocalDate toDate, String agencyName, String documentNumber,
                                   boolean includeContact, boolean includeChangeReason,
                                   Integer page, Integer size) {
+        return build(scope, apartmentId, householdId, residentId, fromDate, toDate, agencyName, documentNumber,
+                includeContact, includeContact, true, includeChangeReason, true, page, size);
+    }
+
+    /**
+     * UC015 Mục 1.3: năm lựa chọn cột độc lập — liên hệ cá nhân, liên lạc cấp hộ, liên lạc chủ sở hữu,
+     * lý do biến động, người ghi nhận. Mặc định lý do tắt, bốn cột còn lại bật.
+     */
+    public ResidencyProfile build(String scope, Integer apartmentId, Integer householdId, Integer residentId,
+                                  LocalDate fromDate, LocalDate toDate, String agencyName, String documentNumber,
+                                  boolean includePersonalContact, boolean includeHouseholdContact,
+                                  boolean includeOwnerContact, boolean includeChangeReason,
+                                  boolean includeRecordedBy,
+                                  Integer page, Integer size) {
         if (scope == null || scope.isBlank()) {
             throw new InvalidRequestException("Scope is required");
         }
@@ -165,12 +179,13 @@ public class ResidencyProfileService {
                             Comparator.nullsLast(Comparator.naturalOrder())))
                     .toList();
             List<ResidencyProfile.OwnerRow> owners = "RESIDENT".equals(normalizedScope) ? List.of()
-                    : owners(apartment, fromDate, toDate);
+                    : owners(apartment, fromDate, toDate, includeOwnerContact);
             List<ResidencyProfile.HouseholdBlock> householdBlocks = new ArrayList<>();
             for (Household household : inPeriod) {
                 long[] counts = new long[2];
                 ResidencyProfile.HouseholdBlock block = householdBlock(household, selectedResident, fromDate,
-                        toDate, includeContact, includeChangeReason, counts);
+                        toDate, includePersonalContact, includeHouseholdContact, includeChangeReason,
+                        includeRecordedBy, counts);
                 if (block != null) {
                     householdBlocks.add(block);
                     householdCount++;
@@ -312,13 +327,16 @@ public class ResidencyProfileService {
 
     private ResidencyProfile.HouseholdBlock householdBlock(Household household, Resident selectedResident,
                                                             LocalDate fromDate, LocalDate toDate,
-                                                            boolean includeContact, boolean includeChangeReason,
+                                                            boolean includePersonalContact,
+                                                            boolean includeHouseholdContact,
+                                                            boolean includeChangeReason, boolean includeRecordedBy,
                                                             long[] counts) {
         List<Resident> members = membersOf(household, selectedResident, fromDate, toDate);
         List<ResidencyProfile.MemberRow> rows = new ArrayList<>();
         String headName = household.getOwnerName();
         for (Resident resident : members) {
-            rows.add(memberRow(household, resident, fromDate, toDate, includeContact, includeChangeReason,
+            rows.add(memberRow(household, resident, fromDate, toDate, includePersonalContact, includeChangeReason,
+                    includeRecordedBy,
                     headName != null && headName.equals(resident.getFullName())));
         }
         counts[0] = rows.size();
@@ -327,8 +345,8 @@ public class ResidencyProfileService {
         return new ResidencyProfile.HouseholdBlock(household.getId(), labelOf(household),
                 endedAtEnd ? HouseholdStatus.ENDED.name() : HouseholdStatus.ACTIVE.name(),
                 household.getRegistrationDate(), endAt(household, toDate), headName,
-                includeContact ? household.getPhoneNumber() : null,
-                includeContact ? household.getContactEmail() : null, rows);
+                includeHouseholdContact ? household.getPhoneNumber() : null,
+                includeHouseholdContact ? household.getContactEmail() : null, rows);
     }
 
     private List<Resident> membersOf(Household household, Resident only, LocalDate fromDate, LocalDate toDate) {
@@ -352,7 +370,8 @@ public class ResidencyProfileService {
 
     private ResidencyProfile.MemberRow memberRow(Household household, Resident resident, LocalDate fromDate,
                                                   LocalDate toDate, boolean includeContact,
-                                                  boolean includeChangeReason, boolean head) {
+                                                  boolean includeChangeReason, boolean includeRecordedBy,
+                                                  boolean head) {
         List<PopulationChange> own = changes.findAllByResidentId(resident.getId()).stream()
                 .filter(c -> c.getHousehold() != null && c.getHousehold().getId().equals(household.getId()))
                 .sorted(Comparator.comparing(PopulationChange::getStartDate,
@@ -368,7 +387,8 @@ public class ResidencyProfileService {
         List<ResidencyProfile.ChangeRow> historyRows = own.stream()
                 .map(c -> new ResidencyProfile.ChangeRow(c.getChangeType() == null ? null : c.getChangeType().name(),
                         c.getStartDate(), c.getEndDate(),
-                        includeChangeReason ? c.getReason() : null))
+                        includeChangeReason ? c.getReason() : null,
+                        includeRecordedBy ? c.getCreatedBy() : null))
                 .toList();
         return new ResidencyProfile.MemberRow(resident.getId(), resident.getFullName(),
                 resident.getDateOfBirth() == null ? null : resident.getDateOfBirth().getYear(),
@@ -458,7 +478,8 @@ public class ResidencyProfileService {
                 ? household.getEndedDate() : null;
     }
 
-    private List<ResidencyProfile.OwnerRow> owners(Apartment apartment, LocalDate fromDate, LocalDate toDate) {
+    private List<ResidencyProfile.OwnerRow> owners(Apartment apartment, LocalDate fromDate, LocalDate toDate,
+                                                     boolean includeOwnerContact) {
         List<ResidencyProfile.OwnerRow> rows = new ArrayList<>();
         for (Ownership ownership : ownerships.findAllByApartmentIdOrderByStartDateDesc(apartment.getId())) {
             boolean startsInPeriod = ownership.getStartDate() != null && !ownership.getStartDate().isAfter(toDate);
@@ -469,8 +490,9 @@ public class ResidencyProfileService {
             boolean effectiveAtEnd = (ownership.getStartDate() == null || !ownership.getStartDate().isAfter(toDate))
                     && (ownership.getEndDate() == null || ownership.getEndDate().isAfter(toDate));
             rows.add(new ResidencyProfile.OwnerRow(ownership.getOwnerType() == null ? null
-                    : ownership.getOwnerType().name(), ownership.getName(), ownership.getPhoneNumber(),
-                    ownership.getEmail(), ownership.getStartDate(),
+                    : ownership.getOwnerType().name(), ownership.getName(),
+                    includeOwnerContact ? ownership.getPhoneNumber() : null,
+                    includeOwnerContact ? ownership.getEmail() : null, ownership.getStartDate(),
                     ownership.getEndDate() != null && !ownership.getEndDate().isAfter(toDate)
                             ? ownership.getEndDate() : null,
                     ownership.getEndReason(), ownership.getCreatedBy(), effectiveAtEnd));

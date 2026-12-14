@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import Nv01StatisticsPage from '../pages/Nv01StatisticsPage';
 import { nv01StatisticsService } from '../services/nv01Statistics.service';
 
@@ -36,12 +37,15 @@ describe('Nv01StatisticsPage (UC004/UC014)', () => {
   });
 
   it('shows default population age table and apartment status table', async () => {
-    render(<Nv01StatisticsPage />);
+    render(<MemoryRouter><Nv01StatisticsPage /></MemoryRouter>);
 
+    // UC004/UC014: chỉ chạy khi bấm Thống kê.
+    expect(nv01StatisticsService.residents).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Run statistics' }));
     expect(await screen.findByText('0–5 years')).toBeInTheDocument();
     expect(screen.getByText('60 years and over')).toBeInTheDocument();
-    // UX-5 (Mẫu D): thống kê căn hộ ở tab Apartments riêng.
-    await userEvent.click(screen.getByRole('tab', { name: /Apartments/ }));
+    await userEvent.click(screen.getByRole('tab', { name: /Apartment statistics/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Run statistics' }));
     expect(await screen.findByText('Occupied')).toBeInTheDocument();
     expect(screen.getByText('Empty')).toBeInTheDocument();
     expect(nv01StatisticsService.residents).toHaveBeenCalledWith('AGE', 'RESIDING');
@@ -57,10 +61,12 @@ describe('Nv01StatisticsPage (UC004/UC014)', () => {
       rows: [],
     });
 
-    render(<Nv01StatisticsPage />);
+    render(<MemoryRouter><Nv01StatisticsPage /></MemoryRouter>);
 
-    await userEvent.click(await screen.findByRole('tab', { name: /Apartments/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: /Apartment statistics/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Run statistics' }));
     expect(await screen.findByText(/No apartment data yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add apartment' })).toBeInTheDocument();
     expect(screen.queryByText('Occupied')).not.toBeInTheDocument();
   });
 });

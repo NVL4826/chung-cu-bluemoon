@@ -16,6 +16,8 @@ export function changeTypeLabel(t: Dictionary, v: string | null | undefined): st
     case 'MOVE_OUT': return pc.typeMoveOut;
     case 'TEMPORARY_RESIDENCE': return pc.typeTemporaryResidence;
     case 'TEMPORARY_ABSENCE': return pc.typeTemporaryAbsence;
+    case 'END_TEMPORARY_RESIDENCE': return pc.typeEndTemporaryResidence;
+    case 'END_TEMPORARY_ABSENCE': return pc.typeEndTemporaryAbsence;
     case 'BIRTH': return pc.typeBirth;
     case 'DEATH': return pc.typeDeath;
     case 'CHANGE_INFO': return pc.typeChangeInfo;

@@ -14,7 +14,7 @@ vi.mock('../services/populationChange.service', () => ({
 }));
 
 vi.mock('../services/household.service', () => ({
-  residentService: { listAll: vi.fn() },
+  residentService: { listAll: vi.fn(), search: vi.fn() },
   householdService: { listAll: vi.fn() },
 }));
 
@@ -38,11 +38,12 @@ describe('PopulationChangePage (FE-1)', () => {
     vi.mocked(populationChangeService.listByHousehold).mockResolvedValue([] as never);
     vi.mocked(populationChangeService.extendTemporaryResidence).mockResolvedValue({} as never);
     vi.mocked(householdService.listAll).mockResolvedValue([
-      { id: 2, householdCode: 'HH01' },
+      { id: 2, householdCode: 'HH01', apartmentNumber: '101', headName: 'Head', ownerName: 'Head', status: 'ACTIVE' },
     ] as never);
     vi.mocked(residentService.listAll).mockResolvedValue([
-      { id: 5, fullName: 'An' },
+      { id: 5, fullName: 'An', householdId: 2, dateOfBirth: '1990-01-01', residencyStatus: 'PERMANENT', version: 1 },
     ] as never);
+    vi.mocked(residentService.search).mockResolvedValue([] as never);
   });
 
   it('shows no approve/reject/pending controls for the removed workflow', async () => {
@@ -62,13 +63,18 @@ describe('PopulationChangePage (FE-1)', () => {
     await screen.findAllByText('HH01');
     // UX-3: form tạo nằm trong Drawer; ô ngày là DatePicker hiển thị MM/DD/YYYY.
     await user.click(screen.getByRole('button', { name: /New population change/ }));
-    await user.type(await screen.findByLabelText('Start date'), '02/01/2026{enter}');
-    await user.click(screen.getByRole('button', { name: 'Submit request' }));
+    await pickByLabel(user, 'Household', 'HH01 · 101 · Head');
+    await pickByLabel(user, 'Resident', 'An · Permanent');
+    const startInput = await screen.findByLabelText('Start date');
+    await user.clear(startInput);
+    await user.type(startInput, '02/01/2026{enter}');
+    await user.type(screen.getByLabelText('Reason'), 'Moved in for work');
+    await user.click(screen.getByRole('button', { name: 'Record change' }));
 
-    expect(await screen.findByText(/effective immediately/i)).toBeTruthy();
+    expect(await screen.findByText(/Recorded Move in for/)).toBeTruthy();
     expect(screen.queryByText(/awaiting approval/i)).toBeNull();
     await waitFor(() => expect(populationChangeService.create).toHaveBeenCalledWith(
-      expect.objectContaining({ residentId: 5, changeType: 'MOVE_IN', startDate: '2026-02-01' }),
+      expect.objectContaining({ residentId: 5, householdId: 2, changeType: 'MOVE_IN', startDate: '2026-02-01', reason: 'Moved in for work' }),
     ));
   });
 
@@ -79,7 +85,7 @@ describe('PopulationChangePage (FE-1)', () => {
         isApproved: true,
       }] as never);
     vi.mocked(residentService.listAll).mockResolvedValue([
-      { id: 5, fullName: 'An', householdId: 2, version: 3, isOwner: false },
+      { id: 5, fullName: 'An', householdId: 2, version: 3, isOwner: false, dateOfBirth: '1990-01-01', residencyStatus: 'PERMANENT' },
     ] as never);
     const user = userEvent.setup();
     render(<PopulationChangePage />);
@@ -101,11 +107,11 @@ describe('PopulationChangePage (FE-1)', () => {
     vi.mocked(residentService.listAll).mockResolvedValue([
       {
         id: 5, fullName: 'Head', householdId: 2, isOwner: true, version: 1,
-        residencyStatus: 'PERMANENT',
+        residencyStatus: 'PERMANENT', dateOfBirth: '1990-01-01', apartmentNumber: '101',
       },
       {
         id: 6, fullName: 'Spouse', householdId: 2, isOwner: false, version: 1,
-        residencyStatus: 'PERMANENT',
+        residencyStatus: 'PERMANENT', dateOfBirth: '1992-01-01', apartmentNumber: '101',
       },
     ] as never);
     const user = userEvent.setup();
@@ -113,16 +119,21 @@ describe('PopulationChangePage (FE-1)', () => {
 
     await screen.findAllByText('HH01');
     await user.click(screen.getByRole('button', { name: /New population change/ }));
+    await pickByLabel(user, 'Household', 'HH01 · 101 · Head');
+    await pickByLabel(user, 'Resident', 'Head · 101 · Permanent · (current head)');
     await pickByLabel(user, 'Type', 'Death');
     expect(await screen.findByLabelText('New head of household')).toBeTruthy();
-    await user.type(screen.getByLabelText('Start date'), '02/01/2026{enter}');
-    await user.click(screen.getByRole('button', { name: 'Submit request' }));
+    const startInput2 = await screen.findByLabelText('Start date');
+    await user.clear(startInput2);
+    await user.type(startInput2, '02/01/2026{enter}');
+    await user.type(screen.getByLabelText('Reason'), 'Head passed away');
+    await user.click(screen.getByRole('button', { name: 'Record change' }));
 
     expect(await screen.findByText(/Choose a new head or end the household/)).toBeTruthy();
     expect(populationChangeService.create).not.toHaveBeenCalled();
 
-    await pickByLabel(user, 'New head of household', 'Spouse');
-    await user.click(screen.getByRole('button', { name: 'Submit request' }));
+    await pickByLabel(user, 'New head of household', 'Spouse · 1992 · Permanent');
+    await user.click(screen.getByRole('button', { name: 'Record change' }));
     await waitFor(() => expect(populationChangeService.create).toHaveBeenCalledWith(
       expect.objectContaining({ residentId: 5, changeType: 'DEATH', newHeadResidentId: 6, version: 1 }),
     ));
@@ -133,7 +144,7 @@ describe('PopulationChangePage (FE-1)', () => {
     render(<PopulationChangePage />);
 
     await screen.findAllByText('HH01');
-    await pickByLabel(user, 'Resident', 'An');
+    await pickByLabel(user, 'Filter by resident', 'An');
     await waitFor(() => expect(populationChangeService.listByResident).toHaveBeenCalledWith(5));
 
     await user.click(screen.getByRole('button', { name: 'View' }));

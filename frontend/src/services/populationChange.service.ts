@@ -1,8 +1,13 @@
 import api, { fetchAllPages, unwrap } from './api';
-import type { ChangeType, Page, PopulationChange } from '../types/domain';
+import type { ChangeType, Gender, Page, PopulationChange } from '../types/domain';
 
 export interface PopulationChangeRequest {
-  residentId: number;
+  residentId?: number;
+  newResidentFullName?: string;
+  newResidentDateOfBirth?: string;
+  newResidentGender?: Gender;
+  newResidentPhoneNumber?: string;
+  newResidentEmail?: string;
   householdId?: number;
   changeType: ChangeType;
   startDate: string;

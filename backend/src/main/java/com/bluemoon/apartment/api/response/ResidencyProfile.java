@@ -87,6 +87,11 @@ public record ResidencyProfile(
             String changeType,
             LocalDate startDate,
             LocalDate endDate,
-            String reason) {
+            String reason,
+            String createdBy) {
+
+        public ChangeRow(String changeType, LocalDate startDate, LocalDate endDate, String reason) {
+            this(changeType, startDate, endDate, reason, null);
+        }
     }
 }

@@ -39,6 +39,9 @@ public class ResidencyProfileController {
             String agencyName,
             String documentNumber,
             Boolean includeContact,
+            Boolean includeHouseholdContact,
+            Boolean includeOwnerContact,
+            Boolean includeRecordedBy,
             Boolean includeChangeReason,
             // C3 (UC015): CSV (bảng tính) hoặc PRINT (bản in); trống mặc định CSV.
             String format) {
@@ -47,7 +50,7 @@ public class ResidencyProfileController {
                              LocalDate fromDate, LocalDate toDate, String agencyName, String documentNumber,
                              Boolean includeContact, Boolean includeChangeReason) {
             this(scope, apartmentId, householdId, residentId, fromDate, toDate, agencyName, documentNumber,
-                    includeContact, includeChangeReason, null);
+                    includeContact, null, null, null, includeChangeReason, null);
         }
     }
 
@@ -62,11 +65,19 @@ public class ResidencyProfileController {
             @RequestParam(required = false) String agencyName,
             @RequestParam(required = false) String documentNumber,
             @RequestParam(defaultValue = "true") boolean includeContact,
+            @RequestParam(required = false) Boolean includeHouseholdContact,
+            @RequestParam(required = false) Boolean includeOwnerContact,
+            @RequestParam(required = false) Boolean includeRecordedBy,
             @RequestParam(defaultValue = "false") boolean includeChangeReason,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         return ResponseEntity.ok(ApiResponse.ok(profiles.build(scope, apartmentId, householdId, residentId,
-                fromDate, toDate, agencyName, documentNumber, includeContact, includeChangeReason, page, size)));
+                fromDate, toDate, agencyName, documentNumber, includeContact,
+                includeHouseholdContact == null ? includeContact : includeHouseholdContact,
+                includeOwnerContact == null ? includeContact : includeOwnerContact,
+                includeChangeReason,
+                includeRecordedBy == null ? includeContact : includeRecordedBy,
+                page, size)));
     }
 
     @PostMapping("/export")
@@ -74,7 +85,11 @@ public class ResidencyProfileController {
         boolean includeContact = !Boolean.FALSE.equals(request.includeContact());
         ResidencyProfile profile = profiles.build(request.scope(), request.apartmentId(), request.householdId(),
                 request.residentId(), request.fromDate(), request.toDate(), request.agencyName(),
-                request.documentNumber(), includeContact, Boolean.TRUE.equals(request.includeChangeReason()));
+                request.documentNumber(), includeContact,
+                request.includeHouseholdContact() == null ? includeContact : request.includeHouseholdContact(),
+                request.includeOwnerContact() == null ? includeContact : request.includeOwnerContact(),
+                Boolean.TRUE.equals(request.includeChangeReason()),
+                request.includeRecordedBy() == null ? includeContact : request.includeRecordedBy(), null, null);
         if ("PRINT".equalsIgnoreCase(request.format() == null ? "" : request.format().trim())) {
             byte[] text = profiles.exportPrint(profile, includeContact);
             return ResponseEntity.ok()

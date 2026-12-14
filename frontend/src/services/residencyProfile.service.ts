@@ -11,6 +11,9 @@ export interface ResidencyProfileParams {
   agencyName?: string;
   documentNumber?: string;
   includeContact?: boolean;
+  includeHouseholdContact?: boolean;
+  includeOwnerContact?: boolean;
+  includeRecordedBy?: boolean;
   includeChangeReason?: boolean;
   page?: number;
   size?: number;

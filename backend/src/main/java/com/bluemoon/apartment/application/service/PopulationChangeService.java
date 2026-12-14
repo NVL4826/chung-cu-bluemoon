@@ -6,6 +6,7 @@ import com.bluemoon.apartment.api.response.PopulationChangeResponse;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.common.validation.ContactValidator;
 import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.PopulationChange;
 import com.bluemoon.apartment.domain.entity.Resident;
@@ -49,15 +50,30 @@ public class PopulationChangeService {
     }
 
     public PopulationChangeResponse create(PopulationChangeRequest request) {
-        Resident resident = residents.findById(request.residentId())
+        Resident resident;
+        Household household;
+        if (request.residentId() == null) {
+            // UC009 luồng 4b/4d/4h: Sinh / Chuyển đến / Tạm trú trực tiếp bằng hồ sơ mới.
+            if (request.householdId() == null) {
+                throw new InvalidRequestException("Household is required when recording a new resident profile");
+            }
+            household = households.findById(request.householdId())
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Household not found with id: " + request.householdId()));
+            LocalDate start = requireStart(request.startDate());
+            requireReason(request.reason());
+            resident = createNewResident(request, household, start);
+        } else {
+            resident = residents.findById(request.residentId())
                 .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + request.residentId()));
-        // C2 (UC009): ghi nhận biến động trên hồ sơ đã thay đổi phải tải lại hồ sơ.
-        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), resident.getVersion(), "Resident");
-        Household household = request.householdId() != null
-                ? households.findById(request.householdId())
-                        .orElseThrow(() -> new EntityNotFoundException(
-                                "Household not found with id: " + request.householdId()))
-                : resident.getHousehold();
+            // C2 (UC009): ghi nhận biến động trên hồ sơ đã thay đổi phải tải lại hồ sơ.
+            com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), resident.getVersion(), "Resident");
+            household = request.householdId() != null
+                    ? households.findById(request.householdId())
+                            .orElseThrow(() -> new EntityNotFoundException(
+                                    "Household not found with id: " + request.householdId()))
+                    : resident.getHousehold();
+        }
         if (household == null) {
             throw new InvalidRequestException("Resident does not belong to any household");
         }
@@ -114,6 +130,43 @@ public class PopulationChangeService {
             resolveHeadDeparture(request, resident, household, start, reason);
         }
         return ResponseMappers.toPopulationChangeResponse(saved);
+    }
+
+
+    /** UC009 4b/4d/4h: tạo hồ sơ cư dân mới thuộc hộ đã chọn trước khi ghi biến động. */
+    private Resident createNewResident(PopulationChangeRequest request, Household household, LocalDate start) {
+        ChangeType type = request.changeType();
+        if (type != ChangeType.BIRTH && type != ChangeType.MOVE_IN && type != ChangeType.TEMPORARY_RESIDENCE) {
+            throw new InvalidRequestException(
+                    "A new resident profile can only be recorded for birth, move-in or temporary residence");
+        }
+        if (request.newResidentFullName() == null || request.newResidentFullName().isBlank()) {
+            throw new InvalidRequestException("New resident full name is required");
+        }
+        if (request.newResidentDateOfBirth() == null) {
+            throw new InvalidRequestException("New resident date of birth is required");
+        }
+        int birthYear = request.newResidentDateOfBirth().getYear();
+        if (birthYear < 1900 || birthYear > LocalDate.now().getYear()) {
+            throw new InvalidRequestException("Birth year must be between 1900 and the current year");
+        }
+        if (type == ChangeType.BIRTH && birthYear != start.getYear()) {
+            throw new InvalidRequestException("Birth year must equal the year of the birth date");
+        }
+        if (request.newResidentGender() == null) {
+            throw new InvalidRequestException("New resident gender is required");
+        }
+        return residents.save(Resident.builder()
+                .household(household)
+                .fullName(request.newResidentFullName().trim())
+                .dateOfBirth(request.newResidentDateOfBirth())
+                .gender(request.newResidentGender())
+                .relationshipWithOwner(com.bluemoon.apartment.domain.vocabulary.RelationshipType.CHILD)
+                .isOwner(false)
+                .phoneNumber(ContactValidator.normalizeIndividualPhone(request.newResidentPhoneNumber()))
+                .email(ContactValidator.normalizeEmail(request.newResidentEmail()))
+                .createdBy(CurrentUser.currentUsername())
+                .build());
     }
 
     /**
