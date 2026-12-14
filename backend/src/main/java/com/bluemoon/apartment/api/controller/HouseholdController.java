@@ -55,7 +55,10 @@ public class HouseholdController {
     @GetMapping
     public ResponseEntity<ApiResponse<Page<HouseholdResponse>>> listAll(
             Pageable pageable,
-            @RequestParam(value = "keyword", required = false) String keyword) {
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "apartmentNumber", required = false) String apartmentNumber,
+            @RequestParam(value = "headName", required = false) String headName,
+            @RequestParam(value = "status", required = false) String status) {
         if (keyword != null && !keyword.trim().isEmpty()) {
             List<HouseholdResponse> results = households.search(keyword);
             int start = (int) pageable.getOffset();
@@ -64,7 +67,16 @@ public class HouseholdController {
             Page<HouseholdResponse> page = new PageImpl<>(content, pageable, results.size());
             return ResponseEntity.ok(new ApiResponse<>(true, "Households retrieved successfully", page));
         }
-        return ResponseEntity.ok(new ApiResponse<>(true, "Households retrieved successfully", households.listAll(pageable)));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Households retrieved successfully",
+                households.listHouseholds(apartmentNumber, headName, status, pageable)));
+    }
+
+    /** UC006: chi tiết hộ với danh sách nhân khẩu có phân trang. */
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.HouseholdDetailResponse>> getDetail(
+            @PathVariable Integer id, Pageable pageable) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Household retrieved successfully",
+                households.getDetail(id, pageable)));
     }
 
     @PutMapping("/{id}")

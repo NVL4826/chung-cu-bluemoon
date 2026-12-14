@@ -5,6 +5,7 @@ import com.bluemoon.apartment.api.request.ProcessComplaintRequest;
 import com.bluemoon.apartment.api.response.ComplaintResponse;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.domain.entity.AppUser;
 import com.bluemoon.apartment.domain.entity.Complaint;
 import com.bluemoon.apartment.domain.entity.Household;
@@ -60,11 +61,33 @@ public class ComplaintService {
     /** UC055 kênh Ban quản trị: mọi khiếu nại/đề xuất, lọc tùy chọn theo trạng thái/loại. */
     @Transactional(readOnly = true)
     public List<ComplaintResponse> listForAdmin(ComplaintStatus status, ComplaintType type) {
+        return listForAdmin(status, type, null, null, null, null, null);
+    }
+
+    /**
+     * UC055 kênh Ban quản trị: thêm lọc tiêu đề chứa chuỗi, khoảng thời gian gửi
+     * (đến trước từ bị từ chối, không truy vấn) và hộ gửi theo số căn/chủ hộ.
+     */
+    @Transactional(readOnly = true)
+    public List<ComplaintResponse> listForAdmin(ComplaintStatus status, ComplaintType type,
+                                                String title, LocalDateTime from, LocalDateTime to,
+                                                String apartmentNumber, String headName) {
+        requireValidRange(from, to);
+        String apartmentFilter = TextSearch.trimToNull(apartmentNumber);
         List<Complaint> source = status == null
                 ? complaints.findAllByOrderBySubmittedAtDesc()
                 : complaints.findAllByStatusOrderBySubmittedAtDesc(status);
         return source.stream()
                 .filter(c -> type == null || c.getType() == type)
+                .filter(c -> TextSearch.containsIgnoreCase(c.getTitle(), title))
+                .filter(c -> from == null || (c.getSubmittedAt() != null && !c.getSubmittedAt().isBefore(from)))
+                .filter(c -> to == null || (c.getSubmittedAt() != null && !c.getSubmittedAt().isAfter(to)))
+                .filter(c -> apartmentFilter == null || (c.getHousehold() != null
+                        && apartmentFilter.equalsIgnoreCase(
+                                c.getHousehold().getApartmentNumber() == null ? ""
+                                        : c.getHousehold().getApartmentNumber().trim())))
+                .filter(c -> TextSearch.containsNormalized(
+                        c.getHousehold() == null ? null : c.getHousehold().getOwnerName(), headName))
                 .map(this::toResponse)
                 .toList();
     }
@@ -72,10 +95,26 @@ public class ComplaintService {
     /** UC055 kênh cư dân: phạm vi hộ tính tại thời điểm tra cứu (khác ảnh chụp của thông báo). */
     @Transactional(readOnly = true)
     public List<ComplaintResponse> listForResident() {
+        return listForResident(null, null, null);
+    }
+
+    /** UC055 kênh cư dân: thêm lọc tiêu đề chứa chuỗi và khoảng thời gian gửi trong phạm vi hộ hiện tại. */
+    @Transactional(readOnly = true)
+    public List<ComplaintResponse> listForResident(String title, LocalDateTime from, LocalDateTime to) {
+        requireValidRange(from, to);
         Household household = accountScope.requireHousehold();
         return complaints.findAllByHouseholdIdOrderBySubmittedAtDesc(household.getId()).stream()
+                .filter(c -> TextSearch.containsIgnoreCase(c.getTitle(), title))
+                .filter(c -> from == null || (c.getSubmittedAt() != null && !c.getSubmittedAt().isBefore(from)))
+                .filter(c -> to == null || (c.getSubmittedAt() != null && !c.getSubmittedAt().isAfter(to)))
                 .map(this::toResponse)
                 .toList();
+    }
+
+    private static void requireValidRange(LocalDateTime from, LocalDateTime to) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new InvalidRequestException("Submitted to must not be before submitted from");
+        }
     }
 
     @Transactional(readOnly = true)

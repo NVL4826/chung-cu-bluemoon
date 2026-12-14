@@ -18,5 +18,17 @@ public record PopulationChangeResponse(
         String destinationAddress,
         String sourceAddress,
         Boolean isApproved,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        // UC002 lịch sử biến động: số căn hộ gắn với biến động, người ghi nhận, ngày kết thúc dự kiến (tạm trú/tạm vắng).
+        String apartmentNumber,
+        String createdBy,
+        LocalDate expectedEndDate) {
+
+    public PopulationChangeResponse(Integer id, Integer residentId, String residentName, Integer householdId,
+                                    String householdCode, ChangeType changeType, LocalDate startDate,
+                                    LocalDate endDate, String reason, String destinationAddress,
+                                    String sourceAddress, Boolean isApproved, LocalDateTime createdAt) {
+        this(id, residentId, residentName, householdId, householdCode, changeType, startDate, endDate, reason,
+                destinationAddress, sourceAddress, isApproved, createdAt, null, null, null);
+    }
 }

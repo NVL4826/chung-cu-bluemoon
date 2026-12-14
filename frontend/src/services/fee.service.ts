@@ -1,4 +1,4 @@
-import api, { unwrap } from './api';
+import api, { fetchAllPages, unwrap } from './api';
 import type { FeeCalculationType, FeeCollection, FeeType, Page } from '../types/domain';
 
 /** UC027: danh mục chỉ gồm tên, mô tả tùy chọn và cách tính dự kiến; đơn giá nhập ở đợt thu. */
@@ -21,6 +21,7 @@ export interface FeeCollectionRequest {
 export const feeTypeService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<FeeType>>(api.get('/fee-types', { params: { page, size } })),
+  listAll: () => fetchAllPages<FeeType>((page, size) => feeTypeService.list(page, size)),
   active: () => unwrap<FeeType[]>(api.get('/fee-types/active')),
   create: (data: FeeTypeRequest) => unwrap<FeeType>(api.post('/fee-types', data)),
   update: (id: number, data: FeeTypeRequest) => unwrap<FeeType>(api.put(`/fee-types/${id}`, data)),

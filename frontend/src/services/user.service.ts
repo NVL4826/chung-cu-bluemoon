@@ -1,4 +1,4 @@
-import api, { unwrap } from './api';
+import api, { fetchAllPages, unwrap } from './api';
 import type { AppUser, Page, UserRole } from '../types/domain';
 
 export interface UserCreateRequest {
@@ -12,6 +12,7 @@ export interface UserCreateRequest {
 export const userService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<AppUser>>(api.get('/users', { params: { page, size } })),
+  listAll: () => fetchAllPages<AppUser>((page, size) => userService.list(page, size)),
   search: (keyword: string) => unwrap<AppUser[]>(api.get('/users/search', { params: { keyword } })),
   create: (data: UserCreateRequest) => unwrap<AppUser>(api.post('/users', data)),
   update: (username: string, data: { name: string; email: string }) =>

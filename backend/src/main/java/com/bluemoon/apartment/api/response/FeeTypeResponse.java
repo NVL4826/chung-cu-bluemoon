@@ -11,5 +11,12 @@ public record FeeTypeResponse(
         FeeCalculationType calculationType,
         Boolean active,
         String createdBy,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        // UC026: thời điểm cập nhật gần nhất.
+        LocalDateTime updatedAt) {
+
+    public FeeTypeResponse(Integer id, String name, String description, FeeCalculationType calculationType,
+                           Boolean active, String createdBy, LocalDateTime createdAt) {
+        this(id, name, description, calculationType, active, createdBy, createdAt, null);
+    }
 }

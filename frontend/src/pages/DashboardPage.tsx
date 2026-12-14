@@ -20,8 +20,8 @@ export default function DashboardPage() {
         const now = new Date();
         const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const [households, residents, active, pending, feeStats] = await Promise.all([
-          householdService.list(0, 1),
-          residentService.list(0, 1),
+          householdService.list(0, 5),
+          residentService.list(0, 5),
           donationCampaignService.listActive(),
           populationChangeService.pending(),
           feeCollectionService.statistics(month),

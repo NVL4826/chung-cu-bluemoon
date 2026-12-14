@@ -18,7 +18,7 @@ export default function UserManagementPage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      setItems((await userService.list(0, 100)).content);
+      setItems(await userService.listAll());
     } catch (err) {
       setError(errorMessage(err));
     }

@@ -4,7 +4,9 @@ import com.bluemoon.apartment.api.request.ApartmentRequest;
 import com.bluemoon.apartment.api.request.EndOwnershipRequest;
 import com.bluemoon.apartment.api.request.OwnershipRequest;
 import com.bluemoon.apartment.api.request.ReplaceOwnershipRequest;
+import com.bluemoon.apartment.api.response.ApartmentDetailResponse;
 import com.bluemoon.apartment.api.response.ApartmentResponse;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.api.response.OwnershipResponse;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
@@ -19,6 +21,7 @@ import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
 import com.bluemoon.apartment.domain.vocabulary.OwnerType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import com.bluemoon.apartment.domain.entity.Household;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,14 +95,50 @@ public class ApartmentService {
 
     @Transactional(readOnly = true)
     public Page<ApartmentResponse> list(int page, int size, Integer floor, String type, Boolean occupied) {
+        return list(page, size, null, null, floor, type, null, null, null, occupied);
+    }
+
+    /**
+     * UC010: lọc theo số căn (chứa, không phân biệt hoa/thường), mã căn hộ (khớp chính xác toàn bộ),
+     * tầng (≥1), loại, khoảng diện tích nửa mở [từ, đến) trong (0, 1000], chủ sở hữu đang hiệu lực
+     * (không dấu) và trạng thái trống/đang ở; sắp tầng tăng dần rồi số căn; trang 5/10/20.
+     */
+    @Transactional(readOnly = true)
+    public Page<ApartmentResponse> list(int page, int size, String apartmentNumber, String code,
+                                        Integer floor, String type, Double areaFrom, Double areaTo,
+                                        String ownerName, Boolean occupied) {
         if (size != 5 && size != 10 && size != 20) {
             throw new InvalidRequestException("Page size must be one of 5, 10, 20");
         }
-        String typeFilter = type == null ? null : type.trim();
+        if (floor != null && floor < 1) {
+            throw new InvalidRequestException("Floor filter must be at least 1");
+        }
+        if (areaFrom != null && (areaFrom <= 0 || areaFrom > MAX_AREA_M2)) {
+            throw new InvalidRequestException("Area from must be greater than 0 and not exceed 1000 m2");
+        }
+        if (areaTo != null && (areaTo <= 0 || areaTo > MAX_AREA_M2)) {
+            throw new InvalidRequestException("Area to must be greater than 0 and not exceed 1000 m2");
+        }
+        if (areaFrom != null && areaTo != null && areaFrom.compareTo(areaTo) >= 0) {
+            throw new InvalidRequestException("Area from must be less than area to");
+        }
+        String typeFilter = TextSearch.trimToNull(type);
+        String numberFilter = TextSearch.trimToNull(apartmentNumber);
+        String codeFilter = TextSearch.trimToNull(code);
         List<ApartmentResponse> filtered = apartments.findAll().stream()
+                .filter(a -> numberFilter == null || (a.getApartmentNumber() != null
+                        && a.getApartmentNumber().toLowerCase(Locale.ROOT)
+                                .contains(numberFilter.toLowerCase(Locale.ROOT))))
+                .filter(a -> codeFilter == null
+                        || codeFilter.equalsIgnoreCase(a.getCode() == null ? "" : a.getCode().trim()))
                 .filter(a -> floor == null || floor.equals(a.getFloor()))
-                .filter(a -> typeFilter == null || typeFilter.isEmpty()
+                .filter(a -> typeFilter == null
                         || (a.getType() != null && a.getType().equalsIgnoreCase(typeFilter)))
+                .filter(a -> areaFrom == null || (a.getAreaM2() != null && a.getAreaM2() >= areaFrom))
+                .filter(a -> areaTo == null || (a.getAreaM2() != null && a.getAreaM2() < areaTo))
+                .filter(a -> ownerName == null || ownerName.isBlank()
+                        || ownerships.findAllByApartmentIdAndEndDateIsNull(a.getId()).stream()
+                                .anyMatch(o -> TextSearch.containsNormalized(o.getName(), ownerName)))
                 .sorted(Comparator.comparing(Apartment::getFloor, Comparator.nullsLast(Integer::compareTo))
                         .thenComparing(Apartment::getApartmentNumber, String.CASE_INSENSITIVE_ORDER))
                 .map(this::toResponse)
@@ -108,6 +147,32 @@ public class ApartmentService {
         int from = Math.min(page * size, filtered.size());
         int to = Math.min(from + size, filtered.size());
         return new PageImpl<>(filtered.subList(from, to), PageRequest.of(page, size), filtered.size());
+    }
+
+    /** UC011: chi tiết căn hộ — chủ đang hiệu lực, khối hộ đang sinh sống và lịch sử sở hữu phân trang 5/10/20. */
+    @Transactional(readOnly = true)
+    public ApartmentDetailResponse getDetail(Integer id, int page, int size) {
+        if (size != 5 && size != 10 && size != 20) {
+            throw new InvalidRequestException("Page size must be one of 5, 10, 20");
+        }
+        Apartment apartment = load(id);
+        List<OwnershipResponse> active = ownerships.findAllByApartmentIdAndEndDateIsNull(id).stream()
+                .map(this::toOwnershipResponse).toList();
+        List<Ownership> all = ownerships.findAllByApartmentIdOrderByStartDateDesc(id);
+        List<OwnershipResponse> history = all.stream().map(o -> toOwnershipResponse(o, all)).toList();
+        int from = Math.min(page * size, history.size());
+        int to = Math.min(from + size, history.size());
+        Page<OwnershipResponse> historyPage = new PageImpl<>(history.subList(from, to),
+                PageRequest.of(page, size), history.size());
+        Household current = households.findAllByApartmentId(id).stream()
+                .filter(h -> h.getStatus() == HouseholdStatus.ACTIVE).findFirst().orElse(null);
+        return new ApartmentDetailResponse(apartment.getId(), apartment.getCode(),
+                apartment.getApartmentNumber(), apartment.getFloor(), apartment.getType(),
+                apartment.getAreaM2(), current != null, active, historyPage, apartment.getCreatedAt(),
+                current == null ? null : current.getId(),
+                current == null ? null : current.getOwnerName(),
+                current == null ? null : current.getPhoneNumber(),
+                current == null ? null : current.getContactEmail());
     }
 
     public OwnershipResponse addOwnership(Integer apartmentId, OwnershipRequest request) {
@@ -282,19 +347,36 @@ public class ApartmentService {
     }
 
     private ApartmentResponse toResponse(Apartment apartment) {
+        List<Ownership> all = ownerships.findAllByApartmentIdOrderByStartDateDesc(apartment.getId());
         List<OwnershipResponse> active = ownerships.findAllByApartmentIdAndEndDateIsNull(apartment.getId())
-                .stream().map(this::toOwnershipResponse).toList();
-        List<OwnershipResponse> history = ownerships.findAllByApartmentIdOrderByStartDateDesc(apartment.getId())
-                .stream().map(this::toOwnershipResponse).toList();
-        boolean occupied = households.existsByApartmentIdAndStatus(apartment.getId(), HouseholdStatus.ACTIVE);
+                .stream().map(o -> toOwnershipResponse(o, all)).toList();
+        List<OwnershipResponse> history = all.stream().map(o -> toOwnershipResponse(o, all)).toList();
+        Household current = households.findAllByApartmentId(apartment.getId()).stream()
+                .filter(h -> h.getStatus() == HouseholdStatus.ACTIVE).findFirst().orElse(null);
         return new ApartmentResponse(apartment.getId(), apartment.getCode(), apartment.getApartmentNumber(),
-                apartment.getFloor(), apartment.getType(), apartment.getAreaM2(), occupied, active, history,
-                apartment.getCreatedAt());
+                apartment.getFloor(), apartment.getType(), apartment.getAreaM2(), current != null, active, history,
+                apartment.getCreatedAt(),
+                current == null ? null : current.getId(),
+                current == null ? null : current.getOwnerName(),
+                current == null ? null : current.getPhoneNumber(),
+                current == null ? null : current.getContactEmail());
     }
 
     private OwnershipResponse toOwnershipResponse(Ownership o) {
+        return toOwnershipResponse(o, List.of(o));
+    }
+
+    /** UC011: "hết hiệu lực từ ngày" = ngày hiệu lực của chủ mới thay thế (thường là endDate + 1). */
+    private OwnershipResponse toOwnershipResponse(Ownership o, List<Ownership> siblings) {
+        LocalDate effectiveEnd = null;
+        if (o.getEndDate() != null) {
+            boolean successorStartsOnEndDate = siblings.stream()
+                    .anyMatch(other -> !other.getId().equals(o.getId())
+                            && o.getEndDate().equals(other.getStartDate()));
+            effectiveEnd = successorStartsOnEndDate ? o.getEndDate() : o.getEndDate().plusDays(1);
+        }
         return new OwnershipResponse(o.getId(), o.getApartment().getId(), o.getOwnerType(), o.getName(),
                 o.getPhoneNumber(), o.getEmail(), o.getStartDate(), o.getEndDate(), o.getEndReason(),
-                o.getCreatedBy(), o.getCreatedAt());
+                o.getCreatedBy(), o.getCreatedAt(), effectiveEnd);
     }
 }

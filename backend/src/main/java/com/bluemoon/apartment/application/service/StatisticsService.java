@@ -3,6 +3,7 @@ package com.bluemoon.apartment.application.service;
 import com.bluemoon.apartment.api.response.Nv07Stats;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.domain.entity.Donation;
 import com.bluemoon.apartment.domain.entity.DonationCampaign;
 import com.bluemoon.apartment.domain.entity.FeeBatch;
@@ -13,11 +14,15 @@ import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
 import com.bluemoon.apartment.domain.repository.DonationRepository;
 import com.bluemoon.apartment.domain.repository.FeeBatchRepository;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
+import com.bluemoon.apartment.domain.repository.PopulationChangeRepository;
+import com.bluemoon.apartment.domain.repository.ResidentRepository;
 import com.bluemoon.apartment.domain.repository.VehicleRepository;
 import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
 import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
 import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
 import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
+import com.bluemoon.apartment.domain.vocabulary.VehicleType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +36,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Truy vấn và thống kê NV07 (UC057-UC062): thuần đọc dữ liệu NV03/NV04/NV05 tại thời điểm xem,
@@ -49,26 +56,57 @@ public class StatisticsService {
     private final DonationRepository donations;
     private final VehicleRepository vehicles;
     private final HistoryRecordService history;
+    private final ResidentRepository residents;
+    private final PopulationChangeRepository populationChanges;
 
     public StatisticsService(FeeBatchRepository batches, FeeCollectionRepository collections,
                              DonationCampaignRepository campaigns, DonationRepository donations,
                              VehicleRepository vehicles, HistoryRecordService history) {
+        this(batches, collections, campaigns, donations, vehicles, history, null, null);
+    }
+
+    @Autowired
+    public StatisticsService(FeeBatchRepository batches, FeeCollectionRepository collections,
+                             DonationCampaignRepository campaigns, DonationRepository donations,
+                             VehicleRepository vehicles, HistoryRecordService history,
+                             ResidentRepository residents, PopulationChangeRepository populationChanges) {
         this.batches = batches;
         this.collections = collections;
         this.campaigns = campaigns;
         this.donations = donations;
         this.vehicles = vehicles;
         this.history = history;
+        this.residents = residents;
+        this.populationChanges = populationChanges;
     }
 
     /** UC057: tổng hợp theo hộ trong đợt, lọc tùy chọn hộ/loại/tình trạng; chi tiết khoản của hộ chọn. */
     public Nv07Stats.HouseholdQueryView householdQuery(Integer batchId, Integer householdId,
                                                        Integer feeTypeId, String statusFilter) {
+        return householdQuery(batchId, householdId, feeTypeId, statusFilter, null, null);
+    }
+
+    /**
+     * UC057: thêm lọc hộ theo số căn/chủ hộ trong ảnh chụp của đợt; mã tình trạng không hợp lệ bị
+     * từ chối thay vì trả danh sách rỗng lặng lẽ. Ở chi tiết, khoản đã vô hiệu vẫn hiển thị kèm nhãn
+     * đã bị thay thế nhưng không tính vào tổng của hộ.
+     */
+    public Nv07Stats.HouseholdQueryView householdQuery(Integer batchId, Integer householdId,
+                                                       Integer feeTypeId, String statusFilter,
+                                                       String apartmentNumber, String headName) {
+        if (statusFilter != null && !statusFilter.isBlank()
+                && !List.of("NOT_PAID", "PAID", "PARTIALLY_PAID").contains(statusFilter.trim().toUpperCase(java.util.Locale.ROOT))) {
+            throw new InvalidRequestException("Payment status must be NOT_PAID, PAID or PARTIALLY_PAID");
+        }
         FeeBatch batch = requireBatch(batchId);
         List<FeeCollection> active = activeCollections(batchId);
         Totals batchTotals = totals(active);
+        String apartmentFilter = TextSearch.trimToNull(apartmentNumber);
         List<Group> groups = groupByHousehold(active).stream()
                 .filter(g -> householdId == null || g.householdId.equals(householdId))
+                .filter(g -> apartmentFilter == null || apartmentFilter.equalsIgnoreCase(
+                        g.apartmentNumber == null ? "" : g.apartmentNumber.trim()))
+                .filter(g -> TextSearch.containsNormalized(g.headName, headName))
                 .filter(g -> feeTypeId == null || g.items.stream()
                         .anyMatch(c -> feeTypeId.equals(c.getFeeType().getId())))
                 .map(g -> g.limitedTo(feeTypeId))
@@ -81,7 +119,14 @@ public class StatisticsService {
         Totals listed = totals(groups.stream().flatMap(g -> g.items.stream()).toList());
         Nv07Stats.HouseholdDetail detail = householdId == null ? null : groups.stream()
                 .filter(g -> g.householdId.equals(householdId))
-                .findFirst().map(g -> g.toDetail(batch)).orElse(null);
+                .findFirst().map(g -> {
+                    List<FeeCollection> voided = collections.findAllByFeeBatchId(batchId).stream()
+                            .filter(c -> householdId.equals(c.getHousehold().getId())
+                                    && Boolean.TRUE.equals(c.getVoided())
+                                    && (feeTypeId == null || feeTypeId.equals(c.getFeeType().getId())))
+                            .toList();
+                    return g.toDetail(batch, voided);
+                }).orElse(null);
         return new Nv07Stats.HouseholdQueryView(now(), batch.getId(), batch.getName(),
                 batchTotals.required, batchTotals.paid, batchTotals.outstanding,
                 listed.required, listed.paid, listed.outstanding, rows, detail);
@@ -166,13 +211,7 @@ public class StatisticsService {
 
     /** UC061: chỉ xe đang gửi của hộ đang sinh sống tại thời điểm xem; nhóm theo loại xe đã lưu. */
     public Nv07Stats.ParkingStatsView parkingStats() {
-        List<Vehicle> sending = vehicles.findAll().stream()
-                .filter(v -> v.getStatus() == VehicleStatus.SENDING
-                        || (v.getStatus() == null && Boolean.TRUE.equals(v.getIsActive())))
-                .filter(v -> v.getHousehold() != null
-                        && (v.getHousehold().getStatus() == null
-                                || v.getHousehold().getStatus() == HouseholdStatus.ACTIVE))
-                .toList();
+        List<Vehicle> sending = sendingOfResidingHouseholds(null);
         Map<String, Long> counts = new LinkedHashMap<>();
         for (Vehicle v : sending) {
             counts.merge(v.getType().name(), 1L, Long::sum);
@@ -182,7 +221,96 @@ public class StatisticsService {
                 .sorted(Comparator.comparing(Nv07Stats.TypeCount::type))
                 .toList();
         long households = sending.stream().map(v -> v.getHousehold().getId()).distinct().count();
-        return new Nv07Stats.ParkingStatsView(now(), sending.size(), byType, households);
+        String message = sending.isEmpty() ? "No sending vehicles from residing households" : null;
+        return new Nv07Stats.ParkingStatsView(now(), sending.size(), byType, households, message);
+    }
+
+    /**
+     * UC061 đào xuống: danh sách hộ đang sinh sống có xe đang gửi, kèm số xe từng loại (hoặc tổng khi
+     * đào theo một loại); sắp theo số căn tăng dần. "Đang sinh sống" = hộ chưa kết thúc và còn cư dân
+     * đang cư trú thuộc hộ tại thời điểm xem (không chỉ dựa vào trạng thái hộ lưu).
+     */
+    public Nv07Stats.ParkingHouseholdsView parkingHouseholds(String vehicleType) {
+        VehicleType typeFilter = null;
+        String label = "ALL";
+        if (vehicleType != null && !vehicleType.isBlank()) {
+            try {
+                typeFilter = VehicleType.valueOf(vehicleType.trim().toUpperCase(java.util.Locale.ROOT));
+                label = typeFilter.name();
+            } catch (IllegalArgumentException e) {
+                throw new InvalidRequestException("Vehicle type must be MOTORBIKE or CAR");
+            }
+        }
+        Map<Integer, List<Vehicle>> byHousehold = new LinkedHashMap<>();
+        for (Vehicle v : sendingOfResidingHouseholds(typeFilter)) {
+            byHousehold.computeIfAbsent(v.getHousehold().getId(), k -> new ArrayList<>()).add(v);
+        }
+        List<Nv07Stats.ParkingHouseholdRow> rows = byHousehold.values().stream()
+                .map(items -> {
+                    Household household = items.get(0).getHousehold();
+                    long motorbike = items.stream().filter(v -> v.getType() == VehicleType.MOTORBIKE).count();
+                    long car = items.stream().filter(v -> v.getType() == VehicleType.CAR).count();
+                    return new Nv07Stats.ParkingHouseholdRow(household.getId(),
+                            household.getApartmentNumber(), headNameOf(household), motorbike, car, items.size());
+                })
+                .sorted(Comparator.comparing(Nv07Stats.ParkingHouseholdRow::apartmentNumber,
+                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .toList();
+        String message = rows.isEmpty() ? "No sending vehicles from residing households" : null;
+        return new Nv07Stats.ParkingHouseholdsView(now(), label, message, rows);
+    }
+
+    private List<Vehicle> sendingOfResidingHouseholds(VehicleType typeFilter) {
+        Set<Integer> residingIds = residingHouseholdIds();
+        return vehicles.findAll().stream()
+                .filter(v -> v.getStatus() == VehicleStatus.SENDING
+                        || (v.getStatus() == null && Boolean.TRUE.equals(v.getIsActive())))
+                .filter(v -> typeFilter == null || v.getType() == typeFilter)
+                .filter(v -> v.getHousehold() != null
+                        && v.getHousehold().getStatus() != HouseholdStatus.ENDED
+                        && (residingIds == null || residingIds.contains(v.getHousehold().getId())))
+                .toList();
+    }
+
+    /** Hộ còn ít nhất một cư dân đang cư trú tại thời điểm xem; null khi không có dữ liệu cư dân (dự phòng cũ). */
+    private Set<Integer> residingHouseholdIds() {
+        if (residents == null || populationChanges == null) {
+            return null;
+        }
+        Set<Integer> ids = new HashSet<>();
+        List<com.bluemoon.apartment.domain.entity.Resident> all = residents.findAll();
+        if (all == null) {
+            return ids;
+        }
+        for (var resident : all) {
+            if (resident.getHousehold() == null || resident.getId() == null) {
+                continue;
+            }
+            List<com.bluemoon.apartment.domain.entity.PopulationChange> changes =
+                    populationChanges.findAllByResidentIdOrderByStartDateAscCreatedAtAsc(resident.getId());
+            List<com.bluemoon.apartment.domain.entity.PopulationChange> safe =
+                    changes == null ? List.of() : changes;
+            if (ResidencyService.derive(safe, LocalDate.now()).isResiding()) {
+                ids.add(resident.getHousehold().getId());
+            }
+        }
+        return ids;
+    }
+
+    private String headNameOf(Household household) {
+        if (residents != null && household.getId() != null) {
+            List<com.bluemoon.apartment.domain.entity.Resident> members = residents.findAllByHouseholdId(household.getId());
+            if (members != null) {
+                String head = members.stream()
+                        .filter(r -> Boolean.TRUE.equals(r.getIsOwner()))
+                        .map(com.bluemoon.apartment.domain.entity.Resident::getFullName)
+                        .findFirst().orElse(null);
+                if (head != null) {
+                    return head;
+                }
+            }
+        }
+        return household.getOwnerName();
     }
 
     /**
@@ -272,9 +400,10 @@ public class StatisticsService {
     private Nv07Stats.ItemRow item(FeeCollection c, FeeBatch batch) {
         long amount = Math.round(c.getAmount());
         long paid = isPaid(c) ? amount : 0;
+        boolean voided = Boolean.TRUE.equals(c.getVoided());
         return new Nv07Stats.ItemRow(c.getFeeType().getId(), c.getFeeType().getName(), amount, paid,
                 amount - paid, c.getDueDate() != null ? c.getDueDate() : batch.getDueDate(),
-                Boolean.TRUE.equals(c.getVoided()));
+                voided, voided);
     }
 
     private String now() {
@@ -357,9 +486,16 @@ public class StatisticsService {
         }
 
         Nv07Stats.HouseholdDetail toDetail(FeeBatch batch) {
-            List<Nv07Stats.ItemRow> rows = items.stream()
-                    .sorted(Comparator.comparing(c -> c.getFeeType().getName()))
-                    .map(c -> item(c, batch)).toList();
+            return toDetail(batch, List.of());
+        }
+
+        /** Khoản vô hiệu hiển thị kèm nhãn đã bị thay thế ở cuối cùng tên loại, không tính tổng hộ. */
+        Nv07Stats.HouseholdDetail toDetail(FeeBatch batch, List<FeeCollection> voidedItems) {
+            List<Nv07Stats.ItemRow> rows = new ArrayList<>();
+            items.stream().sorted(Comparator.comparing(c -> c.getFeeType().getName()))
+                    .map(c -> item(c, batch)).forEach(rows::add);
+            voidedItems.stream().sorted(Comparator.comparing(c -> c.getFeeType().getName()))
+                    .map(c -> item(c, batch)).forEach(rows::add);
             return new Nv07Stats.HouseholdDetail(householdId, apartmentNumber, headName,
                     required(), paid(), outstanding(), status(), rows);
         }

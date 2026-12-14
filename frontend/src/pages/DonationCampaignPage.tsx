@@ -19,7 +19,7 @@ export default function DonationCampaignPage() {
     try {
       setItems(onlyActive
         ? await donationCampaignService.listActive()
-        : (await donationCampaignService.list(0, 100)).content);
+        : await donationCampaignService.listAll());
     } catch (err) {
       setError(errorMessage(err));
     }

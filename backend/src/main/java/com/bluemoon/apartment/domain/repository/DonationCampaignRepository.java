@@ -10,6 +10,9 @@ import java.util.List;
 public interface DonationCampaignRepository extends JpaRepository<DonationCampaign, Integer> {
     List<DonationCampaign> findAllByStartDateBeforeAndEndDateAfter(LocalDate from, LocalDate to);
 
+    /** UC029: các đợt đóng góp thuộc loại này. */
+    List<DonationCampaign> findAllByDonationTypeId(Integer donationTypeId);
+
     /** Campaigns with no end date yet, or ending today or later (start date is not filtered). */
     @Query("""
             SELECT c FROM DonationCampaign c

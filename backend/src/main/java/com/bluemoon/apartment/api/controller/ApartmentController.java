@@ -43,15 +43,31 @@ public class ApartmentController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Apartment retrieved successfully", apartments.getById(id)));
     }
 
+    /** UC010: lọc số căn/mã căn hộ/tầng/loại/khoảng diện tích nửa mở/chủ sở hữu/trạng thái trống-đang ở. */
     @GetMapping
     public ResponseEntity<ApiResponse<Page<ApartmentResponse>>> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String apartmentNumber,
+            @RequestParam(required = false) String code,
             @RequestParam(required = false) Integer floor,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) Double areaFrom,
+            @RequestParam(required = false) Double areaTo,
+            @RequestParam(required = false) String ownerName,
             @RequestParam(required = false) Boolean occupied) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Apartments retrieved successfully",
-                apartments.list(page, size, floor, type, occupied)));
+                apartments.list(page, size, apartmentNumber, code, floor, type, areaFrom, areaTo, ownerName, occupied)));
+    }
+
+    /** UC011: chi tiết căn hộ với khối hộ đang sinh sống và lịch sử sở hữu phân trang. */
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.ApartmentDetailResponse>> getDetail(
+            @PathVariable Integer id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Apartment retrieved successfully",
+                apartments.getDetail(id, page, size)));
     }
 
     @PutMapping("/{id}")

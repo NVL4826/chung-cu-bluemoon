@@ -19,17 +19,17 @@ export default function DonationPage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [page, householdPage, campaignList] = await Promise.all([
+      const [page, households, campaignList] = await Promise.all([
         donationService.list(0, 100),
-        householdService.list(0, 200),
+        householdService.listAll(),
         donationCampaignService.listAll(),
       ]);
       setItems(page.content);
-      setHouseholds(householdPage.content);
+      setHouseholds(households);
       setCampaigns(campaignList);
       setForm((current) => ({
         ...current,
-        householdId: current.householdId || householdPage.content[0]?.id || 0,
+        householdId: current.householdId || households[0]?.id || 0,
         donationCampaignId: current.donationCampaignId || campaignList[0]?.id || 0,
       }));
     } catch (err) {

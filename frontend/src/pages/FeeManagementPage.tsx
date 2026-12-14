@@ -23,18 +23,18 @@ export default function FeeManagementPage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [types, page, householdPage] = await Promise.all([
-        feeTypeService.list(0, 100),
+      const [feeTypes, page, households] = await Promise.all([
+        feeTypeService.listAll(),
         feeCollectionService.list(0, 50),
-        householdService.list(0, 200),
+        householdService.listAll(),
       ]);
-      setFeeTypes(types.content);
+      setFeeTypes(feeTypes);
       setCollections(page.content);
-      setHouseholds(householdPage.content);
+      setHouseholds(households);
       setCollectionForm((current) => ({
         ...current,
-        householdId: current.householdId || householdPage.content[0]?.id || 0,
-        feeTypeId: current.feeTypeId || types.content[0]?.id || 0,
+        householdId: current.householdId || households[0]?.id || 0,
+        feeTypeId: current.feeTypeId || feeTypes[0]?.id || 0,
       }));
     } catch (err) {
       setError(errorMessage(err));

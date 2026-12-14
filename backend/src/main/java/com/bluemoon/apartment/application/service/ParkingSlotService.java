@@ -2,6 +2,8 @@ package com.bluemoon.apartment.application.service;
 
 import com.bluemoon.apartment.api.request.ParkingSlotRequest;
 import com.bluemoon.apartment.api.response.ParkingSlotResponse;
+import com.bluemoon.apartment.api.response.VehicleBySlotView;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.api.response.VehicleResponse;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
@@ -15,6 +17,7 @@ import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -86,11 +89,20 @@ public class ParkingSlotService {
         return toResponse(load(id));
     }
 
+    /** UC050: sắp theo mã vị trí tăng dần (theo chuỗi); chỉ vị trí trống khi onlyFree. */
     @Transactional(readOnly = true)
     public List<ParkingSlotResponse> list(Boolean onlyFree) {
+        return list(null, onlyFree);
+    }
+
+    /** UC050: lọc mã vị trí chứa chuỗi (trim, không phân biệt hoa/thường) và chỉ vị trí trống; sắp mã tăng dần. */
+    @Transactional(readOnly = true)
+    public List<ParkingSlotResponse> list(String code, Boolean onlyFree) {
         return slots.findAll().stream()
+                .filter(s -> TextSearch.containsIgnoreCase(s.getCode(), code))
                 .filter(s -> onlyFree == null || !Boolean.TRUE.equals(onlyFree)
                         || (!Boolean.TRUE.equals(s.getStopped()) && currentVehicle(s.getId()) == null))
+                .sorted(Comparator.comparing(ParkingSlot::getCode, String.CASE_INSENSITIVE_ORDER))
                 .map(this::toResponse)
                 .toList();
     }
@@ -101,6 +113,15 @@ public class ParkingSlotService {
         load(slotId);
         Vehicle vehicle = currentVehicle(slotId);
         return vehicle == null ? null : ResponseMappers.toVehicleResponse(vehicle);
+    }
+
+    /** UC050 bước 4: vị trí kèm phương tiện đang gửi (kèm số căn/chủ hộ của xe); vị trí đã ngừng không có xe gắn. */
+    @Transactional(readOnly = true)
+    public VehicleBySlotView vehicleBySlotView(Integer slotId) {
+        ParkingSlot slot = load(slotId);
+        Vehicle vehicle = Boolean.TRUE.equals(slot.getStopped()) ? null : currentVehicle(slotId);
+        return new VehicleBySlotView(toResponse(slot),
+                vehicle == null ? null : ResponseMappers.toVehicleResponse(vehicle));
     }
 
     private Vehicle currentVehicle(Integer slotId) {
@@ -140,8 +161,11 @@ public class ParkingSlotService {
 
     private ParkingSlotResponse toResponse(ParkingSlot slot) {
         Vehicle current = currentVehicle(slot.getId());
+        String occupancyStatus = Boolean.TRUE.equals(slot.getStopped()) ? "STOPPED"
+                : current != null ? "OCCUPIED" : "EMPTY";
         return new ParkingSlotResponse(slot.getId(), slot.getCode(), slot.getArea(), slot.getDescription(),
                 slot.getStopped(), current != null && !Boolean.TRUE.equals(slot.getStopped()),
-                current == null ? null : current.getId(), slot.getCreatedAt());
+                current == null ? null : current.getId(), slot.getCreatedAt(),
+                occupancyStatus, current == null ? null : current.getLicensePlate());
     }
 }

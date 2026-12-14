@@ -21,14 +21,14 @@ export default function PopulationChangePage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [changes, residentPage] = await Promise.all([
+      const [changes, residents] = await Promise.all([
         onlyPending ? populationChangeService.pending() : populationChangeService.list(0, 100).then((p) => p.content),
-        residentService.list(0, 200),
+        residentService.listAll(),
       ]);
       setItems(changes);
-      setResidents(residentPage.content);
-      setForm((current) => (current.residentId === 0 && residentPage.content[0]
-        ? { ...current, residentId: residentPage.content[0].id }
+      setResidents(residents);
+      setForm((current) => (current.residentId === 0 && residents[0]
+        ? { ...current, residentId: residents[0].id }
         : current));
     } catch (err) {
       setError(errorMessage(err));

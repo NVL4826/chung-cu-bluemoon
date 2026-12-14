@@ -1,15 +1,20 @@
 package com.bluemoon.apartment.application.service;
 
 import com.bluemoon.apartment.api.request.DonationTypeRequest;
+import com.bluemoon.apartment.api.response.DonationTypeDetailResponse;
 import com.bluemoon.apartment.api.response.DonationTypeResponse;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.DonationType;
+import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
 import com.bluemoon.apartment.domain.repository.DonationTypeRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 
 /** Danh mục Loại đóng góp (SRS NV03/UC029-031): tìm theo tên/trạng thái, ngừng áp dụng thay vì xoá. */
@@ -17,9 +22,16 @@ import java.util.List;
 @Transactional
 public class DonationTypeService {
     private final DonationTypeRepository types;
+    private final DonationCampaignRepository campaigns;
 
     public DonationTypeService(DonationTypeRepository types) {
+        this(types, null);
+    }
+
+    @Autowired
+    public DonationTypeService(DonationTypeRepository types, DonationCampaignRepository campaigns) {
         this.types = types;
+        this.campaigns = campaigns;
     }
 
     public DonationTypeResponse create(DonationTypeRequest request) {
@@ -39,15 +51,38 @@ public class DonationTypeService {
         return toResponse(load(id));
     }
 
+    /**
+     * UC029: lọc theo tên chứa chuỗi (trim, không phân biệt hoa/thường, không bỏ dấu) và trạng thái
+     * áp dụng; sắp tên tăng dần, còn áp dụng trước, rồi ngày tạo tăng dần.
+     */
     @Transactional(readOnly = true)
     public List<DonationTypeResponse> search(String keyword, Boolean active) {
         return types.findAll().stream()
                 .filter(t -> active == null || active.equals(t.getActive()))
-                .filter(t -> keyword == null || keyword.isBlank()
-                        || t.getName().toLowerCase(java.util.Locale.ROOT)
-                                .contains(keyword.trim().toLowerCase(java.util.Locale.ROOT)))
+                .filter(t -> TextSearch.containsIgnoreCase(t.getName(), keyword))
+                .sorted(Comparator.comparing(DonationType::getName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(t -> !Boolean.TRUE.equals(t.getActive()))
+                        .thenComparing(DonationType::getCreatedAt,
+                                Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(this::toResponse)
                 .toList();
+    }
+
+    /** UC029 bước 4: chi tiết kèm mọi Đợt đóng góp thuộc loại, sắp ngày bắt đầu giảm dần rồi ngày tạo giảm dần. */
+    @Transactional(readOnly = true)
+    public DonationTypeDetailResponse getDetail(Integer id) {
+        DonationType type = load(id);
+        List<DonationTypeDetailResponse.CampaignBrief> briefs = campaigns == null ? List.of()
+                : campaigns.findAllByDonationTypeId(id).stream()
+                        .sorted(Comparator.comparing(
+                                        com.bluemoon.apartment.domain.entity.DonationCampaign::getStartDate,
+                                        Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(com.bluemoon.apartment.domain.entity.DonationCampaign::getCreatedAt,
+                                        Comparator.nullsLast(Comparator.reverseOrder())))
+                        .map(c -> new DonationTypeDetailResponse.CampaignBrief(c.getId(), c.getName(),
+                                c.getStartDate(), c.getEndDate(), c.getStatus()))
+                        .toList();
+        return new DonationTypeDetailResponse(toResponse(type), briefs);
     }
 
     public DonationTypeResponse update(Integer id, DonationTypeRequest request) {
@@ -88,6 +123,6 @@ public class DonationTypeService {
 
     private DonationTypeResponse toResponse(DonationType type) {
         return new DonationTypeResponse(type.getId(), type.getName(), type.getDescription(),
-                type.getActive(), type.getCreatedAt());
+                type.getActive(), type.getCreatedAt(), type.getUpdatedAt());
     }
 }

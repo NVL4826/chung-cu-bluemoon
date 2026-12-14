@@ -1,7 +1,10 @@
 package com.bluemoon.apartment.application.service;
 
 import com.bluemoon.apartment.api.request.ResidentRequest;
+import com.bluemoon.apartment.api.response.PopulationChangeResponse;
+import com.bluemoon.apartment.api.response.ResidentDetailResponse;
 import com.bluemoon.apartment.api.response.ResidentResponse;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
@@ -11,14 +14,23 @@ import com.bluemoon.apartment.domain.entity.Resident;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
 import com.bluemoon.apartment.domain.repository.PopulationChangeRepository;
 import com.bluemoon.apartment.domain.repository.ResidentRepository;
+import com.bluemoon.apartment.domain.entity.Household;
+import com.bluemoon.apartment.domain.entity.PopulationChange;
+import com.bluemoon.apartment.domain.vocabulary.ChangeType;
+import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
 import com.bluemoon.apartment.domain.vocabulary.RelationshipType;
+import com.bluemoon.apartment.domain.vocabulary.ResidencyStatus;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional
@@ -65,14 +77,158 @@ public class ResidentService {
 
     @Transactional(readOnly = true)
     public ResidentResponse getById(Integer id) {
-        return residents.findById(id)
-                .map(ResponseMappers::toResidentResponse)
+        Resident resident = residents.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + id));
+        return enrich(resident, changesOf(id));
     }
 
     @Transactional(readOnly = true)
     public Page<ResidentResponse> listAll(Pageable pageable) {
-        return residents.findAll(pageable).map(ResponseMappers::toResidentResponse);
+        return residents.findAll(pageable).map(r -> enrich(r, changesOf(r.getId())));
+    }
+
+    /**
+     * UC001: tra cứu cư dân theo số căn hộ, họ tên (không dấu), SĐT (chỉ chữ số, tối thiểu 3) và
+     * nhóm/trạng thái cư trú. Mặc định chỉ cư dân đang cư trú; sắp theo số căn rồi họ tên; trang 5/10/20.
+     */
+    @Transactional(readOnly = true)
+    public Page<ResidentResponse> searchResidents(String apartmentNumber, String name, String phone,
+                                                  String scope, ResidencyStatus residencyStatus,
+                                                  Pageable pageable) {
+        requirePageSize(pageable);
+        String phoneFilter = TextSearch.trimToNull(phone);
+        if (phoneFilter != null && (!phoneFilter.chars().allMatch(Character::isDigit) || phoneFilter.length() < 3)) {
+            throw new InvalidRequestException("Phone filter must contain digits only and at least 3 digits");
+        }
+        String group = scope == null || scope.isBlank() ? "RESIDING" : scope.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!java.util.List.of("RESIDING", "ENDED", "ALL").contains(group)) {
+            throw new InvalidRequestException("Residency scope must be RESIDING, ENDED or ALL");
+        }
+        String apartmentFilter = TextSearch.trimToNull(apartmentNumber);
+        List<ResidentResponse> filtered = residents.findAll().stream()
+                .map(r -> enrich(r, changesOf(r.getId())))
+                .filter(r -> residencyStatus != null ? r.residencyStatus() == residencyStatus
+                        : group.equals("ALL") || (group.equals("RESIDING") == r.residencyStatus().isResiding()))
+                .filter(r -> apartmentFilter == null
+                        || apartmentFilter.equalsIgnoreCase(r.apartmentNumber() == null ? "" : r.apartmentNumber().trim()))
+                .filter(r -> TextSearch.containsNormalized(r.fullName(), name))
+                .filter(r -> phoneFilter == null
+                        || (r.phoneNumber() != null && r.phoneNumber().contains(phoneFilter)))
+                .sorted(Comparator.comparing(ResidentResponse::apartmentNumber,
+                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                        .thenComparing(ResidentResponse::fullName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        return paginate(filtered, pageable);
+    }
+
+    /**
+     * UC002: chi tiết cư dân — hộ cư trú (hiện tại/gần nhất) kèm trạng thái hộ và chủ hộ
+     * đang hiệu lực/cuối cùng; toàn bộ lịch sử biến động sắp ngày hiệu lực giảm dần, phân trang 5/10/20.
+     */
+    @Transactional(readOnly = true)
+    public ResidentDetailResponse getDetail(Integer id, Pageable pageable) {
+        requirePageSize(pageable);
+        Resident resident = residents.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + id));
+        List<PopulationChange> changes = changesOf(id);
+        ResidentResponse enriched = enrich(resident, changes);
+        boolean residing = enriched.residencyStatus().isResiding();
+        Household household = residing ? resident.getHousehold() : latestHousehold(changes)
+                .orElse(resident.getHousehold());
+        String headName = headNameOf(household);
+        List<PopulationChangeResponse> history = changes.stream()
+                .filter(c -> c.getChangeType() != null && c.getChangeType() != ChangeType.CHANGE_INFO)
+                .sorted(Comparator.comparing(PopulationChange::getStartDate,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(c -> c.getCreatedAt() == null ? java.time.LocalDateTime.MIN : c.getCreatedAt(),
+                                Comparator.reverseOrder()))
+                .map(this::toChangeResponse)
+                .toList();
+        return new ResidentDetailResponse(enriched, household == null ? null : household.getId(),
+                household == null ? null : household.getHouseholdCode(),
+                household == null ? null : household.getApartmentNumber(),
+                household == null ? null : household.getStatus(),
+                residing, headName, enriched.householdRole(), paginate(history, pageable));
+    }
+
+    private PopulationChangeResponse toChangeResponse(PopulationChange change) {
+        boolean temporary = change.getChangeType() == ChangeType.TEMPORARY_RESIDENCE
+                || change.getChangeType() == ChangeType.TEMPORARY_ABSENCE;
+        return new PopulationChangeResponse(change.getId(), change.getResident().getId(),
+                change.getResident().getFullName(), change.getHousehold().getId(),
+                change.getHousehold().getHouseholdCode(), change.getChangeType(), change.getStartDate(),
+                change.getEndDate(), change.getReason(), change.getDestinationAddress(), change.getSourceAddress(),
+                change.getIsApproved(), change.getCreatedAt(),
+                change.getHousehold() == null ? null : change.getHousehold().getApartmentNumber(),
+                change.getCreatedBy(),
+                temporary && change.getEndDate() != null ? change.getEndDate().plusDays(1) : null);
+    }
+
+    private List<PopulationChange> changesOf(Integer residentId) {
+        List<PopulationChange> changes = populationChanges
+                .findAllByResidentIdOrderByStartDateAscCreatedAtAsc(residentId);
+        return changes == null ? List.of() : changes;
+    }
+
+    /** Làm giàu ResidentResponse bằng trạng thái cư trú/số căn/vai trò theo UC001-UC002. */
+    private ResidentResponse enrich(Resident resident, List<PopulationChange> changes) {
+        ResidencyStatus status = ResidencyService.derive(changes, LocalDate.now());
+        boolean residing = status.isResiding();
+        LocalDate expectedEnd = null;
+        if (status == ResidencyStatus.TEMPORARY_RESIDENCE || status == ResidencyStatus.TEMPORARY_ABSENCE) {
+            expectedEnd = changes.stream()
+                    .filter(c -> c.getChangeType() != null && c.getChangeType() != ChangeType.CHANGE_INFO)
+                    .filter(c -> c.getStartDate() != null && !c.getStartDate().isAfter(LocalDate.now()))
+                    .max(Comparator.comparing(PopulationChange::getStartDate)
+                            .thenComparing(c -> c.getCreatedAt() == null
+                                    ? java.time.LocalDateTime.MIN : c.getCreatedAt()))
+                    .map(c -> c.getEndDate() == null ? null : c.getEndDate().plusDays(1))
+                    .orElse(null);
+        }
+        Household displayHousehold = residing ? resident.getHousehold() : latestHousehold(changes)
+                .orElse(resident.getHousehold());
+        String apartment = displayHousehold == null ? null : displayHousehold.getApartmentNumber();
+        String role = residing ? (Boolean.TRUE.equals(resident.getIsOwner()) ? "Chủ hộ" : "Thành viên") : null;
+        return new ResidentResponse(resident.getId(),
+                resident.getHousehold() == null ? null : resident.getHousehold().getId(),
+                resident.getHousehold() == null ? null : resident.getHousehold().getHouseholdCode(),
+                resident.getFullName(), resident.getDateOfBirth(), resident.getGender(),
+                resident.getIdCardNumber(), resident.getRelationshipWithOwner(), resident.getIsOwner(),
+                resident.getPhoneNumber(), resident.getEmail(), resident.getCreatedAt(),
+                status, expectedEnd, apartment, role);
+    }
+
+    private Optional<Household> latestHousehold(List<PopulationChange> changes) {
+        return changes.stream()
+                .filter(c -> c.getHousehold() != null)
+                .max(Comparator.<PopulationChange, LocalDate>comparing(c -> c.getStartDate() == null ? LocalDate.MIN : c.getStartDate())
+                        .thenComparing(c -> c.getCreatedAt() == null
+                                ? java.time.LocalDateTime.MIN : c.getCreatedAt()))
+                .map(PopulationChange::getHousehold);
+    }
+
+    private String headNameOf(Household household) {
+        if (household == null) {
+            return null;
+        }
+        return residents.findAllByHouseholdId(household.getId()).stream()
+                .filter(r -> Boolean.TRUE.equals(r.getIsOwner()))
+                .map(Resident::getFullName).findFirst()
+                .orElse(household.getOwnerName());
+    }
+
+    private static void requirePageSize(Pageable pageable) {
+        int size = pageable.getPageSize();
+        if (size != 5 && size != 10 && size != 20) {
+            throw new InvalidRequestException("Page size must be one of 5, 10, 20");
+        }
+    }
+
+    private static <T> Page<T> paginate(List<T> all, Pageable pageable) {
+        int from = Math.min((int) pageable.getOffset(), all.size());
+        int to = Math.min(from + pageable.getPageSize(), all.size());
+        return new PageImpl<>(all.subList(from, to),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()), all.size());
     }
 
     @Transactional(readOnly = true)
@@ -81,7 +237,7 @@ public class ResidentService {
             throw new EntityNotFoundException("Household not found with id: " + householdId);
         }
         return residents.findAllByHouseholdId(householdId).stream()
-                .map(ResponseMappers::toResidentResponse)
+                .map(r -> enrich(r, changesOf(r.getId())))
                 .toList();
     }
 
@@ -184,9 +340,9 @@ public class ResidentService {
             return List.of();
         }
         return residents.findAll().stream()
-                .filter(r -> (r.getFullName() != null && r.getFullName().contains(keyword))
+                .filter(r -> TextSearch.containsNormalized(r.getFullName(), keyword)
                         || (r.getIdCardNumber() != null && r.getIdCardNumber().contains(keyword)))
-                .map(ResponseMappers::toResidentResponse)
+                .map(r -> enrich(r, changesOf(r.getId())))
                 .toList();
     }
 

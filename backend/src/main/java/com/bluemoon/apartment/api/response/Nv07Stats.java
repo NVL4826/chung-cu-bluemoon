@@ -16,7 +16,12 @@ public final class Nv07Stats {
     }
 
     public record ItemRow(Integer feeTypeId, String feeTypeName, long requiredVnd, long paidVnd,
-                          long outstandingVnd, LocalDate dueDate, boolean voided) {
+                          long outstandingVnd, LocalDate dueDate, boolean voided, boolean replaced) {
+
+        public ItemRow(Integer feeTypeId, String feeTypeName, long requiredVnd, long paidVnd,
+                       long outstandingVnd, LocalDate dueDate, boolean voided) {
+            this(feeTypeId, feeTypeName, requiredVnd, paidVnd, outstandingVnd, dueDate, voided, voided);
+        }
     }
 
     public record HouseholdDetail(Integer householdId, String apartmentNumber, String headName,
@@ -61,7 +66,21 @@ public final class Nv07Stats {
     }
 
     public record ParkingStatsView(String viewedAt, long totalVehicles, List<TypeCount> byType,
-                                   long householdsWithVehicles) {
+                                   long householdsWithVehicles, String message) {
+
+        public ParkingStatsView(String viewedAt, long totalVehicles, List<TypeCount> byType,
+                                long householdsWithVehicles) {
+            this(viewedAt, totalVehicles, byType, householdsWithVehicles, null);
+        }
+    }
+
+    /** UC061 đào xuống: hộ đang sinh sống có phương tiện đang gửi, kèm số xe từng loại và tổng của hộ. */
+    public record ParkingHouseholdRow(Integer householdId, String apartmentNumber, String headName,
+                                      long motorbikeCount, long carCount, long totalCount) {
+    }
+
+    public record ParkingHouseholdsView(String viewedAt, String vehicleType, String message,
+                                        List<ParkingHouseholdRow> households) {
     }
 
     public record OverdueHousehold(Integer householdId, String apartmentNumber, String headName,

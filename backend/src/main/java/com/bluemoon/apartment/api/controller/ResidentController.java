@@ -44,8 +44,23 @@ public class ResidentController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<Page<ResidentResponse>>> listAll(Pageable pageable) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Residents retrieved successfully", residents.listAll(pageable)));
+    public ResponseEntity<ApiResponse<Page<ResidentResponse>>> listAll(
+            Pageable pageable,
+            @RequestParam(required = false) String apartmentNumber,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String phone,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) com.bluemoon.apartment.domain.vocabulary.ResidencyStatus residencyStatus) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Residents retrieved successfully",
+                residents.searchResidents(apartmentNumber, name, phone, scope, residencyStatus, pageable)));
+    }
+
+    /** UC002: chi tiết cư dân kèm khối hộ cư trú và lịch sử biến động có phân trang. */
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.ResidentDetailResponse>> getDetail(
+            @PathVariable Integer id, Pageable pageable) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Resident retrieved successfully",
+                residents.getDetail(id, pageable)));
     }
 
     @GetMapping("/household/{householdId}")

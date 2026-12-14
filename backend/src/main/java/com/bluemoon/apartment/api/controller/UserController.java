@@ -46,15 +46,16 @@ public class UserController {
         this.mail = mail;
     }
 
+    /** UC024: mặc định loại tài khoản đã huỷ; lọc thêm tên đăng nhập/họ tên hồ sơ/số căn hộ gắn. */
     @GetMapping
     public ResponseEntity<ApiResponse<Page<UserResponse>>> listAll(Pageable pageable,
                                                                   @RequestParam(required = false) AccountStatus status,
-                                                                  @RequestParam(required = false) AccountSource source) {
-        if (status != null || source != null) {
-            return ResponseEntity.ok(new ApiResponse<>(true, "Users retrieved successfully",
-                    users.listAccounts(status, source, pageable)));
-        }
-        return ResponseEntity.ok(new ApiResponse<>(true, "Users retrieved successfully", users.listAll(pageable)));
+                                                                  @RequestParam(required = false) AccountSource source,
+                                                                  @RequestParam(required = false) String username,
+                                                                  @RequestParam(required = false) String residentName,
+                                                                  @RequestParam(required = false) String apartmentNumber) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Users retrieved successfully",
+                users.listAccounts(status, source, username, residentName, apartmentNumber, pageable)));
     }
 
     @PostMapping("/resident-accounts")

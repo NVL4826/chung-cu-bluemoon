@@ -40,6 +40,13 @@ public class DonationTypeController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Donation type retrieved successfully", types.getById(id)));
     }
 
+    /** UC029: chi tiết kèm danh sách Đợt đóng góp thuộc loại này. */
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.DonationTypeDetailResponse>> getDetail(
+            @PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donation type retrieved successfully", types.getDetail(id)));
+    }
+
     @GetMapping
     public ResponseEntity<ApiResponse<List<DonationTypeResponse>>> search(
             @RequestParam(required = false) String keyword,

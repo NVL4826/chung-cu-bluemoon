@@ -19,14 +19,14 @@ export default function UtilityBillPage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [bills, householdPage] = await Promise.all([
+      const [bills, households] = await Promise.all([
         utilityBillService.list(0, 100),
-        householdService.list(0, 200),
+        householdService.listAll(),
       ]);
       setItems(bills.content);
-      setHouseholds(householdPage.content);
-      setForm((current) => (current.householdId === 0 && householdPage.content[0]
-        ? { ...current, householdId: householdPage.content[0].id }
+      setHouseholds(households);
+      setForm((current) => (current.householdId === 0 && households[0]
+        ? { ...current, householdId: households[0].id }
         : current));
     } catch (err) {
       setError(errorMessage(err));

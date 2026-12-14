@@ -4,6 +4,7 @@ import com.bluemoon.apartment.api.request.SendNotificationRequest;
 import com.bluemoon.apartment.api.response.NotificationResponse;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.domain.entity.FeeBatch;
 import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.Notification;
@@ -130,9 +131,31 @@ public class NotificationService {
     /** UC051 kênh Ban quản trị: mọi thông báo đã gửi, kể cả đã thu hồi và tự phát sinh. */
     @Transactional(readOnly = true)
     public List<NotificationResponse> listForAdmin(NotificationAudience audience, Boolean active) {
+        return listForAdmin(audience, active, null, null, null, null);
+    }
+
+    public List<NotificationResponse> listForAdmin(NotificationAudience audience, Boolean active,
+                                                   String title, LocalDateTime from, LocalDateTime to) {
+        return listForAdmin(audience, active, title, from, to, null);
+    }
+
+    /**
+     * UC051 kênh Ban quản trị: thêm lọc tiêu đề chứa chuỗi và khoảng thời gian gửi
+     * (đến trước từ bị từ chối, không truy vấn), ngoài phạm vi người nhận và trạng thái hiệu lực.
+     */
+    @Transactional(readOnly = true)
+    public List<NotificationResponse> listForAdmin(NotificationAudience audience, Boolean active,
+                                                   String title, LocalDateTime from, LocalDateTime to,
+                                                   Integer householdId) {
+        requireValidRange(from, to);
         return notifications.findAllByOrderBySentAtDesc().stream()
                 .filter(n -> audience == null || n.getAudience() == audience)
                 .filter(n -> active == null || active.equals(n.getActive()))
+                .filter(n -> householdId == null || (n.getHousehold() != null
+                        && householdId.equals(n.getHousehold().getId())))
+                .filter(n -> TextSearch.containsIgnoreCase(n.getTitle(), title))
+                .filter(n -> from == null || (n.getSentAt() != null && !n.getSentAt().isBefore(from)))
+                .filter(n -> to == null || (n.getSentAt() != null && !n.getSentAt().isAfter(to)))
                 .map(this::toResponse)
                 .toList();
     }
@@ -145,9 +168,28 @@ public class NotificationService {
     /** UC051 kênh cư dân: chỉ thông báo còn hiệu lực đã chụp đúng tài khoản tại thời điểm gửi. */
     @Transactional(readOnly = true)
     public List<NotificationResponse> listForResident() {
+        return listForResident(null, null, null);
+    }
+
+    /** UC051 kênh cư dân: thêm lọc tiêu đề chứa chuỗi và khoảng thời gian gửi, giữ nguyên phạm vi người nhận. */
+    @Transactional(readOnly = true)
+    public List<NotificationResponse> listForResident(String title, LocalDateTime from, LocalDateTime to) {
+        requireValidRange(from, to);
         String username = accountScope.requireUsername();
         return recipients.findAllByUsernameAndNotificationActiveTrueOrderByNotificationSentAtDesc(username)
-                .stream().map(r -> toResponse(r.getNotification())).toList();
+                .stream()
+                .filter(r -> TextSearch.containsIgnoreCase(r.getNotification().getTitle(), title))
+                .filter(r -> from == null || (r.getNotification().getSentAt() != null
+                        && !r.getNotification().getSentAt().isBefore(from)))
+                .filter(r -> to == null || (r.getNotification().getSentAt() != null
+                        && !r.getNotification().getSentAt().isAfter(to)))
+                .map(r -> toResponse(r.getNotification())).toList();
+    }
+
+    private static void requireValidRange(LocalDateTime from, LocalDateTime to) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new InvalidRequestException("Sent to must not be before sent from");
+        }
     }
 
     @Transactional(readOnly = true)

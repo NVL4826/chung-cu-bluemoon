@@ -11,6 +11,7 @@ import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.common.security.PasswordPolicy;
 import com.bluemoon.apartment.common.security.UsernameValidator;
 import com.bluemoon.apartment.common.validation.ContactValidator;
@@ -239,7 +240,21 @@ public class UserService {
     /** UC024: tra cứu tài khoản; mặc định chỉ gồm tài khoản chưa hủy, có thể lọc trạng thái/nguồn tạo. */
     @Transactional(readOnly = true)
     public Page<UserResponse> listAccounts(AccountStatus status, AccountSource source, Pageable pageable) {
+        return listAccounts(status, source, null, null, null, pageable);
+    }
+
+    /**
+     * UC024: thêm lọc tên đăng nhập chứa chuỗi (trim, chữ thường), họ tên hồ sơ cư dân gắn
+     * (không dấu) và số căn hộ hiện tại/gần nhất của hồ sơ gắn. Mặc định loại tài khoản đã huỷ.
+     */
+    @Transactional(readOnly = true)
+    public Page<UserResponse> listAccounts(AccountStatus status, AccountSource source, String username,
+                                           String residentName, String apartmentNumber, Pageable pageable) {
+        if (pageable.getPageSize() != 5 && pageable.getPageSize() != 10 && pageable.getPageSize() != 20) {
+            throw new InvalidRequestException("Page size must be one of 5, 10, 20");
+        }
         AccountStatus effectiveStatus = status;
+        String apartmentFilter = TextSearch.trimToNull(apartmentNumber);
         List<UserResponse> filtered = users.findAll().stream()
                 .filter(u -> effectiveStatus == null
                         ? u.getStatus() != AccountStatus.CANCELLED
@@ -247,6 +262,10 @@ public class UserService {
                 .filter(u -> source == null || u.getSource() == source)
                 .sorted(java.util.Comparator.comparing(AppUser::getUsername, String.CASE_INSENSITIVE_ORDER))
                 .map(ResponseMappers::toUserResponse)
+                .filter(r -> TextSearch.containsIgnoreCase(r.username(), username))
+                .filter(r -> TextSearch.containsNormalized(r.residentFullName(), residentName))
+                .filter(r -> apartmentFilter == null || apartmentFilter.equalsIgnoreCase(
+                        r.apartmentNumber() == null ? "" : r.apartmentNumber().trim()))
                 .toList();
         int from = Math.min((int) pageable.getOffset(), filtered.size());
         int to = Math.min(from + pageable.getPageSize(), filtered.size());

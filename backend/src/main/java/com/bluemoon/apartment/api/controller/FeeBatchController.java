@@ -45,9 +45,20 @@ public class FeeBatchController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Fee batch retrieved successfully", batches.getById(id)));
     }
 
+    /** UC032: lọc theo kỳ thu MM/YYYY, trạng thái và khoảng hạn nộp (khi có tham số lọc). */
     @GetMapping
-    public ResponseEntity<ApiResponse<List<FeeBatchResponse>>> list() {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Fee batches retrieved successfully", batches.list()));
+    public ResponseEntity<ApiResponse<List<FeeBatchResponse>>> list(
+            @RequestParam(required = false) String period,
+            @RequestParam(required = false) com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus status,
+            @RequestParam(required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                    java.time.LocalDate dueFrom,
+            @RequestParam(required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                    java.time.LocalDate dueTo) {
+        boolean filtered = period != null || status != null || dueFrom != null || dueTo != null;
+        return ResponseEntity.ok(new ApiResponse<>(true, "Fee batches retrieved successfully",
+                filtered ? batches.listFiltered(period, status, dueFrom, dueTo) : batches.list()));
     }
 
     @PutMapping("/{id}")

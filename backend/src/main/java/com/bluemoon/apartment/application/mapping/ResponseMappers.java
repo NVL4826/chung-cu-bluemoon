@@ -39,7 +39,10 @@ public final class ResponseMappers {
                 resident.getIsOwner(),
                 resident.getPhoneNumber(),
                 resident.getEmail(),
-                resident.getCreatedAt());
+                resident.getCreatedAt(),
+                null, null,
+                resident.getHousehold() == null ? null : resident.getHousehold().getApartmentNumber(),
+                null);
     }
 
     public static DonationResponse toDonationResponse(Donation donation) {
@@ -97,7 +100,10 @@ public final class ResponseMappers {
                 change.getDestinationAddress(),
                 change.getSourceAddress(),
                 change.getIsApproved(),
-                change.getCreatedAt());
+                change.getCreatedAt(),
+                change.getHousehold() == null ? null : change.getHousehold().getApartmentNumber(),
+                change.getCreatedBy(),
+                change.getEndDate() == null ? null : change.getEndDate().plusDays(1));
     }
 
     public static FeeTypeResponse toFeeTypeResponse(FeeType feeType) {
@@ -108,7 +114,8 @@ public final class ResponseMappers {
                 feeType.getCalculationType(),
                 feeType.getActive(),
                 feeType.getCreatedBy(),
-                feeType.getCreatedAt());
+                feeType.getCreatedAt(),
+                feeType.getUpdatedAt());
     }
 
     public static UtilityBillResponse toUtilityBillResponse(UtilityBill bill) {
@@ -139,7 +146,12 @@ public final class ResponseMappers {
                 vehicle.getStatus(),
                 vehicle.getStatusReason(),
                 vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getId(),
-                vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getCode());
+                vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getCode(),
+                vehicle.getHousehold() == null ? null : vehicle.getHousehold().getApartmentNumber(),
+                vehicle.getHousehold() == null ? null : vehicle.getHousehold().getOwnerName(),
+                vehicle.getHousehold() != null
+                        && vehicle.getHousehold().getStatus()
+                                == com.bluemoon.apartment.domain.vocabulary.HouseholdStatus.ENDED);
     }
 
     public static VehicleFeeResponse toVehicleFeeResponse(VehicleFee fee) {
@@ -174,7 +186,13 @@ public final class ResponseMappers {
                 user.getSource(),
                 user.getMustChangePassword(),
                 user.getPhoneNumber(),
-                user.getResident() == null ? null : user.getResident().getId());
+                user.getResident() == null ? null : user.getResident().getId(),
+                user.getResident() == null ? null : user.getResident().getFullName(),
+                user.getResident() == null || user.getResident().getHousehold() == null ? null
+                        : user.getResident().getHousehold().getApartmentNumber(),
+                user.getPasswordInvalidated(),
+                user.getStatus() == com.bluemoon.apartment.domain.vocabulary.AccountStatus.CANCELLED
+                        && user.getUsername() != null && user.getUsername().contains("~"));
     }
 
     public static HistoryRecordResponse toHistoryRecordResponse(HistoryRecord record) {

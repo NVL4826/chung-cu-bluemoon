@@ -3,6 +3,7 @@ package com.bluemoon.apartment.application.service;
 import com.bluemoon.apartment.api.request.DonationCampaignRequest;
 import com.bluemoon.apartment.api.response.DonationCampaignResponse;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.DonationCampaign;
 import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
@@ -11,12 +12,16 @@ import com.bluemoon.apartment.domain.repository.DonationTypeRepository;
 import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
 import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @Transactional
@@ -67,6 +72,57 @@ public class DonationCampaignService {
     @Transactional(readOnly = true)
     public Page<DonationCampaignResponse> listAll(Pageable pageable) {
         return campaigns.findAll(pageable).map(this::toResponse);
+    }
+
+    /**
+     * UC036: lọc theo tên chứa chuỗi, Loại đóng góp, trạng thái (kể cả đợt OPEN đã quá hạn kết thúc
+     * được coi là đã đóng) và khoảng ngày bắt đầu; sắp ngày bắt đầu giảm dần rồi ngày tạo giảm dần;
+     * phân trang 5/10/20. Khoảng ngày không hợp lệ (đến trước từ) bị từ chối, không truy vấn.
+     */
+    @Transactional(readOnly = true)
+    public Page<DonationCampaignResponse> searchCampaigns(String name, Integer donationTypeId,
+                                                          String status, LocalDate startFrom,
+                                                          LocalDate startTo, Pageable pageable) {
+        if (pageable.getPageSize() != 5 && pageable.getPageSize() != 10 && pageable.getPageSize() != 20) {
+            throw new InvalidRequestException("Page size must be one of 5, 10, 20");
+        }
+        if (startFrom != null && startTo != null && startTo.isBefore(startFrom)) {
+            throw new InvalidRequestException("Start date to must not be before start date from");
+        }
+        String statusFilter = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
+        if (statusFilter != null && !List.of("DRAFT", "OPEN", "CLOSED", "DRAFT_CANCELLED").contains(statusFilter)) {
+            throw new InvalidRequestException("Campaign status must be DRAFT, OPEN, CLOSED or DRAFT_CANCELLED");
+        }
+        List<DonationCampaignResponse> filtered = campaigns.findAll().stream()
+                .filter(c -> TextSearch.containsIgnoreCase(c.getName(), name))
+                .filter(c -> donationTypeId == null || (c.getDonationType() != null
+                        && donationTypeId.equals(c.getDonationType().getId())))
+                .filter(c -> startFrom == null || (c.getStartDate() != null && !c.getStartDate().isBefore(startFrom)))
+                .filter(c -> startTo == null || (c.getStartDate() != null && !c.getStartDate().isAfter(startTo)))
+                .filter(c -> statusFilter == null || effectiveStatus(c).equals(statusFilter))
+                .sorted(Comparator.comparing(DonationCampaign::getStartDate,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(DonationCampaign::getCreatedAt,
+                                Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(this::toResponse)
+                .toList();
+        int from = Math.min((int) pageable.getOffset(), filtered.size());
+        int to = Math.min(from + pageable.getPageSize(), filtered.size());
+        return new PageImpl<>(filtered.subList(from, to),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()), filtered.size());
+    }
+
+    /** Trạng thái hiển thị: đợt OPEN quá ngày kết thúc coi như đã đóng (hết thời gian), không đổi trạng thái lưu. */
+    static boolean isClosedByTime(DonationCampaign campaign) {
+        return campaign.getStatus() == DonationCampaignStatus.OPEN
+                && campaign.getEndDate() != null && campaign.getEndDate().isBefore(LocalDate.now());
+    }
+
+    private static String effectiveStatus(DonationCampaign campaign) {
+        if (isClosedByTime(campaign)) {
+            return "CLOSED";
+        }
+        return campaign.getStatus() == null ? "OPEN" : campaign.getStatus().name();
     }
 
     @Transactional(readOnly = true)
@@ -230,7 +286,10 @@ public class DonationCampaignService {
                 campaign.getCreatedBy(),
                 campaign.getCreatedAt(),
                 campaign.getStatus(),
-                campaign.getDonationType() == null ? null : campaign.getDonationType().getId());
+                campaign.getDonationType() == null ? null : campaign.getDonationType().getId(),
+                campaign.getDonationType() == null ? null : campaign.getDonationType().getName(),
+                isClosedByTime(campaign),
+                effectiveStatus(campaign));
     }
 
     private DonationCampaign load(Integer id) {

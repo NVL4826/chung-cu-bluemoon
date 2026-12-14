@@ -33,7 +33,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -122,6 +125,46 @@ public class FeeBatchService {
     @Transactional(readOnly = true)
     public List<FeeBatchResponse> list() {
         return batches.findAllByOrderByCreatedAtDesc().stream().map(this::toResponse).toList();
+    }
+
+    /**
+     * UC032: lọc theo kỳ thu (MM/YYYY, khớp đúng), trạng thái đợt và khoảng hạn nộp;
+     * sắp kỳ giảm dần rồi thời điểm tạo giảm dần. Đợt nháp/đã huỷ soạn có totalsAvailable=false.
+     */
+    @Transactional(readOnly = true)
+    public List<FeeBatchResponse> listFiltered(String period, FeeBatchStatus status,
+                                               java.time.LocalDate dueFrom, java.time.LocalDate dueTo) {
+        if (dueFrom != null && dueTo != null && dueTo.isBefore(dueFrom)) {
+            throw new InvalidRequestException("Due date to must not be before due date from");
+        }
+        YearMonth periodFilter = parsePeriod(period);
+        return batches.findAll().stream()
+                .filter(b -> periodFilter == null || periodFilter.equals(b.getPeriod()))
+                .filter(b -> status == null || status == b.getStatus())
+                .filter(b -> dueFrom == null || (b.getDueDate() != null && !b.getDueDate().isBefore(dueFrom)))
+                .filter(b -> dueTo == null || (b.getDueDate() != null && !b.getDueDate().isAfter(dueTo)))
+                .sorted(Comparator.comparing(FeeBatch::getPeriod,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(FeeBatch::getCreatedAt,
+                                Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private static YearMonth parsePeriod(String period) {
+        if (period == null || period.isBlank()) {
+            return null;
+        }
+        String value = period.trim();
+        try {
+            return YearMonth.parse(value, DateTimeFormatter.ofPattern("MM/yyyy"));
+        } catch (RuntimeException ignored) {
+            try {
+                return YearMonth.parse(value);
+            } catch (RuntimeException e) {
+                throw new InvalidRequestException("Period must be in MM/YYYY format");
+            }
+        }
     }
 
     /** UC033 bước 5: xem trước căn cứ tính từng khoản sẽ sinh và xung đột trùng lặp, chưa lưu khoản thu nào. */
@@ -535,10 +578,16 @@ public class FeeBatchService {
         double paid = items.stream().filter(c -> Boolean.TRUE.equals(c.getIsPaid()))
                 .mapToDouble(FeeCollection::getAmount).sum();
         long householdCount = items.stream().map(c -> c.getHousehold().getId()).distinct().count();
+        boolean totalsAvailable = batch.getStatus() == FeeBatchStatus.ISSUED
+                || batch.getStatus() == FeeBatchStatus.CLOSED;
+        String replacesName = batch.getReplacesBatchId() == null ? null
+                : batches.findById(batch.getReplacesBatchId()).map(FeeBatch::getName).orElse(null);
+        String replacedByName = batch.getReplacedByBatchId() == null ? null
+                : batches.findById(batch.getReplacedByBatchId()).map(FeeBatch::getName).orElse(null);
         return new FeeBatchResponse(batch.getId(), batch.getName(), batch.getDescription(), batch.getPeriod(),
                 batch.getDueDate(), batch.getStatus(), types, batch.getReplacesBatchId(),
                 batch.getReplacedByBatchId(), total, paid, total - paid, householdCount, batch.getIssuedAt(),
-                batch.getClosedAt(), batch.getCreatedAt());
+                batch.getClosedAt(), batch.getCreatedAt(), totalsAvailable, replacesName, replacedByName);
     }
 
     private List<FeeBatchTypeResponse.OnBehalfAmount> toOnBehalfAmounts(FeeBatchType type) {

@@ -42,9 +42,23 @@ public class FeeTypeController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Fee type retrieved successfully", feeTypes.getById(id)));
     }
 
+    /** UC026: lọc theo tên/cách tính/trạng thái áp dụng. */
     @GetMapping
-    public ResponseEntity<ApiResponse<Page<FeeTypeResponse>>> listAll(Pageable pageable) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Fee types retrieved successfully", feeTypes.listAll(pageable)));
+    public ResponseEntity<ApiResponse<Page<FeeTypeResponse>>> listAll(
+            Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String name,
+            @org.springframework.web.bind.annotation.RequestParam(required = false)
+                    com.bluemoon.apartment.domain.vocabulary.FeeCalculationType calculationType,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Boolean active) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Fee types retrieved successfully",
+                feeTypes.search(name, calculationType, active, pageable)));
+    }
+
+    /** UC026: chi tiết kèm danh sách Đợt thu đã dùng loại này. */
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.FeeTypeDetailResponse>> getDetail(
+            @PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Fee type retrieved successfully", feeTypes.getDetail(id)));
     }
 
     @GetMapping("/active")

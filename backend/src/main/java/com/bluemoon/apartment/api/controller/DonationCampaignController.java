@@ -42,9 +42,21 @@ public class DonationCampaignController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Donation campaign retrieved successfully", campaigns.getById(id)));
     }
 
+    /** UC036: lọc theo tên/loại/trạng thái/khoảng ngày bắt đầu. */
     @GetMapping
-    public ResponseEntity<ApiResponse<Page<DonationCampaignResponse>>> listAll(Pageable pageable) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Donation campaigns retrieved successfully", campaigns.listAll(pageable)));
+    public ResponseEntity<ApiResponse<Page<DonationCampaignResponse>>> listAll(
+            Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String name,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Integer donationTypeId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String status,
+            @org.springframework.web.bind.annotation.RequestParam(required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                    java.time.LocalDate startFrom,
+            @org.springframework.web.bind.annotation.RequestParam(required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                    java.time.LocalDate startTo) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donation campaigns retrieved successfully",
+                campaigns.searchCampaigns(name, donationTypeId, status, startFrom, startTo, pageable)));
     }
 
     @GetMapping("/active")

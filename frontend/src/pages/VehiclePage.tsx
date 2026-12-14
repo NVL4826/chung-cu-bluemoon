@@ -19,14 +19,14 @@ export default function VehiclePage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [vehicles, householdPage] = await Promise.all([
+      const [vehicles, households] = await Promise.all([
         vehicleService.list(0, 100),
-        householdService.list(0, 200),
+        householdService.listAll(),
       ]);
       setItems(vehicles.content);
-      setHouseholds(householdPage.content);
-      setForm((current) => (current.householdId === 0 && householdPage.content[0]
-        ? { ...current, householdId: householdPage.content[0].id }
+      setHouseholds(households);
+      setForm((current) => (current.householdId === 0 && households[0]
+        ? { ...current, householdId: households[0].id }
         : current));
     } catch (err) {
       setError(errorMessage(err));

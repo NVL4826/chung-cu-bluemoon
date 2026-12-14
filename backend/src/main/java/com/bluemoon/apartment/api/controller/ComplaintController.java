@@ -16,7 +16,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
 
 import java.util.List;
 
@@ -39,8 +42,11 @@ public class ComplaintController {
 
     @GetMapping("/my")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<ApiResponse<List<ComplaintResponse>>> listForResident() {
-        return ResponseEntity.ok(ApiResponse.ok(complaints.listForResident()));
+    public ResponseEntity<ApiResponse<List<ComplaintResponse>>> listForResident(
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.listForResident(title, from, to)));
     }
 
     @GetMapping("/my/{id}")
@@ -53,8 +59,14 @@ public class ComplaintController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<ComplaintResponse>>> listForAdmin(
             @RequestParam(required = false) ComplaintStatus status,
-            @RequestParam(required = false) ComplaintType type) {
-        return ResponseEntity.ok(ApiResponse.ok(complaints.listForAdmin(status, type)));
+            @RequestParam(required = false) ComplaintType type,
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(required = false) String apartmentNumber,
+            @RequestParam(required = false) String headName) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                complaints.listForAdmin(status, type, title, from, to, apartmentNumber, headName)));
     }
 
     @GetMapping("/{id}")

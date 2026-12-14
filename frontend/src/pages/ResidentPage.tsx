@@ -32,10 +32,10 @@ export default function ResidentPage() {
 
   useEffect(() => {
     void reload();
-    householdService.list(0, 200).then((p) => {
-      setHouseholds(p.content);
-      if (p.content[0]) {
-        setForm((current) => (current.householdId === 0 ? { ...current, householdId: p.content[0].id } : current));
+    householdService.listAll().then((items) => {
+      setHouseholds(items);
+      if (items[0]) {
+        setForm((current) => (current.householdId === 0 ? { ...current, householdId: items[0].id } : current));
       }
     }).catch(() => undefined);
   }, [reload]);

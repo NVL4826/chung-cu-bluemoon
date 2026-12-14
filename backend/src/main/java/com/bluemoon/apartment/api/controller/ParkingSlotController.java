@@ -3,6 +3,7 @@ package com.bluemoon.apartment.api.controller;
 import com.bluemoon.apartment.api.request.ParkingSlotRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
 import com.bluemoon.apartment.api.response.ParkingSlotResponse;
+import com.bluemoon.apartment.api.response.VehicleBySlotView;
 import com.bluemoon.apartment.api.response.VehicleResponse;
 import com.bluemoon.apartment.application.service.ParkingSlotService;
 import jakarta.validation.Valid;
@@ -52,15 +53,17 @@ public class ParkingSlotController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Parking slot retrieved successfully", slots.getById(id)));
     }
 
+    /** UC050: lọc mã vị trí chứa chuỗi, chỉ vị trí trống khi free=true. */
     @GetMapping
     public ResponseEntity<ApiResponse<List<ParkingSlotResponse>>> list(
+            @RequestParam(required = false) String code,
             @RequestParam(required = false) Boolean free) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Parking slots retrieved successfully", slots.list(free)));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Parking slots retrieved successfully", slots.list(code, free)));
     }
 
+    /** UC050 bước 4: vị trí kèm phương tiện đang gửi tại thời điểm xem. */
     @GetMapping("/{id}/vehicle")
-    public ResponseEntity<ApiResponse<VehicleResponse>> vehicleBySlot(@PathVariable Integer id) {
-        VehicleResponse vehicle = slots.vehicleBySlot(id);
-        return ResponseEntity.ok(new ApiResponse<>(true, "Vehicle retrieved successfully", vehicle));
+    public ResponseEntity<ApiResponse<VehicleBySlotView>> vehicleBySlot(@PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Vehicle retrieved successfully", slots.vehicleBySlotView(id)));
     }
 }

@@ -1,18 +1,26 @@
 package com.bluemoon.apartment.application.service;
 
 import com.bluemoon.apartment.api.request.FeeTypeRequest;
+import com.bluemoon.apartment.api.response.FeeTypeDetailResponse;
 import com.bluemoon.apartment.api.response.FeeTypeResponse;
+import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.FeeType;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
+import com.bluemoon.apartment.domain.repository.FeeBatchTypeRepository;
 import com.bluemoon.apartment.domain.repository.FeeTypeRepository;
+import com.bluemoon.apartment.domain.vocabulary.FeeCalculationType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -28,12 +36,20 @@ public class FeeTypeService {
     private final FeeTypeRepository feeTypes;
     private final FeeCollectionRepository feeCollections;
     private final HistoryRecordService history;
+    private final FeeBatchTypeRepository batchTypes;
 
     public FeeTypeService(FeeTypeRepository feeTypes, FeeCollectionRepository feeCollections,
                           HistoryRecordService history) {
+        this(feeTypes, feeCollections, history, null);
+    }
+
+    @Autowired
+    public FeeTypeService(FeeTypeRepository feeTypes, FeeCollectionRepository feeCollections,
+                          HistoryRecordService history, FeeBatchTypeRepository batchTypes) {
         this.feeTypes = feeTypes;
         this.feeCollections = feeCollections;
         this.history = history;
+        this.batchTypes = batchTypes;
     }
 
     public FeeTypeResponse create(FeeTypeRequest request) {
@@ -62,6 +78,63 @@ public class FeeTypeService {
     @Transactional(readOnly = true)
     public Page<FeeTypeResponse> listAll(Pageable pageable) {
         return feeTypes.findAll(pageable).map(ResponseMappers::toFeeTypeResponse);
+    }
+
+    /**
+     * UC026: lọc theo tên chứa chuỗi (trim, không phân biệt hoa/thường, không bỏ dấu),
+     * cách tính dự kiến và trạng thái áp dụng; sắp tên tăng dần, còn áp dụng trước,
+     * rồi thời điểm tạo tăng dần; phân trang 5/10/20.
+     */
+    @Transactional(readOnly = true)
+    public Page<FeeTypeResponse> search(String name, FeeCalculationType calculationType,
+                                        Boolean active, Pageable pageable) {
+        requirePageSize(pageable);
+        List<FeeTypeResponse> filtered = feeTypes.findAll().stream()
+                .filter(t -> TextSearch.containsIgnoreCase(t.getName(), name))
+                .filter(t -> calculationType == null || calculationType == t.getCalculationType())
+                .filter(t -> active == null || active.equals(t.getActive()))
+                .sorted(Comparator.comparing(FeeType::getName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(t -> !Boolean.TRUE.equals(t.getActive()))
+                        .thenComparing(FeeType::getCreatedAt,
+                                Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(ResponseMappers::toFeeTypeResponse)
+                .toList();
+        return paginate(filtered, pageable);
+    }
+
+    /** UC026 bước 4: chi tiết kèm mọi Đợt thu đã dùng loại này, sắp kỳ giảm dần rồi thời điểm tạo giảm dần. */
+    @Transactional(readOnly = true)
+    public FeeTypeDetailResponse getDetail(Integer id) {
+        FeeType feeType = feeTypes.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Fee type not found with id: " + id));
+        List<FeeTypeDetailResponse.FeeBatchBrief> briefs = batchTypes == null ? List.of()
+                : batchTypes.findAllByFeeTypeId(id).stream()
+                        .filter(bt -> bt.getFeeBatch() != null)
+                        .sorted(Comparator.comparing(
+                                        (com.bluemoon.apartment.domain.entity.FeeBatchType bt) ->
+                                                bt.getFeeBatch().getPeriod(),
+                                        Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(bt -> bt.getFeeBatch().getCreatedAt(),
+                                        Comparator.nullsLast(Comparator.reverseOrder())))
+                        .map(bt -> new FeeTypeDetailResponse.FeeBatchBrief(bt.getFeeBatch().getId(),
+                                bt.getFeeBatch().getPeriod(), bt.getFeeBatch().getStatus(),
+                                bt.getFeeBatch().getDueDate(), bt.getFeeBatch().getCreatedAt()))
+                        .toList();
+        return new FeeTypeDetailResponse(ResponseMappers.toFeeTypeResponse(feeType), briefs);
+    }
+
+    private static void requirePageSize(Pageable pageable) {
+        int size = pageable.getPageSize();
+        if (size != 5 && size != 10 && size != 20) {
+            throw new InvalidRequestException("Page size must be one of 5, 10, 20");
+        }
+    }
+
+    private static <T> Page<T> paginate(List<T> all, Pageable pageable) {
+        int from = Math.min((int) pageable.getOffset(), all.size());
+        int to = Math.min(from + pageable.getPageSize(), all.size());
+        return new PageImpl<>(all.subList(from, to),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()), all.size());
     }
 
     /** UC033 bước 2: danh sách loại còn áp dụng để chọn cấu hình cho đợt mới. */

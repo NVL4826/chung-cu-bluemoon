@@ -17,5 +17,17 @@ public record VehicleResponse(
         com.bluemoon.apartment.domain.vocabulary.VehicleStatus status,
         String statusReason,
         Integer parkingSlotId,
-        String parkingSlotCode) {
+        String parkingSlotCode,
+        // UC050: số căn/chủ hộ của xe và nhãn hộ đã kết thúc cư trú khi hộ của xe đã kết thúc.
+        String apartmentNumber,
+        String householdHeadName,
+        Boolean householdEnded) {
+
+    public VehicleResponse(Integer id, Integer householdId, String licensePlate, VehicleType type,
+                           LocalDate registeredDate, Boolean isActive, String createdBy, LocalDateTime createdAt,
+                           com.bluemoon.apartment.domain.vocabulary.VehicleStatus status, String statusReason,
+                           Integer parkingSlotId, String parkingSlotCode) {
+        this(id, householdId, licensePlate, type, registeredDate, isActive, createdBy, createdAt, status,
+                statusReason, parkingSlotId, parkingSlotCode, null, null, null);
+    }
 }

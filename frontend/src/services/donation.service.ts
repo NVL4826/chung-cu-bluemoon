@@ -1,4 +1,4 @@
-import api, { unwrap } from './api';
+import api, { fetchAllPages, unwrap } from './api';
 import type { Donation, DonationCampaign, Page } from '../types/domain';
 
 export interface DonationRequest {
@@ -30,11 +30,8 @@ export const donationCampaignService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<DonationCampaign>>(api.get('/donation-campaigns', { params: { page, size } })),
   listActive: () => unwrap<DonationCampaign[]>(api.get('/donation-campaigns/active')),
-  listAll: async (): Promise<DonationCampaign[]> => {
-    const page = await unwrap<Page<DonationCampaign>>(
-      api.get('/donation-campaigns', { params: { page: 0, size: 200 } }));
-    return page.content;
-  },
+  listAll: (): Promise<DonationCampaign[]> =>
+    fetchAllPages<DonationCampaign>((page, size) => donationCampaignService.list(page, size)),
   create: (data: DonationCampaignRequest) =>
     unwrap<DonationCampaign>(api.post('/donation-campaigns', data)),
   update: (id: number, data: DonationCampaignRequest) =>

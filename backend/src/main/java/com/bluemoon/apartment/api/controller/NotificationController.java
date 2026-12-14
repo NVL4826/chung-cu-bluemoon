@@ -14,7 +14,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
 
 import java.util.List;
 
@@ -39,8 +42,13 @@ public class NotificationController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<NotificationResponse>>> listForAdmin(
             @RequestParam(required = false) NotificationAudience audience,
-            @RequestParam(required = false) Boolean active) {
-        return ResponseEntity.ok(ApiResponse.ok(notifications.listForAdmin(audience, active)));
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(required = false) Integer householdId) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                notifications.listForAdmin(audience, active, title, from, to, householdId)));
     }
 
     @GetMapping("/{id}")
@@ -57,8 +65,11 @@ public class NotificationController {
 
     @GetMapping("/my")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<ApiResponse<List<NotificationResponse>>> listForResident() {
-        return ResponseEntity.ok(ApiResponse.ok(notifications.listForResident()));
+    public ResponseEntity<ApiResponse<List<NotificationResponse>>> listForResident(
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+        return ResponseEntity.ok(ApiResponse.ok(notifications.listForResident(title, from, to)));
     }
 
     @GetMapping("/my/{id}")

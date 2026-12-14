@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { ApiResponse } from '../types/domain';
+import type { ApiResponse, Page } from '../types/domain';
 
 export const TOKEN_KEY = 'auth_token';
 
@@ -49,6 +49,24 @@ export function errorMessage(error: unknown): string {
     return error.message;
   }
   return 'Something went wrong';
+}
+
+/** Gom toàn bộ trang theo các trang 20 mục ( endpoint danh sách enforced 5/10/20 theo SRS). */
+export async function fetchAllPages<T>(
+  fetchPage: (page: number, size: number) => Promise<Page<T>>,
+  pageSize = 20,
+): Promise<T[]> {
+  const items: T[] = [];
+  let page = 0;
+  for (;;) {
+    const result = await fetchPage(page, pageSize);
+    items.push(...result.content);
+    if (page + 1 >= result.totalPages || result.content.length === 0) {
+      break;
+    }
+    page += 1;
+  }
+  return items;
 }
 
 export default api;

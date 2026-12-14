@@ -50,9 +50,11 @@ public class StatisticsController {
             @PathVariable Integer batchId,
             @RequestParam(required = false) Integer householdId,
             @RequestParam(required = false) Integer feeTypeId,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String apartmentNumber,
+            @RequestParam(required = false) String headName) {
         return ResponseEntity.ok(ApiResponse.ok(
-                statistics.householdQuery(batchId, householdId, feeTypeId, status)));
+                statistics.householdQuery(batchId, householdId, feeTypeId, status, apartmentNumber, headName)));
     }
 
     /** UC058 */
@@ -81,6 +83,13 @@ public class StatisticsController {
     @GetMapping("/parking")
     public ResponseEntity<ApiResponse<Nv07Stats.ParkingStatsView>> parkingStats() {
         return ResponseEntity.ok(ApiResponse.ok(statistics.parkingStats()));
+    }
+
+    /** UC061 đào xuống theo loại xe (MOTORBIKE/CAR) hoặc toàn bộ. */
+    @GetMapping("/parking/households")
+    public ResponseEntity<ApiResponse<Nv07Stats.ParkingHouseholdsView>> parkingHouseholds(
+            @RequestParam(required = false) String vehicleType) {
+        return ResponseEntity.ok(ApiResponse.ok(statistics.parkingHouseholds(vehicleType)));
     }
 
     /** UC062 */
