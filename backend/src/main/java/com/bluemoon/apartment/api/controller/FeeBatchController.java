@@ -4,7 +4,9 @@ import com.bluemoon.apartment.api.request.CreateFeeBatchRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
 import com.bluemoon.apartment.api.response.FeeBatchPreviewResponse;
 import com.bluemoon.apartment.api.response.FeeBatchResponse;
+import com.bluemoon.apartment.api.response.HouseholdPaymentStatus;
 import com.bluemoon.apartment.application.service.FeeBatchService;
+import com.bluemoon.apartment.application.service.HouseholdPaymentStatusService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -24,9 +27,11 @@ import java.util.List;
 @PreAuthorize("hasRole('ADMIN')")
 public class FeeBatchController {
     private final FeeBatchService batches;
+    private final HouseholdPaymentStatusService paymentStatus;
 
-    public FeeBatchController(FeeBatchService batches) {
+    public FeeBatchController(FeeBatchService batches, HouseholdPaymentStatusService paymentStatus) {
         this.batches = batches;
+        this.paymentStatus = paymentStatus;
     }
 
     @PostMapping
@@ -75,5 +80,23 @@ public class FeeBatchController {
     public ResponseEntity<ApiResponse<FeeBatchResponse>> replace(@PathVariable Integer id) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "Fee batch replacement created successfully", batches.replace(id)));
+    }
+
+    /** UC045: bảng tình trạng nộp theo hộ trong đợt, lọc tùy chọn số căn/chủ hộ snapshot và tình trạng tổng hợp. */
+    @GetMapping("/{id}/household-payment-status")
+    public ResponseEntity<ApiResponse<HouseholdPaymentStatus.View>> householdPaymentStatus(
+            @PathVariable Integer id,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Household payment status retrieved successfully",
+                paymentStatus.list(id, keyword, status)));
+    }
+
+    /** UC045: chi tiết hộ trong đợt — từng Khoản thu, ghi nhận hiệu lực gần nhất, QR chưa chốt, lịch sử đã huỷ. */
+    @GetMapping("/{id}/household-payment-status/{householdId}")
+    public ResponseEntity<ApiResponse<HouseholdPaymentStatus.Detail>> householdPaymentStatusDetail(
+            @PathVariable Integer id, @PathVariable Integer householdId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Household payment status detail retrieved successfully",
+                paymentStatus.detail(id, householdId)));
     }
 }

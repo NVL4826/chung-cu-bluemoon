@@ -129,6 +129,96 @@ export interface FeeCollection {
   createdAt?: string;
 }
 
+export type FeeBatchStatus = 'DRAFT' | 'ISSUED' | 'CLOSED' | 'DRAFT_CANCELLED';
+
+export interface FeeBatch {
+  id: number;
+  name: string;
+  description?: string | null;
+  period?: string;
+  dueDate?: string | null;
+  status: FeeBatchStatus;
+}
+
+/** UC045: tình trạng tổng hợp cấp hộ trong đợt (chưa nộp gì/đã nộp một phần/đã nộp hết). */
+export type HouseholdAggregateStatus = 'NOT_PAID' | 'PARTIALLY_PAID' | 'PAID';
+
+/** UC045: cột trạng thái hoá đơn của hộ trong đợt. */
+export type HouseholdInvoiceStatus = 'NOT_CREATED' | 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
+
+export interface HouseholdPaymentStatusRow {
+  householdId: number;
+  apartmentNumber: string;
+  headName: string;
+  requiredVnd: number;
+  paidVnd: number;
+  outstandingVnd: number;
+  status: HouseholdAggregateStatus;
+  invoiceStatus: HouseholdInvoiceStatus;
+}
+
+export interface HouseholdPaymentStatusView {
+  viewedAt: string;
+  feeBatchId: number;
+  feeBatchName: string;
+  rows: HouseholdPaymentStatusRow[];
+}
+
+export interface LatestEffectivePayment {
+  paymentId: number;
+  method: 'CASH' | 'QR';
+  recordedAt: string;
+  recordedBy?: string | null;
+  gatewayTxCode?: string | null;
+}
+
+export interface UnfinishedQrTransaction {
+  qrTransactionId: number;
+  gatewayTxCode?: string | null;
+  createdAt: string;
+  expiresAt: string;
+  amountVnd: number;
+  status: 'PENDING' | 'FAILED' | 'EXPIRED' | 'NEEDS_PROCESSING' | 'NEEDS_REFUND';
+}
+
+export interface HouseholdPaymentItem {
+  feeCollectionId: number;
+  feeTypeId: number;
+  feeTypeName: string;
+  requiredVnd: number;
+  dueDate?: string | null;
+  status: 'PAID' | 'UNPAID' | 'REPLACED';
+  latestEffectivePayment?: LatestEffectivePayment | null;
+  unfinishedQrTransactions: UnfinishedQrTransaction[];
+}
+
+export interface CancelledPaymentHistory {
+  paymentId: number;
+  feeCollectionId: number;
+  feeTypeName: string;
+  method: 'CASH' | 'QR';
+  recordedAt?: string | null;
+  cancelReason?: string | null;
+  cancelledBy?: string | null;
+  cancelledAt?: string | null;
+}
+
+export interface HouseholdPaymentDetail {
+  feeBatchId: number;
+  feeBatchName: string;
+  householdId: number;
+  apartmentNumber: string;
+  headName: string;
+  requiredVnd: number;
+  paidVnd: number;
+  outstandingVnd: number;
+  status: HouseholdAggregateStatus;
+  invoiceStatus: HouseholdInvoiceStatus;
+  items: HouseholdPaymentItem[];
+  unfinishedQrTransactions: UnfinishedQrTransaction[];
+  cancelledPayments: CancelledPaymentHistory[];
+}
+
 export interface UtilityBill {
   id: number;
   householdId: number;

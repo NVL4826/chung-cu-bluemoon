@@ -8,6 +8,7 @@ import DashboardPage from './pages/DashboardPage';
 import HouseholdPage from './pages/HouseholdPage';
 import ResidentPage from './pages/ResidentPage';
 import FeeManagementPage from './pages/FeeManagementPage';
+import HouseholdPaymentStatusPage from './pages/HouseholdPaymentStatusPage';
 import UtilityBillPage from './pages/UtilityBillPage';
 import VehiclePage from './pages/VehiclePage';
 import VehicleFeePage from './pages/VehicleFeePage';
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="households" element={<HouseholdPage />} />
         <Route path="residents" element={<ResidentPage />} />
         <Route path="fees" element={<FeeManagementPage />} />
+        <Route path="fee-batch-payment-status" element={<HouseholdPaymentStatusPage />} />
         <Route path="utility-bills" element={<UtilityBillPage />} />
         <Route path="vehicles" element={<VehiclePage />} />
         <Route path="vehicle-fees" element={<VehicleFeePage />} />

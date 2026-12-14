@@ -6,6 +6,7 @@ const LINKS: Array<[string, string]> = [
   ['/households', 'Households'],
   ['/residents', 'Residents'],
   ['/fees', 'Fees'],
+  ['/fee-batch-payment-status', 'Payment Status'],
   ['/utility-bills', 'Utility Bills'],
   ['/vehicles', 'Vehicles'],
   ['/vehicle-fees', 'Vehicle Fees'],
