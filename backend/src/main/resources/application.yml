@@ -34,5 +34,10 @@ app:
   jwt:
     signer-key: ${JWT_SECRET:}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  # Tạo tài khoản SUPER_ADMIN root lúc khởi động khi DB chưa có root nào (xem SuperAdminBootstrapRunner).
+  bootstrap-admin:
+    username: ${BOOTSTRAP_ADMIN_USERNAME:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
 server:
   port: ${PORT:8081}
