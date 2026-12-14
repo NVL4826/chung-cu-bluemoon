@@ -3,7 +3,9 @@ import { donationTypeService, type DonationTypeDetail } from '../services/donati
 import { errorMessage } from '../services/api';
 import type { DonationType } from '../types/domain';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Form, Input, Typography, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 
 export default function DonationTypePage() {
   const [items, setItems] = useState<DonationType[]>([]);
@@ -16,6 +18,7 @@ export default function DonationTypePage() {
   const [detail, setDetail] = useState<DonationTypeDetail | null>(null);
   const [, setForm] = useState({ name: '', description: '' });
   const [antdForm] = Form.useForm();
+  const [formOpen, setFormOpen] = useState(false);
 
   const reload = useCallback(async () => {
     setError(null);
@@ -53,6 +56,7 @@ export default function DonationTypePage() {
       setEditingVersion(undefined);
       setForm({ name: '', description: '' });
       antdForm.resetFields();
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -80,15 +84,33 @@ export default function DonationTypePage() {
     }
   }
 
+  function openCreate() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setForm({ name: '', description: '' });
+    antdForm.resetFields();
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setForm({ name: '', description: '' });
+    antdForm.resetFields();
+    setFormOpen(false);
+  }
+
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Donation Types</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Donation Types"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New donation type
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -106,48 +128,21 @@ export default function DonationTypePage() {
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>{editingId === null ? 'Create donation type' : 'Edit donation type'}</Typography.Title>
-        <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          flexWrap: 'wrap'
         }}>
-          <Form.Item label="Name" name="name" rules={[{ required: true, message: 'Name' }]} style={{ marginBottom: 0 }}>
-            <Input maxLength={100} />
-          </Form.Item>
-          <Form.Item label="Description" name="description" style={{ marginBottom: 0 }}>
-            <Input maxLength={500} />
-          </Form.Item>
-          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
-          {editingId !== null && (
-            <Button
-              onClick={() => { setEditingId(null); setEditingVersion(undefined); setForm({ name: '', description: '' }); antdForm.resetFields(); }}
-              htmlType='button'>
-              Cancel
-            </Button>
-          )}
-        </Form>
+          <Input aria-label="Search keyword" placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <Checkbox checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)}>Active only
+                      </Checkbox>
+        </div>
       </Card>
 
       <Card style={{
         marginBottom: 18
       }}>
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          marginBottom: 12,
-          flexWrap: 'wrap'
-        }}>
-          <Input placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-          <Checkbox checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)}>Active only
-                      </Checkbox>
-        </div>
         <ResourceTable
           columns={[
             { key: 'name', label: 'Name' },
@@ -161,6 +156,7 @@ export default function DonationTypePage() {
             setEditingVersion(row.version);
             setForm({ name: row.name, description: row.description ?? '' });
             antdForm.setFieldsValue({ name: row.name, description: row.description ?? '' });
+            setFormOpen(true);
           }}
           extraActions={(row) => (
             <>
@@ -177,6 +173,36 @@ export default function DonationTypePage() {
         />
       </Card>
 
+      <Drawer
+        title={editingId === null ? 'Create donation type' : 'Edit donation type'}
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)}>
+          <Form.Item label="Name" name="name" rules={[{ required: true, message: 'Name' }]}>
+            <Input maxLength={100} />
+          </Form.Item>
+          <Form.Item label="Description" name="description">
+            <Input maxLength={500} />
+          </Form.Item>
+        </Form>
+      </Drawer>
+
       {detail && (
         <Card style={{
           marginBottom: 18
@@ -191,6 +217,7 @@ export default function DonationTypePage() {
             {detail.donationType.active ? 'Yes' : 'No'}
           </p>
           <ResourceTable
+            pagination={false}
             columns={[
               { key: 'name', label: 'Campaign' },
               { key: 'startDate', label: 'Start' },

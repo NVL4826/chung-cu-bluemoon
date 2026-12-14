@@ -187,6 +187,7 @@ export default function ResidentPage() {
           <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
         </div>
         <ResourceTable
+          pagination={false}
           columns={[
             { key: 'fullName', label: 'Name' },
             { key: 'apartmentNumber', label: 'Apartment', render: (r) => r.apartmentNumber ?? '' },
@@ -260,6 +261,7 @@ export default function ResidentPage() {
               marginTop: 0
             }}>Population history</Typography.Title>
           <ResourceTable
+          pagination={false}
             columns={[
               { key: 'changeType', label: 'Type' },
               { key: 'startDate', label: 'Start' },

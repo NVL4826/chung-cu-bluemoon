@@ -366,6 +366,7 @@ export default function ApartmentPage() {
           <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
         </div>
         <ResourceTable
+          pagination={false}
           columns={[
             { key: 'apartmentNumber', label: 'Apartment' },
             { key: 'code', label: 'Code' },
@@ -461,6 +462,7 @@ export default function ApartmentPage() {
               marginTop: 0
             }}>Ownership history</Typography.Title>
           <ResourceTable
+          pagination={false}
             columns={[
               { key: 'name', label: 'Name' },
               { key: 'ownerType', label: 'Type' },

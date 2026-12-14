@@ -130,6 +130,7 @@ export default function HistoryPage() {
           </Button>
         </div>
         <ResourceTable
+          pagination={false}
           columns={[
             { key: 'entityType', label: 'Entity' },
             { key: 'entityId', label: 'Entity ID' },

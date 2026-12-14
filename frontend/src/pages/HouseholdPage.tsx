@@ -389,6 +389,7 @@ export default function HouseholdPage() {
           )}
         </div>
         <ResourceTable
+          pagination={false}
           columns={[
             { key: 'householdCode', label: 'Code' },
             { key: 'apartmentNumber', label: 'Apartment' },
@@ -456,6 +457,7 @@ export default function HouseholdPage() {
             {selected.contactPhoneNumber ?? '—'} · Contact email: {selected.contactEmail ?? '—'}
           </p>
           <ResourceTable
+          pagination={false}
             columns={[
               { key: 'memberName', label: 'Member', render: (r) => r.resident.fullName },
               { key: 'memberRelationship', label: 'Relationship', render: (r) => r.resident.relationshipWithOwner },

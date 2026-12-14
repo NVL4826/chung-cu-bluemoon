@@ -33,7 +33,9 @@ describe('DonationTypePage (FE-4, UC029-031)', () => {
     render(<DonationTypePage />);
 
     await screen.findByText('Tet gifts');
-    await user.type(screen.getByLabelText('Name'), 'School books');
+    // UX-2: form tạo nằm trong Drawer, mở bằng nút ở PageHeader.
+    await user.click(screen.getByRole('button', { name: /New donation type/ }));
+    await user.type(await screen.findByLabelText('Name'), 'School books');
     await user.type(screen.getByLabelText('Description'), 'Books for kids');
     await user.click(screen.getByRole('button', { name: 'Create' }));
 

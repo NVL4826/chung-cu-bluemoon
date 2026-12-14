@@ -3,7 +3,9 @@ import { parkingSlotService, type VehicleBySlotView } from '../services/vehicle.
 import { errorMessage } from '../services/api';
 import type { ParkingSlot } from '../types/domain';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Form, Input, Typography, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 
 function slotStatus(slot: ParkingSlot): string {
   if (slot.occupancyStatus) return slot.occupancyStatus;
@@ -22,6 +24,7 @@ export default function ParkingSlotPage() {
   const [slotVehicle, setSlotVehicle] = useState<VehicleBySlotView | null>(null);
   const [, setForm] = useState({ code: '', area: '', description: '' });
   const [antdForm] = Form.useForm();
+  const [formOpen, setFormOpen] = useState(false);
 
   const reload = useCallback(async () => {
     setError(null);
@@ -58,6 +61,7 @@ export default function ParkingSlotPage() {
       setEditingId(null);
       setForm({ code: '', area: '', description: '' });
       antdForm.resetFields();
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -85,15 +89,31 @@ export default function ParkingSlotPage() {
     }
   }
 
+  function openCreate() {
+    setEditingId(null);
+    setForm({ code: '', area: '', description: '' });
+    antdForm.resetFields();
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setEditingId(null);
+    setForm({ code: '', area: '', description: '' });
+    antdForm.resetFields();
+    setFormOpen(false);
+  }
+
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Parking Slots</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Parking Slots"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New parking slot
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -111,52 +131,22 @@ export default function ParkingSlotPage() {
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>{editingId === null ? 'Create parking slot' : 'Edit parking slot'}</Typography.Title>
-        <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          flexWrap: 'wrap'
         }}>
-          <Form.Item label="Code" name="code" rules={[{ required: true, message: 'Code' }]} style={{ marginBottom: 0 }}>
-            <Input maxLength={20} />
-          </Form.Item>
-          <Form.Item label="Area" name="area" style={{ marginBottom: 0 }}>
-            <Input maxLength={200} />
-          </Form.Item>
-          <Form.Item label="Description" name="description" style={{ marginBottom: 0 }}>
-            <Input maxLength={200} />
-          </Form.Item>
-          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create slot' : 'Save changes'}</Button>
-          {editingId !== null && (
-            <Button
-              onClick={() => { setEditingId(null); setForm({ code: '', area: '', description: '' }); antdForm.resetFields(); }}
-              htmlType='button'>
-              Cancel
-            </Button>
-          )}
-        </Form>
+          <Input aria-label="Slot code contains" placeholder="Slot code contains" value={codeFilter} onChange={(e) => setCodeFilter(e.target.value)} />
+          <Checkbox checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)}>Free slots only
+                      </Checkbox>
+          <Button onClick={() => void reload()} htmlType='button' type='primary'>Search</Button>
+        </div>
       </Card>
 
       <Card style={{
         marginBottom: 18
       }}>
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          marginBottom: 12,
-          flexWrap: 'wrap'
-        }}>
-          <Input placeholder="Slot code contains" value={codeFilter} onChange={(e) => setCodeFilter(e.target.value)} />
-          <Checkbox checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)}>Free slots only
-                      </Checkbox>
-          <Button onClick={() => void reload()} htmlType='button' type='primary'>Search</Button>
-        </div>
         <ResourceTable
           columns={[
             { key: 'code', label: 'Code' },
@@ -170,6 +160,7 @@ export default function ParkingSlotPage() {
             setEditingId(row.id);
             setForm({ code: row.code, area: row.area ?? '', description: row.description ?? '' });
             antdForm.setFieldsValue({ code: row.code, area: row.area ?? '', description: row.description ?? '' });
+            setFormOpen(true);
           }}
           extraActions={(row) => (
             <>
@@ -185,6 +176,39 @@ export default function ParkingSlotPage() {
           )}
         />
       </Card>
+
+      <Drawer
+        title={editingId === null ? 'Create parking slot' : 'Edit parking slot'}
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? 'Create slot' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)}>
+          <Form.Item label="Code" name="code" rules={[{ required: true, message: 'Code' }]}>
+            <Input maxLength={20} />
+          </Form.Item>
+          <Form.Item label="Area" name="area">
+            <Input maxLength={200} />
+          </Form.Item>
+          <Form.Item label="Description" name="description">
+            <Input maxLength={200} />
+          </Form.Item>
+        </Form>
+      </Drawer>
 
       {slotVehicle && (
         <Card style={{

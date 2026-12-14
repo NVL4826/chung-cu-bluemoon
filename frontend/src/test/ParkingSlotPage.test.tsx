@@ -37,6 +37,8 @@ describe('ParkingSlotPage (FE-4, UC049/050)', () => {
     const user = userEvent.setup();
     render(<ParkingSlotPage />);
 
+    // UX-2: form tạo nằm trong Drawer, mở bằng nút ở PageHeader.
+    await user.click(await screen.findByRole('button', { name: /New parking slot/ }));
     await user.type(await screen.findByLabelText('Code'), 'B02');
     await user.type(screen.getByLabelText('Area'), 'Zone B');
     await user.click(screen.getByRole('button', { name: 'Create slot' }));
