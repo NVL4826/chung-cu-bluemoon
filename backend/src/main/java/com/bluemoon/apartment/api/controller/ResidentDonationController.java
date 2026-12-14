@@ -52,7 +52,7 @@ public class ResidentDonationController {
                                                                      @RequestBody @Valid UpdateDonationAmountRequest request) {
         var household = accountScope.requireHousehold();
         return ResponseEntity.ok(new ApiResponse<>(true, "Donation amount updated successfully",
-                donations.updateAmountForHousehold(id, household.getId(), request.amountVnd())));
+                donations.updateAmountForHousehold(id, household.getId(), request.amountVnd(), request.version())));
     }
 
     @PostMapping("/{id}/cancel")

@@ -7,5 +7,11 @@ import java.time.LocalDate;
 
 public record EndHouseholdRequest(
         LocalDate endDate,
-        @NotBlank(message = "End reason cannot be empty") @Size(max = 500, message = "End reason must not exceed 500 characters") String reason) {
+        @NotBlank(message = "End reason cannot be empty") @Size(max = 500, message = "End reason must not exceed 500 characters") String reason,
+        // C2: phiên bản hộ mong đợi (null = không kiểm ở tầng service).
+        Integer version) {
+
+    public EndHouseholdRequest(LocalDate endDate, String reason) {
+        this(endDate, reason, null);
+    }
 }

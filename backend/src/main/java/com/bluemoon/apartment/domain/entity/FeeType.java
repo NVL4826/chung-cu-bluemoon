@@ -58,6 +58,10 @@ public class FeeType {
     @CreationTimestamp
     private LocalDateTime createdAt;
 
+    /** C2: phiên bản lạc quan — flush sẽ thất bại khi bản ghi đã bị sửa bởi giao dịch khác. */
+    @jakarta.persistence.Version
+    private Integer version;
+
     @UpdateTimestamp
     private LocalDateTime updatedAt;
 }

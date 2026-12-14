@@ -146,6 +146,11 @@ public class HouseholdService {
             }
         });
 
+        // C2 (UC007): kiểm lại căn hộ còn trống ngay trước khi lưu, thu hẹp cửa sổ race tạo hộ trùng.
+        if (households.existsByApartmentIdAndStatus(apartment.getId(), HouseholdStatus.ACTIVE)) {
+            throw new InvalidRequestException("Apartment already has an active household");
+        }
+
         String code = resolveCode(request.householdCode());
         String contactPhone = ContactValidator.normalizeIndividualPhone(
                 request.contactPhoneNumber() == null ? request.headPhoneNumber() : request.contactPhoneNumber());
@@ -360,7 +365,8 @@ public class HouseholdService {
                 ended ? null : status,
                 ended ? null : expectedEndOf(all, status),
                 household.getApartmentNumber(),
-                ended ? null : (Boolean.TRUE.equals(member.getIsOwner()) ? "Chủ hộ" : "Thành viên"));
+                ended ? null : (Boolean.TRUE.equals(member.getIsOwner()) ? "Chủ hộ" : "Thành viên"),
+                member.getVersion());
         return new HouseholdDetailResponse.HouseholdMemberView(enriched,
                 latest == null ? null : ResponseMappers.toPopulationChangeResponse(latest),
                 leave == null ? null : ResponseMappers.toPopulationChangeResponse(leave));
@@ -406,6 +412,8 @@ public class HouseholdService {
     /** UC008 luồng chính: chỉ sửa liên lạc riêng của hộ, ghi vết cũ → mới. */
     public HouseholdResponse update(Integer id, UpdateHouseholdContactRequest request) {
         Household household = requireActive(id);
+        // C2 (UC008): chống sửa liên lạc hộ đồng thời trên dữ liệu cũ.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), household.getVersion(), "Household");
         String phone = request.phoneNumber() == null
                 ? household.getPhoneNumber()
                 : ContactValidator.normalizeIndividualPhone(request.phoneNumber());
@@ -434,6 +442,8 @@ public class HouseholdService {
     /** UC008 luồng 4b: đổi chủ hộ ngay tại thời điểm lưu, không sinh biến động nhân khẩu. */
     public HouseholdResponse changeHead(Integer id, ChangeHeadRequest request) {
         Household household = requireActive(id);
+        // C2 (UC008): đổi chủ hộ trên phiên bản hộ đã thay đổi phải tải lại.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), household.getVersion(), "Household");
         List<Resident> members = residents.findAllByHouseholdId(id);
         Resident next = members.stream()
                 .filter(r -> r.getId().equals(request.residentId()))
@@ -479,6 +489,8 @@ public class HouseholdService {
      */
     public HouseholdResponse endHousehold(Integer id, EndHouseholdRequest request) {
         Household household = requireActive(id);
+        // C2 (UC008): kết thúc hộ trên phiên bản hộ đã thay đổi phải tải lại.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), household.getVersion(), "Household");
         LocalDate endDate = request.endDate() == null ? LocalDate.now() : request.endDate();
         if (endDate.isAfter(LocalDate.now())) {
             throw new InvalidRequestException("End date must not be in the future");
@@ -637,6 +649,7 @@ public class HouseholdService {
                 household.getStatus(),
                 ended ? household.getEndedDate() : null,
                 household.getContactEmail(),
-                headNameOf(household, members));
+                headNameOf(household, members),
+                household.getVersion());
     }
 }

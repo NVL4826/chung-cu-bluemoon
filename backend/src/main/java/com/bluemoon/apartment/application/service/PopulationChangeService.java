@@ -50,6 +50,8 @@ public class PopulationChangeService {
     public PopulationChangeResponse create(PopulationChangeRequest request) {
         Resident resident = residents.findById(request.residentId())
                 .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + request.residentId()));
+        // C2 (UC009): ghi nhận biến động trên hồ sơ đã thay đổi phải tải lại hồ sơ.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), resident.getVersion(), "Resident");
         Household household = request.householdId() != null
                 ? households.findById(request.householdId())
                         .orElseThrow(() -> new EntityNotFoundException(
@@ -116,6 +118,8 @@ public class PopulationChangeService {
     public PopulationChangeResponse extendTemporaryResidence(ExtendTemporaryResidenceRequest request) {
         Resident resident = residents.findById(request.residentId())
                 .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + request.residentId()));
+        // C2 (UC009): gia hạn trên hồ sơ đã thay đổi phải tải lại hồ sơ.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), resident.getVersion(), "Resident");
         Household household = request.householdId() != null
                 ? households.findById(request.householdId())
                         .orElseThrow(() -> new EntityNotFoundException(

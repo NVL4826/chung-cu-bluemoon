@@ -191,6 +191,8 @@ public class DonationCampaignService {
 
     public DonationCampaignResponse update(Integer id, DonationCampaignRequest request) {
         DonationCampaign campaign = load(id);
+        // C2 (UC038): sửa đợt trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), campaign.getVersion(), "Donation campaign");
         if (campaign.getStatus() == DonationCampaignStatus.CLOSED
                 || campaign.getStatus() == DonationCampaignStatus.DRAFT_CANCELLED) {
             throw new InvalidRequestException("A closed donation campaign cannot be updated");
@@ -289,7 +291,8 @@ public class DonationCampaignService {
                 campaign.getDonationType() == null ? null : campaign.getDonationType().getId(),
                 campaign.getDonationType() == null ? null : campaign.getDonationType().getName(),
                 isClosedByTime(campaign),
-                effectiveStatus(campaign));
+                effectiveStatus(campaign),
+                campaign.getVersion());
     }
 
     private DonationCampaign load(Integer id) {

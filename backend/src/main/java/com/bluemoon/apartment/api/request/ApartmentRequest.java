@@ -19,9 +19,16 @@ public record ApartmentRequest(
         // null = không gửi (giữ tương thích luồng cũ), rỗng = lỗi thiếu chủ sở hữu ban đầu.
         List<OwnershipRequest> owners,
         // Ngày hiệu lực áp chung cho mọi chủ sở hữu ban đầu; trống thì dùng startDate của từng dòng.
-        LocalDate ownerStartDate) {
+        LocalDate ownerStartDate,
+        // C2: phiên bản căn hộ mong đợi khi cập nhật (null = không kiểm ở tầng service).
+        Integer version) {
 
     public ApartmentRequest(String apartmentNumber, Integer floor, String type, Double areaM2) {
-        this(apartmentNumber, floor, type, areaM2, null, null);
+        this(apartmentNumber, floor, type, areaM2, null, null, null);
+    }
+
+    public ApartmentRequest(String apartmentNumber, Integer floor, String type, Double areaM2,
+                            java.util.List<OwnershipRequest> owners, LocalDate ownerStartDate) {
+        this(apartmentNumber, floor, type, areaM2, owners, ownerStartDate, null);
     }
 }

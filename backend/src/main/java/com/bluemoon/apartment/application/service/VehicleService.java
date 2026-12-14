@@ -258,6 +258,8 @@ public class VehicleService {
 
     public VehicleResponse update(Integer id, VehicleRequest request) {
         Vehicle vehicle = load(id);
+        // C2 (UC048): sửa phương tiện trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), vehicle.getVersion(), "Vehicle");
         if (vehicle.getStatus() == VehicleStatus.CANCELLED || vehicle.getStatus() == VehicleStatus.STOPPED) {
             throw new InvalidRequestException(
                     "A cancelled or stopped vehicle cannot be updated; register a new vehicle instead");
@@ -291,6 +293,8 @@ public class VehicleService {
     /** UC048 kênh cư dân: sửa biển số/loại phương tiện khi còn chờ xác minh (của hộ mình). */
     public VehicleResponse residentUpdate(Integer id, VehicleRequest request) {
         Vehicle vehicle = load(id);
+        // C2 (UC048): sửa đăng ký chờ trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), vehicle.getVersion(), "Vehicle");
         requireOwnedByCaller(vehicle);
         if (vehicle.getStatus() != VehicleStatus.PENDING_VERIFICATION) {
             throw new InvalidRequestException(

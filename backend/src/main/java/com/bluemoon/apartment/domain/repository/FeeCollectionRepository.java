@@ -43,4 +43,15 @@ public interface FeeCollectionRepository extends JpaRepository<FeeCollection, In
     Double sumExpectedAmountForMonth(@Param("month") YearMonth month);
 
     Page<FeeCollection> findAllByYearMonthOrderByHouseholdIdAsc(YearMonth yearMonth, Pageable pageable);
+
+    /**
+     * C2 (UC041): nhận quyền nộp một Khoản thu bằng một UPDATE nguyên tử — chỉ đúng một giao dịch
+     * đồng thời nhận được 1 dòng; giao dịch còn lại nhận 0 và bị chặn, tránh nộp trùng (race isPaid).
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE FeeCollection c SET c.isPaid = true, c.paidDate = :paidDate, c.paidBy = :paidBy,"
+            + " c.collectedBy = :collectedBy WHERE c.id = :id AND c.isPaid = false"
+            + " AND (c.voided = false OR c.voided IS NULL)")
+    int markPaidIfUnpaid(@Param("id") Integer id, @Param("paidDate") java.time.LocalDate paidDate,
+                         @Param("paidBy") String paidBy, @Param("collectedBy") String collectedBy);
 }

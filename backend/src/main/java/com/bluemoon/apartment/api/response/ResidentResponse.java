@@ -26,7 +26,9 @@ public record ResidentResponse(
         // Số căn hiện tại (đang cư trú) hoặc của hộ gần nhất (đã kết thúc cư trú).
         String apartmentNumber,
         // Chủ hộ/Thành viên tại hộ hiện tại; null với cư dân đã kết thúc cư trú.
-        String householdRole) {
+        String householdRole,
+        // C2: phiên bản hiện tại để gửi lại ở các request cập nhật (expectedVersion).
+        Integer version) {
 
     /** Tương thích bản ghi cũ (chưa có dữ liệu cư trú). */
     public ResidentResponse(Integer id, Integer householdId, String householdCode, String fullName,
@@ -34,6 +36,6 @@ public record ResidentResponse(
                             RelationshipType relationshipWithOwner, Boolean isOwner, String phoneNumber,
                             String email, LocalDateTime createdAt) {
         this(id, householdId, householdCode, fullName, dateOfBirth, gender, idCardNumber,
-                relationshipWithOwner, isOwner, phoneNumber, email, createdAt, null, null, null, null);
+                relationshipWithOwner, isOwner, phoneNumber, email, createdAt, null, null, null, null, null);
     }
 }

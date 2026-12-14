@@ -262,6 +262,9 @@ public class AuthService {
     /** UC022: tự sửa thông tin cá nhân của chính tài khoản; đổi/xoá email yêu cầu đúng mật khẩu hiện tại. */
     public UserResponse updateOwnProfile(String username, ProfileUpdateRequest request) {
         AppUser user = loadByUsername(username);
+        // C2 (UC022): sửa hồ sơ cá nhân trên phiên bản tài khoản cũ phải tải lại.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(
+                request.version(), user.getVersion(), "User account");
         String newEmail = request.email() == null ? user.getEmail()
                 : ContactValidator.normalizeEmail(request.email());
         String newPhone = request.phoneNumber() == null ? user.getPhoneNumber()

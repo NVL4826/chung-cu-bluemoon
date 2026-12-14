@@ -128,6 +128,13 @@ public class DonationService {
         if (existing) {
             throw new InvalidRequestException("Household already has a non-cancelled donation in this campaign");
         }
+        // C2 (UC043): kiểm lại tối đa một khoản chưa huỷ/hộ/đợt ngay trước khi lưu.
+        boolean existingAtSave = !donations.findAllByDonationCampaignIdAndHouseholdIdAndRegistrationStatusIn(
+                campaignId, householdId,
+                List.of(DonationRegistrationStatus.REGISTERED, DonationRegistrationStatus.PAID)).isEmpty();
+        if (existingAtSave) {
+            throw new InvalidRequestException("Household already has a non-cancelled donation in this campaign");
+        }
         Donation saved = donations.save(Donation.builder()
                 .household(household)
                 .donationCampaign(campaign)
@@ -181,8 +188,15 @@ public class DonationService {
 
     /** Cư dân sửa số tiền đăng ký của hộ mình, chỉ khi còn đăng ký chưa nộp (UC043). */
     public DonationResponse updateAmountForHousehold(Integer id, Integer householdId, Long amountVnd) {
+        return updateAmountForHousehold(id, householdId, amountVnd, null);
+    }
+
+    /** C2 (UC043): sửa số tiền kèm phiên bản mong đợi — lệch phiên bản nghĩa là đã bị sửa/nộp/huỷ bởi thao tác khác. */
+    public DonationResponse updateAmountForHousehold(Integer id, Integer householdId, Long amountVnd,
+                                                     Integer expectedVersion) {
         Donation donation = loadDonation(id);
         requireOwned(donation, householdId);
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(expectedVersion, donation.getVersion(), "Donation registration");
         return updateAmount(donation, amountVnd);
     }
 

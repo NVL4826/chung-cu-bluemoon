@@ -26,7 +26,8 @@ public record HouseholdResponse(
         LocalDate endedDate,
         String contactEmail,
         // Chủ hộ đang hiệu lực (hộ đang sinh sống) hoặc chủ hộ cuối cùng (hộ đã kết thúc).
-        String headName) {
+        String headName,
+        Integer version) {
 
     public HouseholdResponse(Integer id, String householdCode, String apartmentNumber, Double areaM2,
                              String address, String ownerName, String phoneNumber,
@@ -36,6 +37,6 @@ public record HouseholdResponse(
                              List<PopulationChangeResponse> populationChanges) {
         this(id, householdCode, apartmentNumber, areaM2, address, ownerName, phoneNumber, registrationDate,
                 residentCount, createdAt, members, donations, feeCollections, populationChanges,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 }

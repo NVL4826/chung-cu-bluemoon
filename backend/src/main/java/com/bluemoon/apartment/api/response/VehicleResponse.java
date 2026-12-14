@@ -24,13 +24,14 @@ public record VehicleResponse(
         Boolean householdEnded,
         // UC046 bước 6: thời điểm chuyển trạng thái hiện tại (đăng ký khi chờ/đang gửi,
         // ngừng/huỷ khi đã ngừng/đã huỷ).
-        LocalDateTime statusChangedAt) {
+        LocalDateTime statusChangedAt,
+        Integer version) {
 
     public VehicleResponse(Integer id, Integer householdId, String licensePlate, VehicleType type,
                            LocalDate registeredDate, Boolean isActive, String createdBy, LocalDateTime createdAt,
                            com.bluemoon.apartment.domain.vocabulary.VehicleStatus status, String statusReason,
                            Integer parkingSlotId, String parkingSlotCode) {
         this(id, householdId, licensePlate, type, registeredDate, isActive, createdBy, createdAt, status,
-                statusReason, parkingSlotId, parkingSlotCode, null, null, null, null);
+                statusReason, parkingSlotId, parkingSlotCode, null, null, null, null, null);
     }
 }

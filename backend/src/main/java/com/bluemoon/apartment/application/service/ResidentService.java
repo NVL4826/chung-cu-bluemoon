@@ -195,7 +195,7 @@ public class ResidentService {
                 resident.getFullName(), resident.getDateOfBirth(), resident.getGender(),
                 resident.getIdCardNumber(), resident.getRelationshipWithOwner(), resident.getIsOwner(),
                 resident.getPhoneNumber(), resident.getEmail(), resident.getCreatedAt(),
-                status, expectedEnd, apartment, role);
+                status, expectedEnd, apartment, role, resident.getVersion());
     }
 
     private Optional<Household> latestHousehold(List<PopulationChange> changes) {
@@ -244,6 +244,8 @@ public class ResidentService {
     public ResidentResponse update(Integer id, ResidentRequest request) {
         Resident resident = residents.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + id));
+        // C2 (UC003 luồng 7b): phiên bản không khớp nghĩa là hồ sơ đã bị sửa bởi người khác.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), resident.getVersion(), "Resident");
 
         Household household = resident.getHousehold();
         if (!request.householdId().equals(household.getId())) {

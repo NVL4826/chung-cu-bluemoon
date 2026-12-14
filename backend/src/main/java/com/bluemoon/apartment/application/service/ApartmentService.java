@@ -156,6 +156,8 @@ public class ApartmentService {
 
     public ApartmentResponse update(Integer id, ApartmentRequest request) {
         Apartment apartment = load(id);
+        // C2 (UC013): cập nhật căn hộ trên phiên bản cũ bị chặn trước mọi kiểm khác.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), apartment.getVersion(), "Apartment");
         String number = requireNumber(request.apartmentNumber());
         requireFloor(request.floor());
         requireArea(request.areaM2());
@@ -290,6 +292,8 @@ public class ApartmentService {
     /** Sửa thông tin chủ đang hiệu lực (UC013 4d): không sinh thời kỳ mới, không đổi ngày hiệu lực. */
     public OwnershipResponse updateOwnership(Integer apartmentId, Integer ownershipId, OwnershipRequest request) {
         Ownership ownership = loadOwnership(apartmentId, ownershipId);
+        // C2 (UC013): sửa chủ sở hữu trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), ownership.getVersion(), "Ownership");
         if (ownership.getEndDate() != null) {
             throw new InvalidRequestException("Only an active ownership can be updated");
         }
@@ -317,6 +321,8 @@ public class ApartmentService {
     /** Kết thúc một đồng sở hữu (UC013 4e): chỉ khi căn hộ còn chủ đang hiệu lực khác. */
     public OwnershipResponse endOwnership(Integer apartmentId, Integer ownershipId, EndOwnershipRequest request) {
         Ownership ownership = loadOwnership(apartmentId, ownershipId);
+        // C2 (UC013): kết thúc chủ sở hữu trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), ownership.getVersion(), "Ownership");
         if (ownership.getEndDate() != null) {
             throw new InvalidRequestException("Ownership has already ended");
         }
@@ -349,6 +355,8 @@ public class ApartmentService {
     public OwnershipResponse replaceOwnership(Integer apartmentId, Integer ownershipId, ReplaceOwnershipRequest request) {
         Apartment apartment = load(apartmentId);
         Ownership old = loadOwnership(apartmentId, ownershipId);
+        // C2 (UC013): thay thế chủ sở hữu trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), old.getVersion(), "Ownership");
         if (old.getEndDate() != null) {
             throw new InvalidRequestException("Ownership has already ended");
         }
@@ -468,7 +476,8 @@ public class ApartmentService {
                 current == null ? null : current.getId(),
                 current == null ? null : current.getOwnerName(),
                 current == null ? null : current.getPhoneNumber(),
-                current == null ? null : current.getContactEmail());
+                current == null ? null : current.getContactEmail(),
+                apartment.getVersion());
     }
 
     private OwnershipResponse toOwnershipResponse(Ownership o) {
@@ -486,6 +495,6 @@ public class ApartmentService {
         }
         return new OwnershipResponse(o.getId(), o.getApartment().getId(), o.getOwnerType(), o.getName(),
                 o.getPhoneNumber(), o.getEmail(), o.getStartDate(), o.getEndDate(), o.getEndReason(),
-                o.getCreatedBy(), o.getCreatedAt(), effectiveEnd);
+                o.getCreatedBy(), o.getCreatedAt(), effectiveEnd, o.getVersion());
     }
 }

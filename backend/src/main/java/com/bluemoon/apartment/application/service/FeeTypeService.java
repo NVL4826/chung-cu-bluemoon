@@ -149,6 +149,8 @@ public class FeeTypeService {
     public FeeTypeResponse update(Integer id, FeeTypeRequest request) {
         FeeType feeType = feeTypes.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Fee type not found with id: " + id));
+        // C2 (UC028): sửa loại trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), feeType.getVersion(), "Fee type");
 
         String name = normalizeName(request.name());
         String description = normalizeDescription(request.description());

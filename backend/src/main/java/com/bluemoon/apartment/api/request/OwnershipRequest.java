@@ -11,5 +11,12 @@ public record OwnershipRequest(
         @NotBlank(message = "Owner name cannot be empty") String name,
         String phoneNumber,
         String email,
-        @NotNull(message = "Start date cannot be null") LocalDate startDate) {
+        @NotNull(message = "Start date cannot be null") LocalDate startDate,
+        // C2: phiên bản chủ sở hữu mong đợi khi cập nhật (null = không kiểm ở tầng service).
+        Integer version) {
+
+    public OwnershipRequest(OwnerType ownerType, String name, String phoneNumber, String email,
+                            LocalDate startDate) {
+        this(ownerType, name, phoneNumber, email, startDate, null);
+    }
 }

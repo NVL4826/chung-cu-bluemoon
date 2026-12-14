@@ -14,10 +14,17 @@ public record DonationCampaignRequest(
         @NotNull(message = "Start date is required") LocalDate startDate,
         LocalDate endDate,
         @Positive(message = "Target amount must be positive") Double targetAmount,
-        @NotNull(message = "Donation type is required") Integer donationTypeId) {
+        @NotNull(message = "Donation type is required") Integer donationTypeId,
+        // C2: phiên bản đợt đóng góp mong đợi khi cập nhật (null = không kiểm ở tầng service).
+        Integer version) {
 
     public DonationCampaignRequest(String name, String description, LocalDate startDate,
                                    LocalDate endDate, Double targetAmount) {
-        this(name, description, startDate, endDate, targetAmount, null);
+        this(name, description, startDate, endDate, targetAmount, null, null);
+    }
+
+    public DonationCampaignRequest(String name, String description, LocalDate startDate,
+                                   LocalDate endDate, Double targetAmount, Integer donationTypeId) {
+        this(name, description, startDate, endDate, targetAmount, donationTypeId, null);
     }
 }

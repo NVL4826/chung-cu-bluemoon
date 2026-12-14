@@ -124,6 +124,8 @@ public class FeeBatchService {
     public FeeBatchResponse updateDraft(Integer id, CreateFeeBatchRequest request) {
         FeeBatch batch = load(id);
         requireStatus(batch, FeeBatchStatus.DRAFT, "Only a draft fee batch can be updated");
+        // C2 (UC034): sửa nháp trên phiên bản đợt cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), batch.getVersion(), "Fee batch");
         // Đợt nháp đã lưu vẫn giữ được loại đã ngừng áp dụng; ngừng chỉ chặn tạo đợt mới (BR-NV03-01).
         List<FeeType> resolved = resolveTypes(request.types(), false);
         String oldName = batch.getName();
@@ -209,6 +211,8 @@ public class FeeBatchService {
         List<FeeType> configuredTypes = resolveTypesForBatch(batch);
         List<Household> activeHouseholds = activeHouseholds();
         validateForIssue(batch, configuredTypes, activeHouseholds);
+        // C2 (UC034): kiểm lại đợt còn nháp ngay trước khi sinh khoản thu.
+        requireStatus(load(id), FeeBatchStatus.DRAFT, "Only a draft fee batch can be issued");
 
         FeeBatchPreviewResponse preview = computePreview(batch, activeHouseholds);
         if (!preview.conflicts().isEmpty()) {
@@ -623,7 +627,8 @@ public class FeeBatchService {
         return new FeeBatchResponse(batch.getId(), batch.getName(), batch.getDescription(), batch.getPeriod(),
                 batch.getDueDate(), batch.getStatus(), types, batch.getReplacesBatchId(),
                 batch.getReplacedByBatchId(), total, paid, total - paid, householdCount, batch.getIssuedAt(),
-                batch.getClosedAt(), batch.getCreatedAt(), totalsAvailable, replacesName, replacedByName);
+                batch.getClosedAt(), batch.getCreatedAt(), totalsAvailable, replacesName, replacedByName,
+                batch.getVersion());
     }
 
     private List<FeeBatchTypeResponse.OnBehalfAmount> toOnBehalfAmounts(FeeBatchType type) {

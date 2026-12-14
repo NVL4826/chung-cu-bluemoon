@@ -107,6 +107,11 @@ class SrsNv04Test {
             when(collectionRepo.findById(any())).thenAnswer(inv -> collections.stream()
                     .filter(c -> c.getId().equals(inv.getArgument(0))).findFirst());
             when(collectionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            // C2: claim nguyên tử theo trạng thái hiện tại của khoản trong fixture.
+            when(collectionRepo.markPaidIfUnpaid(any(), any(), any(), any())).thenAnswer(inv -> collections.stream()
+                    .filter(c -> c.getId().equals(inv.getArgument(0))
+                            && !Boolean.TRUE.equals(c.getIsPaid()) && !Boolean.TRUE.equals(c.getVoided()))
+                    .findFirst().map(c -> 1).orElse(0));
 
             PaymentRecordRepository paymentRepo = mock(PaymentRecordRepository.class);
             when(paymentRepo.save(any())).thenAnswer(inv -> {

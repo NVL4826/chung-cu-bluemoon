@@ -102,15 +102,24 @@ public class PaymentService {
             }
         }
         long totalVnd = items.stream().mapToLong(i -> Math.round(i.getAmount())).sum();
+        String actor = CurrentUser.currentUsername();
+        // C2 (UC041): nhận quyền từng khoản bằng UPDATE nguyên tử TRƯỚC khi ghi PaymentRecord —
+        // khoản đã bị giao dịch khác nhận (isPaid đã chuyển) thì cả thao tác dừng, không sinh bản ghi nộp.
+        for (FeeCollection item : items) {
+            int claimed = collections.markPaidIfUnpaid(item.getId(), LocalDate.now(), actor, actor);
+            if (claimed == 0) {
+                throw new com.bluemoon.apartment.common.error.OptimisticLockConflictException(
+                        "Fee collection " + item.getId() + " was already paid by another operation");
+            }
+        }
         PaymentRecord payment = payments.save(PaymentRecord.builder()
                 .invoice(invoice)
                 .method(method)
                 .amountVnd(totalVnd)
                 .status(PaymentStatus.EFFECTIVE)
                 .gatewayTxCode(gatewayTxCode)
-                .recordedBy(CurrentUser.currentUsername())
+                .recordedBy(actor)
                 .build());
-        String actor = CurrentUser.currentUsername();
         for (FeeCollection item : items) {
             paymentItems.save(PaymentItem.builder().payment(payment).feeCollection(item)
                     .amountVnd(Math.round(item.getAmount())).build());

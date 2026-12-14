@@ -18,12 +18,13 @@ public record ApartmentResponse(
         Integer currentHouseholdId,
         String currentHeadName,
         String currentHouseholdPhoneNumber,
-        String currentHouseholdContactEmail) {
+        String currentHouseholdContactEmail,
+        Integer version) {
 
     public ApartmentResponse(Integer id, String code, String apartmentNumber, Integer floor, String type,
                              Double areaM2, boolean occupied, List<OwnershipResponse> activeOwners,
                              List<OwnershipResponse> ownershipHistory, LocalDateTime createdAt) {
         this(id, code, apartmentNumber, floor, type, areaM2, occupied, activeOwners, ownershipHistory, createdAt,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 }

@@ -352,7 +352,15 @@ public class StatisticsService {
      */
     public Nv07Stats.OverdueView overdueList(Integer batchId, LocalDate cutoff, boolean overdueOnly,
                                              Integer householdId, Integer feeTypeId) {
+        return overdueList(batchId, cutoff, overdueOnly, householdId, feeTypeId, null);
+    }
+
+    /** C2 (UC062): lập danh sách trên đúng phiên bản đợt thu người dùng đang xem; lệch phiên bản phải tải lại. */
+    public Nv07Stats.OverdueView overdueList(Integer batchId, LocalDate cutoff, boolean overdueOnly,
+                                             Integer householdId, Integer feeTypeId, Integer expectedVersion) {
         FeeBatch batch = requireBatch(batchId);
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(
+                expectedVersion, batch.getVersion(), "Fee batch");
         // UC062 luồng 3a: phạm vi quá hạn bắt buộc có ngày chốt, không âm thầm lấy hôm nay.
         if (overdueOnly && cutoff == null) {
             throw new InvalidRequestException("Cutoff date is required for the overdue scope");

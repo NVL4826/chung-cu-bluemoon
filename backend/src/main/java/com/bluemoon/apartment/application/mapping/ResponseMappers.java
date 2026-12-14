@@ -42,7 +42,8 @@ public final class ResponseMappers {
                 resident.getCreatedAt(),
                 null, null,
                 resident.getHousehold() == null ? null : resident.getHousehold().getApartmentNumber(),
-                null);
+                null,
+                resident.getVersion());
     }
 
     public static DonationResponse toDonationResponse(Donation donation) {
@@ -57,7 +58,8 @@ public final class ResponseMappers {
                 donation.getDonationDate(),
                 donation.getCreatedBy(),
                 donation.getCreatedAt(),
-                donation.getRegistrationStatus());
+                donation.getRegistrationStatus(),
+                donation.getVersion());
     }
 
     public static FeeCollectionResponse toFeeCollectionResponse(FeeCollection feeCollection) {
@@ -115,7 +117,8 @@ public final class ResponseMappers {
                 feeType.getActive(),
                 feeType.getCreatedBy(),
                 feeType.getCreatedAt(),
-                feeType.getUpdatedAt());
+                feeType.getUpdatedAt(),
+                feeType.getVersion());
     }
 
     public static UtilityBillResponse toUtilityBillResponse(UtilityBill bill) {
@@ -152,7 +155,8 @@ public final class ResponseMappers {
                 vehicle.getHousehold() != null
                         && vehicle.getHousehold().getStatus()
                                 == com.bluemoon.apartment.domain.vocabulary.HouseholdStatus.ENDED,
-                vehicle.getStatusChangedAt());
+                vehicle.getStatusChangedAt(),
+                vehicle.getVersion());
     }
 
     public static VehicleFeeResponse toVehicleFeeResponse(VehicleFee fee) {
@@ -193,7 +197,8 @@ public final class ResponseMappers {
                         : user.getResident().getHousehold().getApartmentNumber(),
                 user.getPasswordInvalidated(),
                 user.getStatus() == com.bluemoon.apartment.domain.vocabulary.AccountStatus.CANCELLED
-                        && user.getUsername() != null && user.getUsername().contains("~"));
+                        && user.getUsername() != null && user.getUsername().contains("~"),
+                user.getVersion());
     }
 
     public static HistoryRecordResponse toHistoryRecordResponse(HistoryRecord record) {

@@ -108,8 +108,9 @@ public class StatisticsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate cutoffDate,
             @RequestParam(defaultValue = "false") boolean overdueOnly,
             @RequestParam(required = false) Integer householdId,
-            @RequestParam(required = false) Integer feeTypeId) {
+            @RequestParam(required = false) Integer feeTypeId,
+            @RequestParam(required = false) Integer expectedVersion) {
         return ResponseEntity.ok(ApiResponse.ok(
-                statistics.overdueList(batchId, cutoffDate, overdueOnly, householdId, feeTypeId)));
+                statistics.overdueList(batchId, cutoffDate, overdueOnly, householdId, feeTypeId, expectedVersion)));
     }
 }

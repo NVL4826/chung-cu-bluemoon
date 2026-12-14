@@ -499,6 +499,8 @@ class SrsPlanWaveC1Test {
                         && i.getPayment().getId().equals(inv.getArgument(0))).toList());
         FeeCollectionRepository collections = mock(FeeCollectionRepository.class);
         when(collections.findById(1)).thenReturn(Optional.of(item));
+        when(collections.markPaidIfUnpaid(any(), any(), any(), any())).thenAnswer(inv ->
+                item.getId().equals(inv.getArgument(0)) && !Boolean.TRUE.equals(item.getIsPaid()) ? 1 : 0);
         when(collections.findAllByFeeBatchId(1)).thenReturn(List.of(item));
         when(collections.save(any())).thenAnswer(inv -> inv.getArgument(0));
         HistoryRecordService history = mock(HistoryRecordService.class);

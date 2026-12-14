@@ -54,6 +54,10 @@ public class DonationTypeService {
         if (types.findByNameIgnoreCase(name).isPresent()) {
             throw new DuplicateDataException("Donation type with this name already exists");
         }
+        // C2 (UC030): kiểm lại trùng tên ngay trước khi lưu để thu hẹp cửa sổ race.
+        if (types.findByNameIgnoreCase(name).isPresent()) {
+            throw new DuplicateDataException("Donation type with this name already exists");
+        }
         DonationType saved = types.save(DonationType.builder()
                 .name(name).description(request.description()).active(true)
                 .createdBy(CurrentUser.currentUsername()).build());
@@ -102,6 +106,8 @@ public class DonationTypeService {
 
     public DonationTypeResponse update(Integer id, DonationTypeRequest request) {
         DonationType type = load(id);
+        // C2 (UC031): sửa loại trên phiên bản cũ bị chặn.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(request.version(), type.getVersion(), "Donation type");
         // UC031: loại đã ngừng vẫn sửa được tên/mô tả (chỉ không áp dụng cho đợt mới).
         String name = request.name().trim();
         requireLengths(name, request.description());
@@ -145,6 +151,6 @@ public class DonationTypeService {
 
     private DonationTypeResponse toResponse(DonationType type) {
         return new DonationTypeResponse(type.getId(), type.getName(), type.getDescription(),
-                type.getActive(), type.getCreatedAt(), type.getUpdatedAt());
+                type.getActive(), type.getCreatedAt(), type.getUpdatedAt(), type.getVersion());
     }
 }

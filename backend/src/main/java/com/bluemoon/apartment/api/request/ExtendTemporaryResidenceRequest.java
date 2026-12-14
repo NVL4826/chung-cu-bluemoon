@@ -8,5 +8,11 @@ import java.time.LocalDate;
 public record ExtendTemporaryResidenceRequest(
         @NotNull(message = "Resident ID is required") Integer residentId,
         Integer householdId,
-        @NotNull(message = "New end date is required") LocalDate newEndDate) {
+        @NotNull(message = "New end date is required") LocalDate newEndDate,
+        // C2: phiên bản hồ sơ cư dân mong đợi (null = không kiểm ở tầng service).
+        Integer version) {
+
+    public ExtendTemporaryResidenceRequest(Integer residentId, Integer householdId, LocalDate newEndDate) {
+        this(residentId, householdId, newEndDate, null);
+    }
 }

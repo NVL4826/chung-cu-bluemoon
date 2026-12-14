@@ -14,5 +14,12 @@ public record CreateFeeBatchRequest(
         @Size(max = 500, message = "Fee batch description must not exceed 500 characters") String description,
         @NotNull(message = "Period cannot be null") YearMonth period,
         LocalDate dueDate,
-        @NotEmpty(message = "Fee batch must contain at least one fee type") @Valid List<FeeBatchTypeRequest> types) {
+        @NotEmpty(message = "Fee batch must contain at least one fee type") @Valid List<FeeBatchTypeRequest> types,
+        // C2: phiên bản đợt thu mong đợi khi cập nhật nháp (tạo mới để null).
+        Integer version) {
+
+    public CreateFeeBatchRequest(String name, String description, YearMonth period, LocalDate dueDate,
+                                 List<FeeBatchTypeRequest> types) {
+        this(name, description, period, dueDate, types, null);
+    }
 }

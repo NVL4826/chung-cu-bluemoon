@@ -17,6 +17,14 @@ import java.util.Map;
 @RestControllerAdvice
 public class ApiErrorHandler {
 
+    /** C2: xung đột phiên bản lạc quan ở tầng flush (JPA/Spring) cũng trả 409 như xung đột ở service. */
+    @ExceptionHandler({jakarta.persistence.OptimisticLockException.class,
+            org.springframework.dao.OptimisticLockingFailureException.class})
+    public ResponseEntity<ErrorBody> onOptimisticLockConflict(Exception ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorBody(
+                "The record was changed by another user; reload it and try again"));
+    }
+
     @ExceptionHandler(AppException.class)
     public ResponseEntity<ErrorBody> onBusinessError(AppException ex) {
         return ResponseEntity.status(ex.getStatus()).body(new ErrorBody(ex.getMessage()));

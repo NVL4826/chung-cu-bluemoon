@@ -117,6 +117,13 @@ public class UserService {
         if (users.existsByUsername(username)) {
             throw new DuplicateDataException("Username already exists");
         }
+        // C2 (UC018): kiểm lại ngay trước khi lưu để thu hẹp cửa sổ race trùng tên/hồ sơ.
+        if (users.existsByResidentIdAndStatusNot(resident.getId(), AccountStatus.CANCELLED)) {
+            throw new DuplicateDataException("Resident already has a non-cancelled account");
+        }
+        if (users.existsByUsername(username)) {
+            throw new DuplicateDataException("Username already exists");
+        }
         String temporaryPassword = PasswordPolicy.generate();
         AppUser saved = users.save(AppUser.builder()
                 .id(UUID.randomUUID().toString())
@@ -168,6 +175,10 @@ public class UserService {
         }
         user.setResident(resident);
         user.setStatus(AccountStatus.ACTIVE);
+        // C2 (UC019): kiểm lại hồ sơ chưa có tài khoản khác ngay trước khi lưu.
+        if (users.existsByResidentIdAndStatusNot(resident.getId(), AccountStatus.CANCELLED)) {
+            throw new DuplicateDataException("Resident already has a non-cancelled account");
+        }
         AppUser saved = users.save(user);
         record(saved, "ACTIVATE", "status: PENDING_ACTIVATION -> ACTIVE; residentId: -> " + resident.getId());
         return ResponseMappers.toUserResponse(saved);

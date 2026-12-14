@@ -17,5 +17,14 @@ public record ResidentRequest(
         @NotNull(message = "Relationship type cannot be null") RelationshipType relationshipWithOwner,
         @NotNull(message = "Owner status cannot be null") Boolean isOwner,
         String phoneNumber,
-        String email) {
+        String email,
+        // C2: phiên bản mong đợi để chống sửa đồng thời (null = không kiểm ở tầng service; @Version vẫn bảo vệ ở tầng flush).
+        Integer version) {
+
+    public ResidentRequest(Integer householdId, String fullName, LocalDate dateOfBirth, Gender gender,
+                           String idCardNumber, RelationshipType relationshipWithOwner, Boolean isOwner,
+                           String phoneNumber, String email) {
+        this(householdId, fullName, dateOfBirth, gender, idCardNumber, relationshipWithOwner, isOwner,
+                phoneNumber, email, null);
+    }
 }
