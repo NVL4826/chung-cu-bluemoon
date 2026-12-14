@@ -1,0 +1,73 @@
+package com.bluemoon.apartment.api.controller;
+
+import com.bluemoon.apartment.api.response.ApiResponse;
+import com.bluemoon.apartment.api.response.ResidencyProfile;
+import com.bluemoon.apartment.application.service.ResidencyProfileService;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+
+/** SRS NV01/UC015: lập và kết xuất hồ sơ cư trú cho cơ quan chức năng (chỉ Ban quản trị). */
+@RestController
+@RequestMapping("/api/v1/residency-profiles")
+@PreAuthorize("hasRole('ADMIN')")
+public class ResidencyProfileController {
+    private final ResidencyProfileService profiles;
+
+    public ResidencyProfileController(ResidencyProfileService profiles) {
+        this.profiles = profiles;
+    }
+
+    public record ExportRequest(
+            String scope,
+            Integer apartmentId,
+            Integer householdId,
+            Integer residentId,
+            LocalDate fromDate,
+            LocalDate toDate,
+            String agencyName,
+            String documentNumber,
+            Boolean includeContact,
+            Boolean includeChangeReason) {
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<ResidencyProfile>> preview(
+            @RequestParam String scope,
+            @RequestParam(required = false) Integer apartmentId,
+            @RequestParam(required = false) Integer householdId,
+            @RequestParam(required = false) Integer residentId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) String agencyName,
+            @RequestParam(required = false) String documentNumber,
+            @RequestParam(defaultValue = "true") boolean includeContact,
+            @RequestParam(defaultValue = "false") boolean includeChangeReason) {
+        return ResponseEntity.ok(ApiResponse.ok(profiles.build(scope, apartmentId, householdId, residentId,
+                fromDate, toDate, agencyName, documentNumber, includeContact, includeChangeReason)));
+    }
+
+    @PostMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestBody ExportRequest request) {
+        boolean includeContact = !Boolean.FALSE.equals(request.includeContact());
+        ResidencyProfile profile = profiles.build(request.scope(), request.apartmentId(), request.householdId(),
+                request.residentId(), request.fromDate(), request.toDate(), request.agencyName(),
+                request.documentNumber(), includeContact, Boolean.TRUE.equals(request.includeChangeReason()));
+        byte[] csv = profiles.exportCsv(profile, includeContact);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"residency-profile.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(csv);
+    }
+}
