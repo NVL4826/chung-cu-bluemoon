@@ -4,17 +4,24 @@ import com.bluemoon.apartment.api.request.ApartmentRequest;
 import com.bluemoon.apartment.api.request.EndOwnershipRequest;
 import com.bluemoon.apartment.api.request.OwnershipRequest;
 import com.bluemoon.apartment.api.request.ReplaceOwnershipRequest;
+import com.bluemoon.apartment.api.request.ResidentRequest;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.common.validation.ContactValidator;
 import com.bluemoon.apartment.domain.entity.Apartment;
+import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.Ownership;
 import com.bluemoon.apartment.domain.entity.PopulationChange;
+import com.bluemoon.apartment.domain.entity.Resident;
 import com.bluemoon.apartment.domain.repository.ApartmentRepository;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
 import com.bluemoon.apartment.domain.repository.OwnershipRepository;
+import com.bluemoon.apartment.domain.repository.PopulationChangeRepository;
+import com.bluemoon.apartment.domain.repository.ResidentRepository;
 import com.bluemoon.apartment.domain.vocabulary.ChangeType;
+import com.bluemoon.apartment.domain.vocabulary.Gender;
 import com.bluemoon.apartment.domain.vocabulary.OwnerType;
+import com.bluemoon.apartment.domain.vocabulary.RelationshipType;
 import com.bluemoon.apartment.domain.vocabulary.ResidencyStatus;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +33,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Đối chiếu SRS NV01: liên lạc 9-11 số/email, suy trạng thái cư trú, căn hộ/chủ sở hữu (UC003, UC009-013). */
@@ -174,5 +185,86 @@ class SrsNv01Test {
         var ok = service.addOwnership(7, new OwnershipRequest(
                 OwnerType.INDIVIDUAL, "An", "0909123456", "AN@EXAMPLE.COM", LocalDate.of(2026, 1, 1)));
         assertEquals("an@example.com", ok.email());
+    }
+
+    // ---------- Resident update (UC003) ----------
+
+    private Resident residentFixture() {
+        Household household = Household.builder().id(7).householdCode("H-7")
+                .apartmentNumber("A-101").areaM2(45.0).address("addr")
+                .ownerName("Nguyen An").phoneNumber("0909123456").build();
+        return Resident.builder().id(3).household(household)
+                .fullName("Nguyen An").dateOfBirth(LocalDate.of(1990, 1, 1))
+                .gender(Gender.MALE).idCardNumber("012345678901")
+                .relationshipWithOwner(RelationshipType.OWNER).isOwner(true)
+                .phoneNumber("0909123456").email("an@example.com").build();
+    }
+
+    private ResidentRequest residentRequest(String fullName, LocalDate dob, Gender gender,
+                                            String idCard, RelationshipType relationship, boolean owner,
+                                            String phone, String email) {
+        return new ResidentRequest(7, fullName, dob, gender, idCard, relationship, owner, phone, email);
+    }
+
+    private ResidentService residentService(ResidentRepository residents, HistoryRecordService history) {
+        return new ResidentService(residents, mock(HouseholdRepository.class),
+                mock(PopulationChangeRepository.class), history);
+    }
+
+    @Test
+    void updateResidentRejectsImmutableIdCardHouseholdRoleAndOwner() {
+        ResidentRepository residents = mock(ResidentRepository.class);
+        Resident resident = residentFixture();
+        when(residents.findById(3)).thenReturn(Optional.of(resident));
+        ResidentService service = residentService(residents, mock(HistoryRecordService.class));
+
+        assertThrows(InvalidRequestException.class, () -> service.update(3, residentRequest(
+                "Nguyen An", LocalDate.of(1990, 1, 1), Gender.MALE, "999",
+                RelationshipType.OWNER, true, "0909123456", "an@example.com")));
+        assertThrows(InvalidRequestException.class, () -> service.update(3, residentRequest(
+                "Nguyen An", LocalDate.of(1990, 1, 1), Gender.MALE, "012345678901",
+                RelationshipType.SPOUSE, true, "0909123456", "an@example.com")));
+        assertThrows(InvalidRequestException.class, () -> service.update(3, residentRequest(
+                "Nguyen An", LocalDate.of(1990, 1, 1), Gender.MALE, "012345678901",
+                RelationshipType.OWNER, false, "0909123456", "an@example.com")));
+    }
+
+    @Test
+    void updateResidentRejectsInvalidBirthYearAndNoChange() {
+        ResidentRepository residents = mock(ResidentRepository.class);
+        Resident resident = residentFixture();
+        when(residents.findById(3)).thenReturn(Optional.of(resident));
+        HistoryRecordService history = mock(HistoryRecordService.class);
+        ResidentService service = residentService(residents, history);
+
+        assertThrows(InvalidRequestException.class, () -> service.update(3, residentRequest(
+                "Nguyen An", LocalDate.of(1899, 12, 31), Gender.MALE, "012345678901",
+                RelationshipType.OWNER, true, "0909123456", "an@example.com")));
+
+        assertThrows(InvalidRequestException.class, () -> service.update(3, residentRequest(
+                "  Nguyen An  ", LocalDate.of(1990, 1, 1), Gender.MALE, "012345678901",
+                RelationshipType.OWNER, true, " 0909123456 ", " AN@EXAMPLE.COM ")));
+        verify(residents, never()).save(any());
+        verify(history, never()).recordAction(any(), any(), any(), any());
+    }
+
+    @Test
+    void updateResidentTrimsNameNormalizesContactAndRecordsOldToNew() {
+        ResidentRepository residents = mock(ResidentRepository.class);
+        Resident resident = residentFixture();
+        when(residents.findById(3)).thenReturn(Optional.of(resident));
+        when(residents.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        HistoryRecordService history = mock(HistoryRecordService.class);
+        ResidentService service = residentService(residents, history);
+
+        var response = service.update(3, residentRequest(
+                "  Tran Binh  ", LocalDate.of(1992, 2, 2), Gender.FEMALE, "012345678901",
+                RelationshipType.OWNER, true, " 0912345678 ", " BINH@EXAMPLE.COM "));
+
+        assertEquals("Tran Binh", response.fullName());
+        assertEquals("0912345678", response.phoneNumber());
+        assertEquals("binh@example.com", response.email());
+        assertEquals(LocalDate.of(1992, 2, 2), response.dateOfBirth());
+        verify(history).recordAction(eq("Resident"), eq(3), eq("UPDATE"), contains("fullName"));
     }
 }

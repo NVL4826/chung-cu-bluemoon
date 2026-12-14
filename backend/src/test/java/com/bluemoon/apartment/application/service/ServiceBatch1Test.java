@@ -103,7 +103,7 @@ class ServiceBatch1Test {
     // ---------- History ----------
 
     @Test
-    void historyValidationAndSwallowedStorageFailure() {
+    void historyRecordsActorAndDetailsAndPropagatesStorageFailure() {
         HistoryRecordRepository repo = mock(HistoryRecordRepository.class);
         HistoryRecordService service = new HistoryRecordService(repo);
 
@@ -114,8 +114,16 @@ class ServiceBatch1Test {
         assertEquals("Action type cannot be empty",
                 assertThrows(InvalidRequestException.class, () -> service.recordAction("Household", 1, " ")).getMessage());
 
+        when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        service.recordAction("Resident", 3, "UPDATE", "fullName: A -> B");
+        ArgumentCaptor<HistoryRecord> captor = ArgumentCaptor.forClass(HistoryRecord.class);
+        verify(repo).save(captor.capture());
+        assertEquals("system", captor.getValue().getPerformedBy());
+        assertEquals("fullName: A -> B", captor.getValue().getDetails());
+
         when(repo.save(any())).thenThrow(new RuntimeException("db down"));
-        service.recordAction("Household", 1, "CREATE"); // must not throw
+        assertThrows(RuntimeException.class,
+                () -> service.recordAction("Household", 1, "CREATE")); // must fail with the operation
     }
 
     // ---------- Household ----------

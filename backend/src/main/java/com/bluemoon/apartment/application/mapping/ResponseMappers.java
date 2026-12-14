@@ -181,6 +181,8 @@ public final class ResponseMappers {
                 record.getEntityType(),
                 record.getEntityId(),
                 record.getActionType(),
-                record.getTimestamp());
+                record.getTimestamp(),
+                record.getPerformedBy(),
+                record.getDetails());
     }
 }

@@ -38,6 +38,14 @@ public class HistoryRecord {
     @Column(nullable = false)
     private String actionType;
 
+    /** Người thực hiện thao tác; "system" cho thông báo hệ thống hoặc tác vụ nền. */
+    @Column(length = 100)
+    private String performedBy;
+
+    /** Mô tả các trường thay đổi dạng "trường: cũ -> mới" (SRS BR-NV01-09, NV05, NV07). */
+    @Column(length = 4000)
+    private String details;
+
     @CreationTimestamp
     private LocalDateTime timestamp;
 }

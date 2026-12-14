@@ -24,9 +24,18 @@ public class HistoryRecordService {
         this.records = records;
     }
 
-    /** Audit-trail write: validation fails fast, but a storage failure must not break the caller. */
+    /**
+     * Ghi vết thao tác trong cùng giao dịch với nghiệp vụ: lỗi ghi vết phải làm hỏng cả thao tác
+     * (SRS UC003 bước 7 "cùng thành công hoặc cùng thất bại", UC062 luồng 4c), không được nuốt lỗi.
+     */
     @Transactional
     public void recordAction(String entityType, Integer entityId, String actionType) {
+        recordAction(entityType, entityId, actionType, null);
+    }
+
+    /** Audit-trail write kèm mô tả thay đổi (giá trị cũ → mới) cho các UC yêu cầu ghi vết chi tiết. */
+    @Transactional
+    public void recordAction(String entityType, Integer entityId, String actionType, String details) {
         if (entityType == null || entityType.isBlank()) {
             throw new InvalidRequestException("Entity type cannot be empty");
         }
@@ -40,14 +49,12 @@ public class HistoryRecordService {
                 .entityType(entityType)
                 .entityId(entityId)
                 .actionType(actionType)
+                .performedBy(CurrentUser.currentUsername())
+                .details(details)
                 .timestamp(LocalDateTime.now())
                 .build();
-        try {
-            records.save(record);
-            log.debug("Recorded action: {} on {}:{}", actionType, entityType, entityId);
-        } catch (RuntimeException ex) {
-            log.error("Failed to record history action", ex);
-        }
+        records.save(record);
+        log.debug("Recorded action: {} on {}:{}", actionType, entityType, entityId);
     }
 
     @Transactional(readOnly = true)

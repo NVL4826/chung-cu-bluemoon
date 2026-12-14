@@ -17,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -93,28 +94,73 @@ public class ResidentService {
             throw new InvalidRequestException(
                     "Resident cannot be moved to another household here; use population change (UC009)");
         }
-
         if (request.idCardNumber() != null && !request.idCardNumber().equals(resident.getIdCardNumber())) {
-            rejectDuplicateIdCard(request.idCardNumber(), id);
-            resident.setIdCardNumber(request.idCardNumber());
+            throw new InvalidRequestException(
+                    "ID card number cannot be changed; it is the resident's immutable identifier");
+        }
+        if (!java.util.Objects.equals(request.relationshipWithOwner(), resident.getRelationshipWithOwner())
+                || !java.util.Objects.equals(request.isOwner(), resident.getIsOwner())) {
+            throw new InvalidRequestException(
+                    "Relationship and household-owner status cannot be changed here; use UC008");
         }
 
-        if (Boolean.TRUE.equals(request.isOwner()) && !Boolean.TRUE.equals(resident.getIsOwner())) {
-            requireNoOtherOwner(household.getId(), id);
-            requireOwnerRelationship(request.relationshipWithOwner());
+        String fullName = request.fullName().trim();
+        if (fullName.isEmpty()) {
+            throw new InvalidRequestException("Full name cannot be empty");
+        }
+        LocalDate dateOfBirth = request.dateOfBirth();
+        if (dateOfBirth == null || dateOfBirth.getYear() < 1900
+                || dateOfBirth.isAfter(LocalDate.now())) {
+            throw new InvalidRequestException("Date of birth must be between 1900 and the current year");
+        }
+        String phoneNumber = unchanged(request.phoneNumber(), resident.getPhoneNumber())
+                ? resident.getPhoneNumber()
+                : ContactValidator.normalizeIndividualPhone(request.phoneNumber());
+        String email = unchanged(request.email(), resident.getEmail())
+                ? resident.getEmail()
+                : ContactValidator.normalizeEmail(request.email());
+
+        java.util.Map<String, String[]> changes = new java.util.LinkedHashMap<>();
+        addChange(changes, "fullName", resident.getFullName(), fullName);
+        addChange(changes, "dateOfBirth", resident.getDateOfBirth(), dateOfBirth);
+        addChange(changes, "gender", resident.getGender(), request.gender());
+        addChange(changes, "phoneNumber", resident.getPhoneNumber(), phoneNumber);
+        addChange(changes, "email", resident.getEmail(), email);
+        if (changes.isEmpty()) {
+            throw new InvalidRequestException("No changes to save");
         }
 
-        resident.setPhoneNumber(ContactValidator.normalizeIndividualPhone(request.phoneNumber()));
-        resident.setEmail(ContactValidator.normalizeEmail(request.email()));
-        resident.setFullName(request.fullName());
-        resident.setDateOfBirth(request.dateOfBirth());
+        resident.setPhoneNumber(phoneNumber);
+        resident.setEmail(email);
+        resident.setFullName(fullName);
+        resident.setDateOfBirth(dateOfBirth);
         resident.setGender(request.gender());
-        resident.setRelationshipWithOwner(request.relationshipWithOwner());
-        resident.setIsOwner(request.isOwner());
         Resident saved = residents.save(resident);
 
-        history.recordAction("Resident", saved.getId(), "UPDATE");
+        history.recordAction("Resident", saved.getId(), "UPDATE", describe(changes));
         return ResponseMappers.toResidentResponse(saved);
+    }
+
+    /** So sánh sau cắt khoảng trắng: trường không đổi thì không kiểm định dạng lại (SRS UC003 bước 6). */
+    private static boolean unchanged(String incoming, String current) {
+        String left = incoming == null ? null : incoming.trim();
+        String right = current == null ? null : current.trim();
+        return java.util.Objects.equals(left, right);
+    }
+
+    private static void addChange(java.util.Map<String, String[]> changes, String field,
+                                  Object oldValue, Object newValue) {
+        String before = oldValue == null ? null : oldValue.toString();
+        String after = newValue == null ? null : newValue.toString();
+        if (!java.util.Objects.equals(before, after)) {
+            changes.put(field, new String[]{before, after});
+        }
+    }
+
+    private static String describe(java.util.Map<String, String[]> changes) {
+        return changes.entrySet().stream()
+                .map(e -> e.getKey() + ": " + e.getValue()[0] + " -> " + e.getValue()[1])
+                .collect(java.util.stream.Collectors.joining("; "));
     }
 
     public void delete(Integer id) {
