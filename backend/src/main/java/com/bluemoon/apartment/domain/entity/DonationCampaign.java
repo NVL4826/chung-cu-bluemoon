@@ -1,11 +1,16 @@
 package com.bluemoon.apartment.domain.entity;
 
 import jakarta.persistence.CascadeType;
+import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -45,6 +50,16 @@ public class DonationCampaign {
 
     private LocalDate endDate;
     private Double targetAmount;
+
+    /** Loại đóng góp của đợt (SRS UC037); null với đợt lập trước khi tách danh mục loại. */
+    @ManyToOne
+    @JoinColumn(name = "donation_type_id")
+    private DonationType donationType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private DonationCampaignStatus status = DonationCampaignStatus.OPEN;
 
     @OneToMany(mappedBy = "donationCampaign", cascade = CascadeType.ALL)
     @Builder.Default

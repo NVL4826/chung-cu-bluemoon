@@ -15,5 +15,6 @@ public record DonationResponse(
         Double amount,
         @JsonFormat(pattern = "yyyy-MM-dd") LocalDate donationDate,
         String createdBy,
-        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime createdAt) {
+        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime createdAt,
+        com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus registrationStatus) {
 }

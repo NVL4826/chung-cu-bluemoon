@@ -18,5 +18,10 @@ public record FeeCollectionResponse(
         String paidBy,
         String collectedBy,
         String createdBy,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        Integer feeBatchId,
+        Boolean voided,
+        LocalDate dueDate,
+        String snapshotApartmentNumber,
+        String snapshotHeadName) {
 }

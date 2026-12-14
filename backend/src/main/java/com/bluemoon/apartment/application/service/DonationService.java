@@ -11,6 +11,9 @@ import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.Donation;
 import com.bluemoon.apartment.domain.entity.DonationCampaign;
 import com.bluemoon.apartment.domain.entity.Household;
+import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
+import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
+import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
 import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
 import com.bluemoon.apartment.domain.repository.DonationRepository;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
@@ -94,10 +97,99 @@ public class DonationService {
                 .map(ResponseMappers::toDonationResponse).toList();
     }
 
+    /**
+     * UC043: hộ đăng ký đóng góp tự nguyện — chỉ khi đợt đang mở và trong thời gian kêu gọi,
+     * tối đa một khoản chưa hủy cho mỗi hộ trong đợt, số tiền đăng ký bị ràng buộc trần.
+     * Chưa tính vào tổng đã đóng góp cho tới khi nộp (UC044).
+     */
+    public DonationResponse register(Integer campaignId, Integer householdId, Long amountVnd) {
+        DonationCampaign campaign = campaigns.findById(campaignId)
+                .orElseThrow(() -> new EntityNotFoundException("Donation campaign not found with id: " + campaignId));
+        Household household = households.findById(householdId)
+                .orElseThrow(() -> new EntityNotFoundException("Household not found with id: " + householdId));
+        if (campaign.getStatus() != null && campaign.getStatus() != DonationCampaignStatus.OPEN) {
+            throw new InvalidRequestException("Donation campaign is not open for registration");
+        }
+        LocalDate today = LocalDate.now();
+        if (campaign.getStartDate() != null && today.isBefore(campaign.getStartDate())) {
+            throw new InvalidRequestException("Donation campaign has not started yet");
+        }
+        if (campaign.getEndDate() != null && today.isAfter(campaign.getEndDate())) {
+            throw new InvalidRequestException("Donation campaign has ended");
+        }
+        if (household.getStatus() == HouseholdStatus.ENDED) {
+            throw new InvalidRequestException("Household has ended");
+        }
+        if (amountVnd == null || amountVnd <= 0) {
+            throw new InvalidRequestException("Registered amount must be positive");
+        }
+        if (amountVnd > 1_000_000_000_000L) {
+            throw new InvalidRequestException("Registered amount exceeds the allowed maximum");
+        }
+        boolean existing = !donations.findAllByDonationCampaignIdAndHouseholdIdAndRegistrationStatusIn(
+                campaignId, householdId,
+                List.of(DonationRegistrationStatus.REGISTERED, DonationRegistrationStatus.PAID)).isEmpty();
+        if (existing) {
+            throw new InvalidRequestException("Household already has a non-cancelled donation in this campaign");
+        }
+        Donation saved = donations.save(Donation.builder()
+                .household(household)
+                .donationCampaign(campaign)
+                .amount((double) amountVnd)
+                .donationDate(null)
+                .registrationStatus(DonationRegistrationStatus.REGISTERED)
+                .createdBy(CurrentUser.currentUsername())
+                .build());
+        history.recordAction("Donation", saved.getId(), "REGISTER");
+        return ResponseMappers.toDonationResponse(saved);
+    }
+
+    /**
+     * UC044: ghi nhận hộ đã nộp khoản đã đăng ký bằng tiền mặt; đợt đã đóng vẫn nộp tiếp được
+     * khoản đăng ký trước khi đóng, số tiền không đổi so với đã đăng ký.
+     */
+    public DonationResponse payRegistered(Integer id) {
+        Donation donation = loadDonation(id);
+        if (donation.getRegistrationStatus() != DonationRegistrationStatus.REGISTERED) {
+            throw new InvalidRequestException("Only a registered donation can be paid");
+        }
+        if (donation.getDonationCampaign().getStatus() == DonationCampaignStatus.DRAFT_CANCELLED) {
+            throw new InvalidRequestException("Donation campaign has been cancelled");
+        }
+        donation.setRegistrationStatus(DonationRegistrationStatus.PAID);
+        donation.setDonationDate(LocalDate.now());
+        Donation saved = donations.save(donation);
+        history.recordAction("Donation", saved.getId(), "PAY");
+        return ResponseMappers.toDonationResponse(saved);
+    }
+
+    /** UC043: hủy đăng ký chỉ khi đợt chưa đóng; đợt đã đóng không hủy/sửa đăng ký mới. */
+    public DonationResponse cancelRegistration(Integer id) {
+        Donation donation = loadDonation(id);
+        if (donation.getRegistrationStatus() != DonationRegistrationStatus.REGISTERED) {
+            throw new InvalidRequestException("Only a registered donation can be cancelled");
+        }
+        if (donation.getDonationCampaign().getStatus() == DonationCampaignStatus.CLOSED) {
+            throw new InvalidRequestException("Donation campaign is closed; registration cannot be cancelled");
+        }
+        donation.setRegistrationStatus(DonationRegistrationStatus.CANCELLED);
+        Donation saved = donations.save(donation);
+        history.recordAction("Donation", saved.getId(), "CANCEL_REGISTRATION");
+        return ResponseMappers.toDonationResponse(saved);
+    }
+
+    private Donation loadDonation(Integer id) {
+        return donations.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Donation not found with id: " + id));
+    }
+
     public DonationResponse update(Integer id, DonationRequest request) {
         Donation donation = donations.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Donation not found with id: " + id));
 
+        if (donation.getRegistrationStatus() == DonationRegistrationStatus.CANCELLED) {
+            throw new InvalidRequestException("Cancelled donation cannot be updated");
+        }
         donation.setAmount(request.amount());
         if (request.donationDate() != null) {
             donation.setDonationDate(request.donationDate());

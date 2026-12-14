@@ -7,6 +7,9 @@ import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.DonationCampaign;
 import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
 import com.bluemoon.apartment.domain.repository.DonationRepository;
+import com.bluemoon.apartment.domain.repository.DonationTypeRepository;
+import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
+import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -20,12 +23,14 @@ import java.util.List;
 public class DonationCampaignService {
     private final DonationCampaignRepository campaigns;
     private final DonationRepository donations;
+    private final DonationTypeRepository donationTypes;
     private final HistoryRecordService history;
 
     public DonationCampaignService(DonationCampaignRepository campaigns, DonationRepository donations,
-                                   HistoryRecordService history) {
+                                   DonationTypeRepository donationTypes, HistoryRecordService history) {
         this.campaigns = campaigns;
         this.donations = donations;
+        this.donationTypes = donationTypes;
         this.history = history;
     }
 
@@ -37,6 +42,8 @@ public class DonationCampaignService {
                 .startDate(request.startDate())
                 .endDate(request.endDate())
                 .targetAmount(request.targetAmount())
+                .donationType(resolveDonationType(request.donationTypeId()))
+                .status(DonationCampaignStatus.DRAFT)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
         history.recordAction("DonationCampaign", saved.getId(), "CREATE");
@@ -57,11 +64,64 @@ public class DonationCampaignService {
 
     @Transactional(readOnly = true)
     public List<DonationCampaignResponse> listActive() {
-        return campaigns.loadActiveCampaigns().stream().map(this::toResponse).toList();
+        LocalDate today = LocalDate.now();
+        return campaigns.findAll().stream()
+                .filter(c -> c.getStatus() == null || c.getStatus() == DonationCampaignStatus.OPEN)
+                .filter(c -> !c.getStartDate().isAfter(today))
+                .filter(c -> c.getEndDate() == null || !c.getEndDate().isBefore(today))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    /** UC038: mở đợt đóng góp từ trạng thái soạn. */
+    public DonationCampaignResponse open(Integer id) {
+        DonationCampaign campaign = load(id);
+        if (campaign.getStatus() != DonationCampaignStatus.DRAFT) {
+            throw new InvalidRequestException("Only a draft donation campaign can be opened");
+        }
+        campaign.setStatus(DonationCampaignStatus.OPEN);
+        return toResponse(campaigns.save(campaign));
+    }
+
+    /** UC038: đóng đợt đóng góp; đã đăng ký trước khi đóng vẫn nộp tiếp được (UC044). */
+    public DonationCampaignResponse close(Integer id) {
+        DonationCampaign campaign = load(id);
+        if (campaign.getStatus() != DonationCampaignStatus.OPEN
+                && campaign.getStatus() != null) {
+            throw new InvalidRequestException("Only an open donation campaign can be closed");
+        }
+        campaign.setStatus(DonationCampaignStatus.CLOSED);
+        return toResponse(campaigns.save(campaign));
+    }
+
+    /** UC038: đóng đợt còn soạn chuyển sang đã hủy soạn (không phải đã đóng). */
+    public DonationCampaignResponse cancelDraft(Integer id) {
+        DonationCampaign campaign = load(id);
+        if (campaign.getStatus() != DonationCampaignStatus.DRAFT) {
+            throw new InvalidRequestException("Only a draft donation campaign can be cancelled");
+        }
+        campaign.setStatus(DonationCampaignStatus.DRAFT_CANCELLED);
+        return toResponse(campaigns.save(campaign));
+    }
+
+    private com.bluemoon.apartment.domain.entity.DonationType resolveDonationType(Integer donationTypeId) {
+        if (donationTypeId == null) {
+            return null;
+        }
+        var type = donationTypes.findById(donationTypeId)
+                .orElseThrow(() -> new EntityNotFoundException("Donation type not found with id: " + donationTypeId));
+        if (Boolean.FALSE.equals(type.getActive())) {
+            throw new InvalidRequestException("Donation type is no longer applied");
+        }
+        return type;
     }
 
     public DonationCampaignResponse update(Integer id, DonationCampaignRequest request) {
         DonationCampaign campaign = load(id);
+        if (campaign.getStatus() == DonationCampaignStatus.CLOSED
+                || campaign.getStatus() == DonationCampaignStatus.DRAFT_CANCELLED) {
+            throw new InvalidRequestException("A closed donation campaign cannot be updated");
+        }
         requireValidRange(request);
 
         campaign.setName(request.name());
@@ -69,6 +129,9 @@ public class DonationCampaignService {
         campaign.setStartDate(request.startDate());
         campaign.setEndDate(request.endDate());
         campaign.setTargetAmount(request.targetAmount());
+        if (request.donationTypeId() != null) {
+            campaign.setDonationType(resolveDonationType(request.donationTypeId()));
+        }
         DonationCampaign saved = campaigns.save(campaign);
 
         history.recordAction("DonationCampaign", saved.getId(), "UPDATE");
@@ -93,8 +156,15 @@ public class DonationCampaignService {
         Double remaining = campaign.getTargetAmount() != null
                 ? campaign.getTargetAmount() - totalDonated
                 : null;
-        int donationCount = donations.findAllByDonationCampaignId(campaign.getId()).size();
-        boolean active = campaign.getEndDate() == null || !campaign.getEndDate().isBefore(LocalDate.now());
+        var paidDonations = donations.findAllByDonationCampaignId(campaign.getId()).stream()
+                .filter(d -> d.getRegistrationStatus() == null
+                        || d.getRegistrationStatus() == DonationRegistrationStatus.PAID)
+                .toList();
+        int donationCount = paidDonations.size();
+        long distinctDonorHouseholds = paidDonations.stream()
+                .map(d -> d.getHousehold().getId()).distinct().count();
+        boolean active = (campaign.getStatus() == null || campaign.getStatus() == DonationCampaignStatus.OPEN)
+                && (campaign.getEndDate() == null || !campaign.getEndDate().isBefore(LocalDate.now()));
         return new DonationCampaignResponse(
                 campaign.getId(),
                 campaign.getName(),
@@ -104,10 +174,12 @@ public class DonationCampaignService {
                 campaign.getTargetAmount(),
                 totalDonated,
                 remaining,
-                donationCount,
+                (int) distinctDonorHouseholds,
                 active,
                 campaign.getCreatedBy(),
-                campaign.getCreatedAt());
+                campaign.getCreatedAt(),
+                campaign.getStatus(),
+                campaign.getDonationType() == null ? null : campaign.getDonationType().getId());
     }
 
     private DonationCampaign load(Integer id) {

@@ -1,6 +1,7 @@
 package com.bluemoon.apartment.api.controller;
 
 import com.bluemoon.apartment.api.request.DonationRequest;
+import com.bluemoon.apartment.api.request.RegisterDonationRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
 import com.bluemoon.apartment.api.response.DonationResponse;
 import com.bluemoon.apartment.application.service.DonationService;
@@ -61,6 +62,26 @@ public class DonationController {
     public ResponseEntity<ApiResponse<DonationResponse>> update(@PathVariable Integer id,
                                                                @Valid @RequestBody DonationRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Donation updated successfully", donations.update(id, request)));
+    }
+
+    @PostMapping("/campaign/{campaignId}/register")
+    public ResponseEntity<ApiResponse<DonationResponse>> register(@PathVariable Integer campaignId,
+                                                                  @Valid @RequestBody RegisterDonationRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new ApiResponse<>(true, "Donation registered successfully",
+                        donations.register(campaignId, request.householdId(), request.amountVnd())));
+    }
+
+    @PostMapping("/{id}/pay")
+    public ResponseEntity<ApiResponse<DonationResponse>> pay(@PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donation payment recorded successfully",
+                donations.payRegistered(id)));
+    }
+
+    @PostMapping("/{id}/cancel-registration")
+    public ResponseEntity<ApiResponse<DonationResponse>> cancelRegistration(@PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donation registration cancelled successfully",
+                donations.cancelRegistration(id)));
     }
 
     @DeleteMapping("/{id}")

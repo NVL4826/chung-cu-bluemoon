@@ -1,7 +1,10 @@
 package com.bluemoon.apartment.domain.entity;
 
+import com.bluemoon.apartment.domain.vocabulary.FeeCalculationType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -43,6 +46,13 @@ public class FeeType {
 
     @Column(nullable = false)
     private Boolean isRequired;
+
+    /** Còn áp dụng hay đã ngừng áp dụng (SRS UC028); dữ liệu cũ null coi như còn áp dụng. */
+    private Boolean active;
+
+    /** Cách tính mặc định của danh mục khi lập đợt chưa cấu hình riêng (tuỳ chọn). */
+    @Enumerated(EnumType.STRING)
+    private FeeCalculationType calculationType;
 
     private String createdBy;
 

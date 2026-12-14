@@ -11,5 +11,11 @@ public record DonationCampaignRequest(
         @NotBlank(message = "Description is required") String description,
         @NotNull(message = "Start date is required") LocalDate startDate,
         LocalDate endDate,
-        @Min(value = 0, message = "Target amount must be positive") Double targetAmount) {
+        @Min(value = 0, message = "Target amount must be positive") Double targetAmount,
+        Integer donationTypeId) {
+
+    public DonationCampaignRequest(String name, String description, LocalDate startDate,
+                                   LocalDate endDate, Double targetAmount) {
+        this(name, description, startDate, endDate, targetAmount, null);
+    }
 }

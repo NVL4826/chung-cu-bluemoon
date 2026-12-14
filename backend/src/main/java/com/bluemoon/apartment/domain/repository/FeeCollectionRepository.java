@@ -21,6 +21,11 @@ public interface FeeCollectionRepository extends JpaRepository<FeeCollection, In
 
     List<FeeCollection> findAllByFeeTypeId(Integer feeTypeId);
 
+    List<FeeCollection> findAllByFeeBatchId(Integer feeBatchId);
+
+    List<FeeCollection> findAllByHouseholdIdAndFeeTypeIdAndYearMonthAndVoidedIsFalse(
+            Integer householdId, Integer feeTypeId, java.time.YearMonth yearMonth);
+
     List<FeeCollection> findAllByHouseholdIdAndYearMonth(Integer householdId, YearMonth yearMonth);
 
     /** Sum of paid collections for the month; 0.0 when nothing was collected. */

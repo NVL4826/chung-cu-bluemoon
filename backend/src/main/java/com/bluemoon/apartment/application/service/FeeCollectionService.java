@@ -120,6 +120,7 @@ public class FeeCollectionService {
 
     public FeeCollectionResponse update(Integer id, FeeCollectionRequest request) {
         FeeCollection collection = load(id);
+        requireEditable(collection);
 
         if (request.amount() != null) {
             collection.setAmount(request.amount());
@@ -145,6 +146,9 @@ public class FeeCollectionService {
 
     public FeeCollectionResponse markPaid(Integer id, String collectedBy) {
         FeeCollection collection = load(id);
+        if (Boolean.TRUE.equals(collection.getVoided())) {
+            throw new InvalidRequestException("Fee collection has been voided and cannot be paid");
+        }
         if (Boolean.TRUE.equals(collection.getIsPaid())) {
             throw new InvalidRequestException("Fee collection is already marked as paid");
         }
@@ -155,7 +159,7 @@ public class FeeCollectionService {
     }
 
     public void delete(Integer id) {
-        load(id);
+        requireEditable(load(id));
         collections.deleteById(id);
         history.recordAction("FeeCollection", id, "DELETE");
     }
@@ -217,6 +221,21 @@ public class FeeCollectionService {
         stats.put("remainingAmount", expected - collected);
         stats.put("collectionRate", expected > 0 ? (collected / expected) * 100 : 0.0);
         return stats;
+    }
+
+    /**
+     * Khoản thuộc đợt đã phát hành trở đi không sửa/xoá trực tiếp (SRS UC034):
+     * sửa sai phải đóng đợt lập đợt thay thế; đợt đã đóng vẫn ghi nhận nộp khoản còn nợ qua markPaid.
+     */
+    private void requireEditable(FeeCollection collection) {
+        if (Boolean.TRUE.equals(collection.getVoided())) {
+            throw new InvalidRequestException("Fee collection has been voided");
+        }
+        if (collection.getFeeBatch() != null
+                && collection.getFeeBatch().getStatus() != com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus.DRAFT) {
+            throw new InvalidRequestException(
+                    "Fee collection belongs to an issued fee batch; replace the batch instead");
+        }
     }
 
     private FeeCollection load(Integer id) {

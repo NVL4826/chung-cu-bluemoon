@@ -58,6 +58,11 @@ public class FeeTypeController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Fee type updated successfully", feeTypes.update(id, request)));
     }
 
+    @PostMapping("/{id}/stop-applying")
+    public ResponseEntity<ApiResponse<FeeTypeResponse>> stopApplying(@PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Fee type stopped successfully", feeTypes.stopApplying(id)));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Integer id) {
         feeTypes.delete(id);

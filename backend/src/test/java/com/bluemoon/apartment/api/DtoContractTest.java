@@ -83,7 +83,7 @@ class DtoContractTest {
     @Test
     void jsonShapeAndDateFormatsAreStable() throws Exception {
         DonationResponse response = new DonationResponse(1, 2, "HH01", "A-1", 3, "Trees",
-                50.0, LocalDate.of(2026, 12, 1), "alice", LocalDateTime.of(2026, 12, 1, 10, 15, 30));
+                50.0, LocalDate.of(2026, 12, 1), "alice", LocalDateTime.of(2026, 12, 1, 10, 15, 30), null);
 
         String json = MAPPER.writeValueAsString(response);
         assertTrue(json.contains("\"donationDate\":\"2026-12-01\""), json);

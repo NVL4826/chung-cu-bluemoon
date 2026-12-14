@@ -1,7 +1,10 @@
 package com.bluemoon.apartment.domain.entity;
 
+import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -44,6 +47,12 @@ public class Donation {
     private Double amount;
 
     private LocalDate donationDate;
+
+    /** Đã đăng ký chưa nộp / đã nộp / đã hủy đăng ký (SRS UC043-044); bản ghi cũ mặc định đã nộp. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private DonationRegistrationStatus registrationStatus = DonationRegistrationStatus.PAID;
     private String createdBy;
 
     @CreationTimestamp

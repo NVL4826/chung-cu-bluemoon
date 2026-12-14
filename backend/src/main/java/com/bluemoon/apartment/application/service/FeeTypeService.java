@@ -39,6 +39,7 @@ public class FeeTypeService {
                 .pricePerM2(request.pricePerM2())
                 .isPerM2(request.isPerM2())
                 .isRequired(request.isRequired())
+                .active(true)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
         history.recordAction("FeeType", saved.getId(), "CREATE");
@@ -81,6 +82,16 @@ public class FeeTypeService {
         FeeType saved = feeTypes.save(feeType);
 
         history.recordAction("FeeType", saved.getId(), "UPDATE");
+        return ResponseMappers.toFeeTypeResponse(saved);
+    }
+
+    /** UC028: ngừng áp dụng loại khoản thu (không xoá cứng); loại đã ngừng không lập được đợt mới. */
+    public FeeTypeResponse stopApplying(Integer id) {
+        FeeType feeType = feeTypes.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Fee type not found with id: " + id));
+        feeType.setActive(false);
+        FeeType saved = feeTypes.save(feeType);
+        history.recordAction("FeeType", saved.getId(), "STOP_APPLYING");
         return ResponseMappers.toFeeTypeResponse(saved);
     }
 

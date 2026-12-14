@@ -53,7 +53,8 @@ public final class ResponseMappers {
                 donation.getAmount(),
                 donation.getDonationDate(),
                 donation.getCreatedBy(),
-                donation.getCreatedAt());
+                donation.getCreatedAt(),
+                donation.getRegistrationStatus());
     }
 
     public static FeeCollectionResponse toFeeCollectionResponse(FeeCollection feeCollection) {
@@ -71,7 +72,12 @@ public final class ResponseMappers {
                 feeCollection.getPaidBy(),
                 feeCollection.getCollectedBy(),
                 feeCollection.getCreatedBy(),
-                feeCollection.getCreatedAt());
+                feeCollection.getCreatedAt(),
+                feeCollection.getFeeBatch() == null ? null : feeCollection.getFeeBatch().getId(),
+                feeCollection.getVoided(),
+                feeCollection.getDueDate(),
+                feeCollection.getSnapshotApartmentNumber(),
+                feeCollection.getSnapshotHeadName());
     }
 
     public static PopulationChangeResponse toPopulationChangeResponse(PopulationChange change) {

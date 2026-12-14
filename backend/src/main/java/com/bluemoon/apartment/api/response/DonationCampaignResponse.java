@@ -15,5 +15,7 @@ public record DonationCampaignResponse(
         Integer totalDonors,
         Boolean isActive,
         String createdBy,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus status,
+        Integer donationTypeId) {
 }

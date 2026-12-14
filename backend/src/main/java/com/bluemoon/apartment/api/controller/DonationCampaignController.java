@@ -58,6 +58,21 @@ public class DonationCampaignController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Donation campaign updated successfully", campaigns.update(id, request)));
     }
 
+    @PostMapping("/{id}/open")
+    public ResponseEntity<ApiResponse<DonationCampaignResponse>> open(@PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donation campaign opened successfully", campaigns.open(id)));
+    }
+
+    @PostMapping("/{id}/close")
+    public ResponseEntity<ApiResponse<DonationCampaignResponse>> close(@PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donation campaign closed successfully", campaigns.close(id)));
+    }
+
+    @PostMapping("/{id}/cancel-draft")
+    public ResponseEntity<ApiResponse<DonationCampaignResponse>> cancelDraft(@PathVariable Integer id) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Donation campaign draft cancelled successfully", campaigns.cancelDraft(id)));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Integer id) {
         campaigns.delete(id);

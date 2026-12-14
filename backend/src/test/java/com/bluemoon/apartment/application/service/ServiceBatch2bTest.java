@@ -55,7 +55,7 @@ class ServiceBatch2bTest {
     void campaignRangeValidationAndDeleteGuard() {
         DonationCampaignRepository campaigns = mock(DonationCampaignRepository.class);
         DonationRepository donations = mock(DonationRepository.class);
-        DonationCampaignService service = new DonationCampaignService(campaigns, donations, mock(HistoryRecordService.class));
+        DonationCampaignService service = new DonationCampaignService(campaigns, donations, mock(com.bluemoon.apartment.domain.repository.DonationTypeRepository.class), mock(HistoryRecordService.class));
 
         var ex = assertThrows(InvalidRequestException.class, () -> service.create(
                 new DonationCampaignRequest("C", "d", LocalDate.of(2026, 12, 31), LocalDate.of(2026, 1, 1), 100.0)));
@@ -71,7 +71,7 @@ class ServiceBatch2bTest {
     void campaignResponseDerivesTotalsRemainingAndActive() {
         DonationCampaignRepository campaigns = mock(DonationCampaignRepository.class);
         DonationRepository donations = mock(DonationRepository.class);
-        DonationCampaignService service = new DonationCampaignService(campaigns, donations, mock(HistoryRecordService.class));
+        DonationCampaignService service = new DonationCampaignService(campaigns, donations, mock(com.bluemoon.apartment.domain.repository.DonationTypeRepository.class), mock(HistoryRecordService.class));
 
         when(campaigns.findById(1)).thenReturn(Optional.of(campaign(1, "Trees", LocalDate.now().plusDays(5))));
         when(donations.sumDonationsForCampaign(1)).thenReturn(250.0);
