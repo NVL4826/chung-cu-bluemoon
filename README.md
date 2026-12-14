@@ -1,76 +1,42 @@
 # Blue Moon — Quản lý chung cư
 
-Ứng dụng web quản lý chung cư: hộ gia đình, cư dân, thay đổi nhân khẩu, thu phí, hóa đơn điện nước, phương tiện, quyên góp, người dùng và lịch sử kiểm toán.
+Ứng dụng web quản lý chung cư: hộ gia đình, cư dân, thay đổi nhân khẩu, thu phí, hoá đơn,
+đóng góp, phương tiện/vị trí gửi, thông báo, khiếu nại, tài khoản và lịch sử kiểm toán.
 
-- Backend: Spring Boot, REST và GraphQL tại `/graphql`, cổng `8081`.
-- Frontend: React + TypeScript, cổng `3000`.
-- Cơ sở dữ liệu: MySQL 8.4. Môi trường phát triển có thể dùng H2 in-memory.
+- Backend: Spring Boot (REST `/api/v1`, GraphQL `/graphql`), Java 25.
+- Frontend: React + TypeScript + Vite.
+- Cơ sở dữ liệu: MySQL 8.4 (hoặc H2 in-memory khi chạy thử local).
 
-## Yêu cầu
+## Chạy thử (local)
 
-- Java 25 trở lên. Gradle tự tải Temurin 25 qua foojay nếu máy chưa có.
-- Node.js 26 trở lên.
-- MySQL 8.4: chỉ cần khi chạy backend với MySQL trực tiếp. Không cần khi dùng Docker Compose hoặc profile `local`.
-
-## Chạy bằng Docker Compose
-
-Chạy backend + MySQL bằng Docker, không cần cài Java/MySQL trên máy.
+Không cần Docker/MySQL — backend H2 in-memory + frontend Vite dev server:
 
 ```bash
-export JWT_SECRET='<ít nhất 64 ký tự>'
-docker compose up --build
-```
-
-- `JWT_SECRET` là bắt buộc.
-- `MYSQL_ROOT_PASSWORD` mặc định là `root`, database là `bluemoon_db` tại `localhost:3306`.
-- Dịch vụ MySQL trong compose **không có volume**: dữ liệu bị mất khi xóa container. Không dùng cấu hình này cho dữ liệu thật.
-- Dừng dịch vụ: `docker compose down`.
-
-## Chạy local
-
-Backend với H2 in-memory, chạy thử nhanh không cần MySQL:
-
-```bash
+# Terminal 1 — backend kèm tài khoản SUPER_ADMIN bootstrap để đăng nhập lần đầu
 cd backend
+export BOOTSTRAP_ADMIN_USERNAME=root.admin
+export BOOTSTRAP_ADMIN_PASSWORD='MậtKhẩubootstrap123!'
+export BOOTSTRAP_ADMIN_EMAIL=root@example.com
 ./gradlew bootRun --args='--spring.profiles.active=local'
+
+# Terminal 2 — frontend tại http://localhost:3000
+cd frontend && npm ci && npm run dev
 ```
 
-H2 Console: `http://localhost:8081/h2-console`. Profile này dùng secret mẫu chỉ cho phát triển; không dùng ngoài môi trường local.
+Đăng nhập bằng `root.admin` và đổi mật khẩu ngay lần đầu. Dữ liệu H2 mất khi tắt backend.
 
-Backend với MySQL, dùng khi phát triển với MySQL thật:
+## Deploy trực tiếp (Docker Compose)
 
 ```bash
-cd backend
-export JWT_SECRET='<ít nhất 64 ký tự>'
-./gradlew bootRun
+cp .env.example .env   # điền JWT_SECRET, MYSQL_ROOT_PASSWORD, BOOTSTRAP_ADMIN_*
+docker compose up -d --build
+docker compose ps      # cả ba dịch vụ healthy là xong
 ```
 
-Frontend, dùng khi phát triển giao diện:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Truy cập `http://localhost:3000`.
-
-## Chạy dự án
-
-Xem hướng dẫn đầy đủ tại [HUONG-DAN-CHAY.md](HUONG-DAN-CHAY.md).
-
-## Biến môi trường
-
-| Biến | Ý nghĩa | Mặc định |
-|---|---|---|
-| `JWT_SECRET` | Khóa ký token JWT, tối thiểu 64 ký tự. Bắt buộc trừ profile `local`. | — |
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Kết nối MySQL | `jdbc:mysql://localhost:3306/bluemoon_db`, `root`, rỗng |
-| `JWT_EXPIRATION_MS` | Thời hạn token (ms) | `86400000` |
-| `PORT` | Cổng backend | `8081` |
-| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Gửi mail; không đặt thì tắt tính năng mail | — |
-| `MYSQL_ROOT_PASSWORD` | Mật khẩu MySQL của compose | `root` |
-
-Không lưu thông tin đăng nhập trong mã nguồn; cấu hình nằm tại `backend/src/main/resources/application.yml`.
+Compose gồm MySQL (volume `mysql-data` bền vững), backend (người dùng không phải root,
+chỉ nghe trong mạng Docker) và frontend nginx phục vụ bản build tĩnh + proxy `/api/v1`
+cùng origin. Chi tiết biến môi trường, vận hành, sao lưu và xử lý lỗi:
+**[docs/HUONG-DAN-CHAY.md](docs/HUONG-DAN-CHAY.md)**.
 
 ## Kiểm thử
 
@@ -79,8 +45,10 @@ cd backend && ./gradlew test
 cd frontend && npm run build && npm test
 ```
 
-Mô tả phạm vi kiểm thử: xem `Testing.md`.
+Phạm vi kiểm thử: xem [docs/Testing.md](docs/Testing.md). Tài liệu thiết kế/phân tích nằm ở
+repo ngang hàng `../001-bluemoon-analysis-design/`.
 
 ## Lưu ý phát triển
 
-VS Code cần extension **TypeScript 7** (`TypeScriptTeam.native-preview`) để bộ kiểm tra kiểu khớp với `tsc` 7.0.2 dùng trong CI.
+VS Code cần extension **TypeScript 7** (`TypeScriptTeam.native-preview`) để bộ kiểm tra kiểu
+khớp với `tsc` dùng khi build frontend.
