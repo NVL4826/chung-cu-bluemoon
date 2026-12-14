@@ -1,5 +1,48 @@
 /* Ant Design đảm nhận toàn bộ component styling (reset CSS-in-JS qua ConfigProvider).
-   File này chỉ giữ nền trang chung — không còn class tuỳ chỉnh (.btn/.panel/.table…). */
+   File này giữ nền trang chung và tinh chỉnh sidebar thu gọn — không còn class tuỳ chỉnh (.btn/.panel/.table…). */
 body {
   background: #f4f6f9;
+}
+
+/* Sidebar thu gọn: item bo góc thu vào hai bên thay vì vệt màu chạy full-bleed sát mép,
+   icon to và canh giữa; các nhóm cách nhau bằng vạch ngắn thay cho nhãn nhóm bị cắt chữ. */
+.app-sider .ant-menu-inline-collapsed .ant-menu-item {
+  width: calc(100% - 24px);
+  margin-inline: 12px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.app-sider .ant-menu-inline-collapsed .ant-menu-item-icon {
+  font-size: 18px;
+}
+
+.app-sider .ant-menu-inline-collapsed .ant-menu-item-group-title {
+  display: none;
+}
+
+.app-sider .ant-menu-inline-collapsed .ant-menu-item-divider {
+  width: 28px;
+  margin: 10px auto;
+  border-color: rgb(255 255 255 / 14%);
+}
+
+/* AntD bọc nội dung Sider trong .ant-layout-sider-children (block) — biến nó thành cột flex
+   để Menu (flex:1, min-height:0) co trong chiều cao 100vh và tự cuộn, không tràn xuống dưới. */
+.app-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Nút thu/mở rộng ở đáy sidebar: nền mờ và vạch ngăn nhẹ thay cho khối đặc mặc định.
+   Nằm trong luồng flex cuối cột sidebar (không còn là trigger fixed phủ lên menu). */
+.app-sider .app-sider-trigger {
+  flex: 0 0 auto;
+  background: rgb(255 255 255 / 4%);
+  border-top: 1px solid rgb(255 255 255 / 8%);
+}
+
+.app-sider .app-sider-trigger .ant-btn:hover {
+  background: rgb(255 255 255 / 8%);
 }

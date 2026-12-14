@@ -49,8 +49,8 @@ export default function DashboardPage() {
             label: t.pages.dashboard.pendingPopulationChanges, value: String(pending.length),
             ...(pending.length > 0 ? { shortcutLabel: t.pages.dashboard.reviewChanges, shortcutPath: '/population-changes' } : {}),
           },
-          { label: t.pages.dashboard.feesExpected.replace('{month}', month), value: String(feeStats.expectedAmount ?? 0) },
-          { label: t.pages.dashboard.feesCollected.replace('{month}', month), value: String(feeStats.collectedAmount ?? 0) },
+          { label: t.pages.dashboard.feesExpected.replace('{month}', month), value: `${Number(feeStats.expectedAmount ?? 0).toLocaleString('vi-VN')} ₫` },
+          { label: t.pages.dashboard.feesCollected.replace('{month}', month), value: `${Number(feeStats.collectedAmount ?? 0).toLocaleString('vi-VN')} ₫` },
           {
             label: t.pages.dashboard.collectionRate.replace('{month}', month), value: `${Number((feeStats.collectionRate ?? 0).toFixed(1))}%`,
             ...((feeStats.collectionRate ?? 0) < 100

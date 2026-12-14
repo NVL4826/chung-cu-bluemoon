@@ -8,7 +8,7 @@ import {
   EnvironmentOutlined, FileTextOutlined, GiftOutlined, HeartOutlined, HistoryOutlined,
   HomeOutlined, MessageOutlined, PieChartOutlined, ProfileOutlined,
   SettingOutlined, SoundOutlined, SwapOutlined, TagsOutlined, TeamOutlined,
-  UsergroupAddOutlined, UserOutlined,
+  UsergroupAddOutlined, UserOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
 } from '@ant-design/icons';
 import type { ComponentType } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -78,18 +78,26 @@ export default function Layout() {
   const visibleLinks = mustChangePassword
     ? LINKS.filter((link) => link.to === '/profile')
     : LINKS.filter((link) => !link.adminOnly || isAdmin);
-  const items: MenuProps['items'] = GROUPS.flatMap(({ key: groupKey }) => {
+  const items: MenuProps['items'] = [];
+  for (const { key: groupKey } of GROUPS) {
     const children = visibleLinks
       .filter((link) => link.group === groupKey)
       .map(({ to, labelKey, icon: Icon }) => ({
         key: to,
         icon: <Icon />,
+        // title là tooltip tên trang khi sidebar thu gọn (chỉ còn icon).
+        title: t.menu[labelKey],
         label: <Link to={to}>{t.menu[labelKey]}</Link>,
       }));
-    return children.length > 0
-      ? [{ type: 'group' as const, key: `group-${groupKey}`, label: t.menuGroups[groupKey], children }]
-      : [];
-  });
+    if (children.length === 0) continue;
+    if (collapsed) {
+      // Thu gọn: bỏ nhãn nhóm (rất dễ bị cắt chữ ở bề ngang 80px), thay bằng vạch ngăn giữa các nhóm.
+      if (items.length > 0) items.push({ type: 'divider', key: `divider-${groupKey}` });
+      items.push(...children);
+    } else {
+      items.push({ type: 'group', key: `group-${groupKey}`, label: t.menuGroups[groupKey], children });
+    }
+  }
   const current = LINKS.find((link) => link.to === location.pathname);
   const breadcrumbItems = current
     ? [{ title: t.menuGroups[current.group] }, { title: t.menu[current.labelKey] }]
@@ -100,12 +108,17 @@ export default function Layout() {
         theme="dark"
         width={232}
         collapsible
+        trigger={null}
         collapsed={collapsed}
         breakpoint="lg"
         onCollapse={setCollapsed}
-        style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}
+        className={`app-sider${collapsed ? ' app-sider-collapsed' : ''}`}
+        style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
       >
-        <div style={{ padding: '18px 16px 12px' }}>
+        <div style={{
+          padding: collapsed ? '18px 0 12px' : '18px 16px 12px',
+          textAlign: collapsed ? 'center' : 'left',
+        }}>
           <Typography.Text strong ellipsis style={{ color: '#fff', fontSize: 20, maxWidth: '100%' }}>
             {collapsed ? 'BM' : 'Blue Moon'}
           </Typography.Text>
@@ -116,8 +129,20 @@ export default function Layout() {
           inlineCollapsed={collapsed}
           items={items}
           selectedKeys={[location.pathname]}
-          style={{ borderInlineEnd: 0, flex: 1, overflowY: 'auto' }}
+          style={{ borderInlineEnd: 0, flex: 1, minHeight: 0, overflowY: 'auto' }}
         />
+        {/* Nút thu/mở nằm trong luồng flex (trigger mặc định của Sider là fixed/absolute phủ lên menu,
+            che mất các mục ở đáy như Thống kê dân cư nên không bấm được). */}
+        <div className="app-sider-trigger">
+          <Button
+            type="text"
+            block
+            icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+            onClick={() => setCollapsed((v) => !v)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            style={{ height: 48, color: '#fff' }}
+          />
+        </div>
       </AntLayout.Sider>
       <AntLayout>
         <AntLayout.Header
