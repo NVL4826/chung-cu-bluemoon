@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import UserManagementPage from '../pages/UserManagementPage';
 import { userService } from '../services/user.service';
 import { residentService } from '../services/household.service';
@@ -123,7 +124,7 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Activate account' })[0]);
     await user.click(screen.getByLabelText('Identity verified directly'));
-    await user.selectOptions(screen.getByLabelText('Verification method'), 'PHONE');
+    await pickByLabel(user, 'Verification method', 'By phone');
     await user.click(screen.getByRole('button', { name: 'Confirm activation' }));
 
     expect(userService.activate).toHaveBeenCalledWith('pending.user', {

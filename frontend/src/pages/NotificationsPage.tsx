@@ -6,8 +6,10 @@ import { feeBatchService } from '../services/feeBatch.service';
 import { errorMessage } from '../services/api';
 import type { FeeBatch, Household, NotificationAudience, NotificationRecord } from '../types/domain';
 import { NOTIFICATION_AUDIENCES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography } from 'antd';
 
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
@@ -137,46 +139,76 @@ export default function NotificationsPage() {
   ];
 
   const detailPanel = detail && (
-    <div className="panel">
-      <h2>{detail.title}</h2>
-      <p className="empty">
+    <Card style={{
+      marginBottom: 18
+    }}>
+      <Typography.Title
+        level={2}
+        style={{
+          marginTop: 0
+        }}>{detail.title}</Typography.Title>
+      <Typography.Text type='secondary'>
         Audience: {detail.audience}
         {detail.householdLabel ? ` · Household: ${detail.householdLabel}` : ''}
         {detail.feeBatchName ? ` · Fee batch: ${detail.feeBatchName}` : ''}
         {detail.sentAt ? ` · Sent at ${detail.sentAt}` : ''}
         {detail.retractedAt ? ` · Retracted at ${detail.retractedAt}` : ''}
-      </p>
+      </Typography.Text>
       <p>{detail.content}</p>
-    </div>
+    </Card>
   );
 
   if (!adminMode) {
     return (
       <div>
-        <h1 className="page-title">My notifications</h1>
-        {error && <div className="error-box">{error}</div>}
-        {success && <div className="success-box">{success}</div>}
-        <div className="panel">
-          <div className="form-grid">
+        <Typography.Title
+          level={1}
+          style={{
+            marginTop: 0,
+            marginBottom: 16
+          }}>My notifications</Typography.Title>
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={error}></Alert>}
+        {success && <Alert
+          type='success'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={success}></Alert>}
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Filter title">
-              <input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
+              <Input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
             </Field>
             <Field label="From">
-              <input type="datetime-local" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
+              <Input type="datetime-local" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
             </Field>
             <Field label="To">
-              <input type="datetime-local" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
+              <Input type="datetime-local" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
             </Field>
-            <button className="btn" type="button" onClick={() => void reloadMine()}>Search my notifications</button>
+            <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>Search my notifications</Button>
           </div>
           <ResourceTable
             columns={columns}
             rows={items}
             extraActions={(row) => (
-              <button type="button" className="btn small secondary" onClick={() => void onView(row)}>View notification</button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View notification</Button>
             )}
           />
-        </div>
+        </Card>
         {detailPanel}
       </div>
     );
@@ -184,35 +216,63 @@ export default function NotificationsPage() {
 
   return (
     <div>
-      <h1 className="page-title">Notifications</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
-      <div className="panel">
-        <h2>Send notification</h2>
-        <form className="form-grid" onSubmit={onSend}>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Notifications</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Send notification</Typography.Title>
+        <form onSubmit={onSend} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Notification title">
-            <input
+            <Input
               maxLength={200} value={form.title}
               onChange={(e) => { setForm({ ...form, title: e.target.value }); setPreviewed(false); }} required
             />
           </Field>
           <Field label="Notification content">
-            <input
+            <Input
               maxLength={5000} value={form.content}
               onChange={(e) => { setForm({ ...form, content: e.target.value }); setPreviewed(false); }} required
             />
           </Field>
           <Field label="Audience">
-            <select
+            <AppSelect
               value={form.audience}
               onChange={(e) => { setForm({ ...form, audience: e.target.value as NotificationAudience }); setPreviewed(false); }}
             >
               {NOTIFICATION_AUDIENCES.map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           {form.audience === 'HOUSEHOLD' && (
             <Field label="Target household">
-              <select
+              <AppSelect
                 value={form.householdId}
                 onChange={(e) => { setForm({ ...form, householdId: Number(e.target.value) }); setPreviewed(false); }}
                 required
@@ -221,81 +281,94 @@ export default function NotificationsPage() {
                 {households.map((h) => (
                   <option key={h.id} value={h.id}>{h.householdCode} - {h.apartmentNumber}</option>
                 ))}
-              </select>
+              </AppSelect>
             </Field>
           )}
           <Field label="Related fee batch (optional)">
-            <select
+            <AppSelect
               value={form.feeBatchId}
               onChange={(e) => { setForm({ ...form, feeBatchId: Number(e.target.value) }); setPreviewed(false); }}
             >
               <option value={0}>None</option>
               {feeBatches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn secondary" type="button" onClick={() => setPreviewed(true)}>Preview notification</button>
-          <button className="btn" type="submit">Send notification</button>
+          <Button onClick={() => setPreviewed(true)} htmlType='button'>Preview notification</Button>
+          <Button htmlType='submit' type='primary'>Send notification</Button>
         </form>
         {previewed && (
-          <div className="panel">
-            <h2>Preview</h2>
-            <p className="empty">
+          <Card style={{
+            marginBottom: 18
+          }}>
+            <Typography.Title
+              level={2}
+              style={{
+                marginTop: 0
+              }}>Preview</Typography.Title>
+            <Typography.Text type='secondary'>
               Audience: {form.audience}
               {form.audience === 'HOUSEHOLD' && form.householdId ? ` · Household: ${householdLabel(form.householdId)}` : ''}
               {form.feeBatchId ? ` · Fee batch: ${feeBatchName(form.feeBatchId)}` : ''}
-            </p>
+            </Typography.Text>
             <p><strong>{form.title}</strong></p>
             <p>{form.content}</p>
-          </div>
+          </Card>
         )}
-      </div>
-      <div className="panel">
-        <div className="form-grid">
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Filter audience">
-            <select value={adminFilters.audience} onChange={(e) => setAdminFilters({ ...adminFilters, audience: e.target.value })}>
+            <AppSelect value={adminFilters.audience} onChange={(e) => setAdminFilters({ ...adminFilters, audience: e.target.value })}>
               <option value="">All audiences</option>
               {NOTIFICATION_AUDIENCES.map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter active">
-            <select value={adminFilters.active} onChange={(e) => setAdminFilters({ ...adminFilters, active: e.target.value })}>
+            <AppSelect value={adminFilters.active} onChange={(e) => setAdminFilters({ ...adminFilters, active: e.target.value })}>
               <option value="">All</option>
               <option value="true">Active</option>
               <option value="false">Retracted</option>
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter title">
-            <input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
+            <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
           </Field>
           <Field label="From">
-            <input type="datetime-local" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
+            <Input type="datetime-local" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
           </Field>
           <Field label="To">
-            <input type="datetime-local" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
+            <Input type="datetime-local" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
           </Field>
           <Field label="Filter household">
-            <select value={adminFilters.householdId} onChange={(e) => setAdminFilters({ ...adminFilters, householdId: Number(e.target.value) })}>
+            <AppSelect value={adminFilters.householdId} onChange={(e) => setAdminFilters({ ...adminFilters, householdId: Number(e.target.value) })}>
               <option value={0}>All households</option>
               {households.map((h) => (
                 <option key={h.id} value={h.id}>{h.householdCode} - {h.apartmentNumber}</option>
               ))}
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="button" onClick={() => void reloadAdmin()}>Search notifications</button>
+          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>Search notifications</Button>
         </div>
         <ResourceTable
           columns={columns}
           rows={items}
           extraActions={(row) => (
             <>
-              <button type="button" className="btn small secondary" onClick={() => void onView(row)}>View notification</button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View notification</Button>
               {row.active && (
-                <button type="button" className="btn small danger" onClick={() => void onRetract(row)}>Retract notification</button>
+                <Button onClick={() => void onRetract(row)} htmlType='button' size='small' danger>Retract notification</Button>
               )}
             </>
           )}
         />
-      </div>
+      </Card>
       {detailPanel}
     </div>
   );

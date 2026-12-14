@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { Button, Space, Table, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useLocale } from '../i18n/LocaleContext';
 
 export interface Column<T> {
   key: string;
@@ -17,43 +20,43 @@ interface Props<T> {
 export default function ResourceTable<T extends object>({
   columns, rows, onEdit, onDelete, extraActions,
 }: Props<T>) {
-  if (rows.length === 0) {
-    return <p className="empty">No records yet.</p>;
+  const { t } = useLocale();
+  const hasActions = Boolean(onEdit || onDelete || extraActions);
+  const antdColumns: ColumnsType<T> = columns.map((column) => ({
+    title: column.label,
+    key: column.key,
+    render: (_: unknown, row: T) =>
+      column.render ? column.render(row) : String((row as Record<string, unknown>)[column.key] ?? ''),
+  }));
+  if (hasActions) {
+    antdColumns.push({
+      title: t.common.actions,
+      key: 'actions',
+      fixed: 'right',
+      render: (_: unknown, row: T) => (
+        <Space size="small">
+          {extraActions?.(row)}
+          {onEdit && (
+            <Button size="small" onClick={() => onEdit(row)}>{t.common.edit}</Button>
+          )}
+          {onDelete && (
+            <Button size="small" danger onClick={() => onDelete(row)}>{t.common.delete}</Button>
+          )}
+        </Space>
+      ),
+    });
   }
-  // Bảng nhiều cột (vd Users/History với cột Actions nowrap) cuộn ngang trong panel
-  // thay vì tràn ra ngoài viền panel.
+  // AntD 6 không khuyến khích rowKey theo index — gắn khoá ổn định vào bản sao dòng.
+  const keyedRows = rows.map((row, index) => ({ ...(row as object), __rk: index }));
   return (
-    <div style={{ overflowX: 'auto' }}>
-    <table className="table">
-      <thead>
-        <tr>
-          {columns.map((column) => <th key={column.key}>{column.label}</th>)}
-          {(onEdit || onDelete || extraActions) && <th>Actions</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, index) => (
-          <tr key={index}>
-            {columns.map((column) => (
-              <td key={column.key}>
-                {column.render ? column.render(row) : String((row as Record<string, unknown>)[column.key] ?? '')}
-              </td>
-            ))}
-            {(onEdit || onDelete || extraActions) && (
-              <td className="actions-cell">
-                {extraActions?.(row)}
-                {onEdit && (
-                  <button type="button" className="btn small" onClick={() => onEdit(row)}>Edit</button>
-                )}
-                {onDelete && (
-                  <button type="button" className="btn small danger" onClick={() => onDelete(row)}>Delete</button>
-                )}
-              </td>
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-    </div>
+    <Table<T>
+      columns={antdColumns}
+      dataSource={keyedRows as T[]}
+      rowKey="__rk"
+      pagination={false}
+      scroll={{ x: 'max-content' }}
+      size="small"
+      locale={{ emptyText: <Typography.Text type="secondary">{t.common.noRecords}</Typography.Text> }}
+    />
   );
 }

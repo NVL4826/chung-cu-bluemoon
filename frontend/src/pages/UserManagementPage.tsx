@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { userService, type UserCreateRequest } from '../services/user.service';
 import { residentService } from '../services/household.service';
 import { errorMessage } from '../services/api';
+
 import type {
   AccountSource,
   AccountStatus,
@@ -11,10 +12,12 @@ import type {
   ResidentAccountPreview,
   UserRole,
 } from '../types/domain';
+
 import { ACCOUNT_SOURCES, ACCOUNT_STATUSES, ALL_ROLES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Input, Tag, Typography, Checkbox } from 'antd';
 type ReasonMode = 'reject' | 'lock' | 'cancel';
 
 const REASON_TITLES: Record<ReasonMode, string> = {
@@ -239,59 +242,103 @@ export default function UserManagementPage() {
 
   return (
     <div>
-      <h1 className="page-title">Users</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Users</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>Create resident account</h2>
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Create resident account</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Resident profile">
-            <select
+            <AppSelect
               value={residentAccount.residentId}
               onChange={(e) => { setResidentAccount({ ...residentAccount, residentId: Number(e.target.value) }); setPreview(null); }}
             >
               {residents.length === 0
                 ? <option value={0} disabled>No residents available</option>
                 : residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Resident account username">
-            <input
+            <Input
               value={residentAccount.username}
               onChange={(e) => setResidentAccount({ ...residentAccount, username: e.target.value })}
             />
           </Field>
-          <button
-            className="btn secondary" type="button" onClick={() => void onPreviewResident()}
+          <Button
+            onClick={() => void onPreviewResident()}
             disabled={!residentAccount.residentId}
-          >
+            htmlType='button'>
             Preview resident
-          </button>
+          </Button>
         </div>
         {preview && (
           <div>
-            <p className="empty">
+            <Typography.Text type='secondary'>
               {preview.fullName} · Born {preview.dateOfBirth ?? ''} · Age: {preview.ageYears ?? ''} years ·{' '}
               Apartment: {preview.apartmentNumber ?? ''} · Household: {preview.householdCode ?? ''} ·{' '}
               {preview.residing ? 'Currently residing' : 'Not currently residing'} ·{' '}
               {preview.eligible ? 'Eligible for an account' : `Not eligible: ${preview.blockedReason ?? ''}`}
-            </p>
-            <form className="form-grid" onSubmit={onCreateResidentAccount}>
-              <button className="btn" type="submit" disabled={!residentAccount.username.trim()}>
+            </Typography.Text>
+            <form onSubmit={onCreateResidentAccount} style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+              alignItems: 'end'
+            }}>
+              <Button disabled={!residentAccount.username.trim()} htmlType='submit' type='primary'>
                 Create resident account
-              </button>
+              </Button>
             </form>
           </div>
         )}
-      </div>
+      </Card>
 
       {activating && (
-        <div className="panel">
-          <h2>Activate account — {activating.user.username}</h2>
-          <form className="form-grid" onSubmit={onActivate}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Activate account — {activating.user.username}</Typography.Title>
+          <form onSubmit={onActivate} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Resident profile for activation">
-              <select
+              <AppSelect
                 value={activating.residentId}
                 onChange={(e) => setActivating({ ...activating, residentId: Number(e.target.value) })}
                 required
@@ -300,129 +347,181 @@ export default function UserManagementPage() {
                 {!residents.some((r) => r.id === activating.residentId) && activating.residentId > 0 && (
                   <option value={activating.residentId}>Resident #{activating.residentId}</option>
                 )}
-              </select>
+              </AppSelect>
             </Field>
-            <label className="field">
-              <input
-                type="checkbox" checked={activating.identityVerified}
-                onChange={(e) => setActivating({ ...activating, identityVerified: e.target.checked })}
-              />{' '}
+            <Checkbox
+              checked={activating.identityVerified}
+              onChange={(e) => setActivating({ ...activating, identityVerified: e.target.checked })}
+            >
               Identity verified directly
-            </label>
+            </Checkbox>
             <Field label="Verification method">
-              <select
+              <AppSelect
                 value={activating.verificationMethod}
                 onChange={(e) => setActivating({ ...activating, verificationMethod: e.target.value })}
                 disabled={!activating.identityVerified}
               >
                 <option value="IN_PERSON">In person</option>
                 <option value="PHONE">By phone</option>
-              </select>
+              </AppSelect>
             </Field>
-            <button className="btn" type="submit">Confirm activation</button>
-            <button className="btn secondary" type="button" onClick={() => setActivating(null)}>Cancel</button>
+            <Button htmlType='submit' type='primary'>Confirm activation</Button>
+            <Button onClick={() => setActivating(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
       {reasonAction && (
-        <div className="panel">
-          <h2>{REASON_TITLES[reasonAction.mode]} — {reasonAction.user.username}</h2>
-          <form className="form-grid" onSubmit={onReasonSubmit}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>{REASON_TITLES[reasonAction.mode]} — {reasonAction.user.username}</Typography.Title>
+          <form onSubmit={onReasonSubmit} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Account reason">
-              <input
+              <Input
                 maxLength={500} value={reasonAction.reason}
                 onChange={(e) => setReasonAction({ ...reasonAction, reason: e.target.value })}
                 required
               />
             </Field>
-            <button className="btn" type="submit">
+            <Button htmlType='submit' type='primary'>
               {reasonAction.mode === 'reject' && 'Confirm rejection'}
               {reasonAction.mode === 'lock' && 'Confirm lock'}
               {reasonAction.mode === 'cancel' && 'Confirm cancellation'}
-            </button>
-            <button className="btn secondary" type="button" onClick={() => setReasonAction(null)}>Cancel</button>
+            </Button>
+            <Button onClick={() => setReasonAction(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
       {rolesEditing && (
-        <div className="panel">
-          <h2>Edit roles — {rolesEditing.user.username}</h2>
-          <form className="form-grid" onSubmit={onSaveRoles}>
-            <div className="field">
-              <span>Roles</span>
-              <div className="checkbox-row">
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Edit roles — {rolesEditing.user.username}</Typography.Title>
+          <form onSubmit={onSaveRoles} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
+            <Field label="Roles">
+              <div style={{
+                display: 'flex',
+                gap: 12,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                fontSize: 14
+              }}>
                 {assignableRoles.map((role) => (
-                  <label key={role}>
-                    <input
-                      type="checkbox" checked={rolesEditing.roles.includes(role)}
-                      onChange={() => toggleEditingRole(role)}
-                    />{' '}
+                  <Checkbox
+                    key={role}
+                    checked={rolesEditing.roles.includes(role)}
+                    onChange={() => toggleEditingRole(role)}
+                  >
                     Role {role}
-                  </label>
+                  </Checkbox>
                 ))}
               </div>
-            </div>
-            <button className="btn" type="submit">Save roles</button>
-            <button className="btn secondary" type="button" onClick={() => setRolesEditing(null)}>Cancel</button>
+            </Field>
+            <Button htmlType='submit' type='primary'>Save roles</Button>
+            <Button onClick={() => setRolesEditing(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
-      <div className="panel">
-        <h2>Create user (admin)</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Create user (admin)</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Username">
-            <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
+            <Input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
           </Field>
           <Field label="Password">
-            <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+            <Input.Password
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              required />
           </Field>
           <Field label="Email">
-            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
           </Field>
           <Field label="Name">
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </Field>
-          <div className="field">
-            <span>Roles</span>
-            <div className="checkbox-row">
+          <Field label="Roles">
+            <div style={{
+              display: 'flex',
+              gap: 12,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              fontSize: 14
+            }}>
               {assignableRoles.map((role) => (
-                <label key={role}>
-                  <input type="checkbox" checked={form.roles.includes(role)} onChange={() => toggleRole(role)} /> {role}
-                </label>
+                <Checkbox key={role} checked={form.roles.includes(role)} onChange={() => toggleRole(role)}>
+                  {role}
+                </Checkbox>
               ))}
             </div>
-          </div>
-          <button className="btn" type="submit">Create user</button>
+          </Field>
+          <Button htmlType='submit' type='primary'>Create user</Button>
         </form>
-      </div>
+      </Card>
 
-      <div className="panel">
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Filter status">
-            <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
+            <AppSelect value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
               <option value="">All statuses</option>
               {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter source">
-            <select value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value })}>
+            <AppSelect value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value })}>
               <option value="">All sources</option>
               {ACCOUNT_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter username">
-            <input value={filters.username} onChange={(e) => setFilters({ ...filters, username: e.target.value })} />
+            <Input value={filters.username} onChange={(e) => setFilters({ ...filters, username: e.target.value })} />
           </Field>
           <Field label="Filter resident name">
-            <input value={filters.residentName} onChange={(e) => setFilters({ ...filters, residentName: e.target.value })} />
+            <Input value={filters.residentName} onChange={(e) => setFilters({ ...filters, residentName: e.target.value })} />
           </Field>
           <Field label="Filter apartment number">
-            <input value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
+            <Input value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
           </Field>
-          <button className="btn" type="button" onClick={() => void reload()}>Search users</button>
+          <Button onClick={() => void reload()} htmlType='button' type='primary'>Search users</Button>
         </div>
         <ResourceTable
           columns={[
@@ -431,7 +530,7 @@ export default function UserManagementPage() {
             { key: 'name', label: 'Name' },
             {
               key: 'roles', label: 'Roles',
-              render: (r) => (r.roles ?? []).map((role) => <span key={role} className="badge">{role}</span>),
+              render: (r) => (r.roles ?? []).map((role) => <Tag key={role}>{role}</Tag>),
             },
             { key: 'residentFullName', label: 'Resident', render: (r) => r.residentFullName ?? '' },
             { key: 'apartmentNumber', label: 'Apartment', render: (r) => r.apartmentNumber ?? '' },
@@ -446,55 +545,61 @@ export default function UserManagementPage() {
             <>
               {row.status === 'PENDING_ACTIVATION' && (
                 <>
-                  <button
-                    type="button" className="btn small"
+                  <Button
                     onClick={() => setActivating({
                       user: row, residentId: row.residentId ?? residentAccount.residentId ?? 0,
                       identityVerified: false, verificationMethod: 'IN_PERSON',
                     })}
-                  >
+                    htmlType='button'
+                    size='small'
+                    type='primary'>
                     Activate account
-                  </button>
-                  <button
-                    type="button" className="btn small danger"
+                  </Button>
+                  <Button
                     onClick={() => setReasonAction({ mode: 'reject', user: row, reason: '' })}
-                  >
+                    htmlType='button'
+                    size='small'
+                    danger>
                     Reject account
-                  </button>
+                  </Button>
                 </>
               )}
               {row.status === 'ACTIVE' && (
-                <button
-                  type="button" className="btn small danger"
+                <Button
                   onClick={() => setReasonAction({ mode: 'lock', user: row, reason: '' })}
-                >
+                  htmlType='button'
+                  size='small'
+                  danger>
                   Lock account
-                </button>
+                </Button>
               )}
               {row.status === 'LOCKED' && (
-                <button type="button" className="btn small" onClick={() => void onUnlock(row)}>
+                <Button
+                  onClick={() => void onUnlock(row)}
+                  htmlType='button'
+                  size='small'
+                  type='primary'>
                   Unlock account
-                </button>
+                </Button>
               )}
               {row.status !== 'CANCELLED' && (
-                <button
-                  type="button" className="btn small danger"
+                <Button
                   onClick={() => setReasonAction({ mode: 'cancel', user: row, reason: '' })}
-                >
+                  htmlType='button'
+                  size='small'
+                  danger>
                   Cancel account
-                </button>
+                </Button>
               )}
               {(!row.roles?.includes('SUPER_ADMIN') || isSuperAdmin) && (
                 <>
-                  <button
-                    type="button" className="btn small secondary"
-                    onClick={() => setRolesEditing({ user: row, roles: [...(row.roles ?? [])] })}
+                  <Button
+                    onClick={() => setRolesEditing({ user: row, roles: [...(row.roles ?? [])] })} htmlType='button'
+                    size='small'
                   >
                     Edit roles
-                  </button>
-                  <button
-                    type="button"
-                    className="btn small secondary"
+                  </Button>
+                  <Button
                     onClick={async () => {
                   if (!window.confirm(`Xác nhận đã xác minh trực tiếp chủ tài khoản ${row.username} trước khi đặt lại mật khẩu?`)) return;
                   try {
@@ -505,9 +610,11 @@ export default function UserManagementPage() {
                     setError(errorMessage(err));
                   }
                 }}
+                    htmlType='button'
+                    size='small'
               >
                 Reset password
-                  </button>
+                  </Button>
                 </>
               )}
             </>
@@ -522,26 +629,38 @@ export default function UserManagementPage() {
             }
           }}
         />
-      </div>
+      </Card>
 
-      <div className="panel">
-        <h2>Send email</h2>
-        <form className="form-grid" onSubmit={onSendMail}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Send email</Typography.Title>
+        <form onSubmit={onSendMail} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="To">
-            <input type="email" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} required />
+            <Input type="email" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} required />
           </Field>
           <Field label="Subject">
-            <input value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} required />
+            <Input value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} required />
           </Field>
           <Field label="Body">
-            <input value={mail.text} onChange={(e) => setMail({ ...mail, text: e.target.value })} required />
+            <Input value={mail.text} onChange={(e) => setMail({ ...mail, text: e.target.value })} required />
           </Field>
-          <label className="checkbox-row">
-            <input type="checkbox" checked={mail.isHtml} onChange={(e) => setMail({ ...mail, isHtml: e.target.checked })} /> HTML
-          </label>
-          <button className="btn" type="submit">Send</button>
+          <Checkbox
+            checked={mail.isHtml}
+            onChange={(e) => setMail({ ...mail, isHtml: e.target.checked })}>HTML
+                      </Checkbox>
+          <Button htmlType='submit' type='primary'>Send</Button>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

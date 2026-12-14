@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/auth.service';
 import { userService } from '../services/user.service';
+import { useLocale } from '../i18n/LocaleContext';
 import { errorMessage } from '../services/api';
 import type { AppUser } from '../types/domain';
 import Field from '../components/Field';
+import { Alert, Button, Card, Input, Typography } from 'antd';
 
 /**
  * UC022/UC023: hồ sơ cá nhân của chính tài khoản đăng nhập. Backend không có endpoint
@@ -13,6 +15,7 @@ import Field from '../components/Field';
  */
 export default function ProfilePage() {
   const { username: contextUsername, login, mustChangePassword } = useAuth();
+  const { t } = useLocale();
   const username = contextUsername ?? localStorage.getItem('auth_username');
   const [account, setAccount] = useState<AppUser | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
@@ -93,73 +96,113 @@ export default function ProfilePage() {
 
   return (
     <div>
-      <h1 className="page-title">My profile</h1>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>My profile</Typography.Title>
       {mustChangePassword && (
-        <div className="error-box" role="alert">
-          <strong>You must change your password before continuing.</strong>{' '}
-          Use the <strong>Change password</strong> form below — after a successful change,
-          the rest of the system (Dashboard, households, fees…) unlocks automatically.
-        </div>
+        <Alert
+          role="alert"
+          type='warning'
+          showIcon
+          style={{ marginBottom: 14 }}
+          message={<><strong>{t.profile.restrictedTitle}</strong>{' '}{t.profile.restrictedBody}</>}
+        />
       )}
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
-      {loadNote && <p className="empty">{loadNote}</p>}
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
+      {loadNote && <Typography.Text type='secondary'>{loadNote}</Typography.Text>}
       {account && (
-        <p className="empty">
+        <Typography.Text type='secondary'>
           {account.name} ({account.username}) · {(account.roles ?? []).join(', ')}
           {account.status ? ` · ${account.status}` : ''}
           {account.lockKind ? ` · ${account.lockKind}` : ''}
-        </p>
+        </Typography.Text>
       )}
 
-      <div className="panel">
-        <h2>Contact details</h2>
-        <form className="form-grid" onSubmit={onSaveProfile}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Contact details</Typography.Title>
+        <form onSubmit={onSaveProfile} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Phone number">
-            <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
+            <Input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
           </Field>
           <Field label="Email">
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Field label="Your current password">
-            <input
-              type="password" value={currentPassword}
+            <Input.Password
+              value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              autoComplete="current-password"
-            />
+              autoComplete="current-password" />
           </Field>
-          <button className="btn" type="submit">Save profile</button>
+          <Button htmlType='submit' type='primary'>Save profile</Button>
         </form>
-        <p className="empty">Changing or clearing the email requires the current password.</p>
-      </div>
+        <Typography.Text type='secondary'>Changing or clearing the email requires the current password.</Typography.Text>
+      </Card>
 
-      <div className="panel">
-        <h2>Change password</h2>
-        <form className="form-grid" onSubmit={onChangePassword}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Change password</Typography.Title>
+        <form onSubmit={onChangePassword} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Current password">
-            <input
-              type="password" value={pwForm.currentPassword}
+            <Input.Password
+              value={pwForm.currentPassword}
               onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-              autoComplete="current-password" required
-            />
+              autoComplete="current-password"
+              required />
           </Field>
           <Field label="New password">
-            <input
-              type="password" value={pwForm.newPassword}
+            <Input.Password
+              value={pwForm.newPassword}
               onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-              autoComplete="new-password" required
-            />
+              autoComplete="new-password"
+              required />
           </Field>
           <Field label="Confirm new password">
-            <input
-              type="password" value={pwForm.confirmNewPassword}
+            <Input.Password
+              value={pwForm.confirmNewPassword}
               onChange={(e) => setPwForm({ ...pwForm, confirmNewPassword: e.target.value })}
-              autoComplete="new-password" required
-            />
+              autoComplete="new-password"
+              required />
           </Field>
-          <button className="btn" type="submit">Change password</button>
+          <Button htmlType='submit' type='primary'>Change password</Button>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

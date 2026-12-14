@@ -4,6 +4,7 @@ import { invoiceService } from '../services/invoice.service';
 import { paymentService } from '../services/payment.service';
 import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
+
 import type {
   FeeBatch,
   Household,
@@ -11,9 +12,11 @@ import type {
   InvoiceCandidate,
   QrTransaction,
 } from '../types/domain';
+
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Descriptions, Input, Typography, Table, Checkbox } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 function capabilityLabel(capability: string): string {
@@ -319,27 +322,55 @@ export default function InvoicePage() {
 
   return (
     <div>
-      <h1 className="page-title">Invoices</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Invoices</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>Create invoice</h2>
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Create invoice</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Issued fee batch">
-            <select value={createBatchId} onChange={(e) => setCreateBatchId(Number(e.target.value))}>
+            <AppSelect value={createBatchId} onChange={(e) => setCreateBatchId(Number(e.target.value))}>
               {issuedBatches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}{b.period ? ` (${b.period})` : ''} — {b.status}</option>
               ))}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Apartment number">
-            <input value={apartmentFilter} onChange={(e) => setApartmentFilter(e.target.value)} placeholder="Snapshot apartment" />
+            <Input value={apartmentFilter} onChange={(e) => setApartmentFilter(e.target.value)} placeholder="Snapshot apartment" />
           </Field>
           <Field label="Head of household">
-            <input value={headFilter} onChange={(e) => setHeadFilter(e.target.value)} placeholder="Snapshot head name" />
+            <Input value={headFilter} onChange={(e) => setHeadFilter(e.target.value)} placeholder="Snapshot head name" />
           </Field>
-          <button className="btn" type="button" onClick={() => void loadCandidates()}>Load candidates</button>
+          <Button onClick={() => void loadCandidates()} htmlType='button' type='primary'>Load candidates</Button>
         </div>
         <ResourceTable
           columns={[
@@ -355,44 +386,53 @@ export default function InvoicePage() {
           ]}
           rows={candidates}
           extraActions={(row) => (
-            <button
-              type="button" className="btn small" disabled={!row.canCreate}
+            <Button
+              disabled={!row.canCreate}
               onClick={() => void createInvoice(row)}
-            >
+              htmlType='button'
+              size='small'
+              type='primary'>
               Create invoice
-            </button>
+            </Button>
           )}
         />
-      </div>
+      </Card>
 
-      <div className="panel">
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Fee batch">
-            <select value={filterBatchId} onChange={(e) => setFilterBatchId(Number(e.target.value))}>
+            <AppSelect value={filterBatchId} onChange={(e) => setFilterBatchId(Number(e.target.value))}>
               <option value={0}>All fee batches</option>
               {batches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}{b.period ? ` (${b.period})` : ''} — {b.status}</option>
               ))}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Household">
-            <select value={filterHouseholdId} onChange={(e) => setFilterHouseholdId(Number(e.target.value))}>
+            <AppSelect value={filterHouseholdId} onChange={(e) => setFilterHouseholdId(Number(e.target.value))}>
               <option value={0}>All households</option>
               {households.map((h) => (
                 <option key={h.id} value={h.id}>{h.householdCode}{h.apartmentNumber ? ` (${h.apartmentNumber})` : ''}</option>
               ))}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Status">
-            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+            <AppSelect value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
               <option value="">All statuses</option>
               <option value="UNPAID">Unpaid</option>
               <option value="PARTIALLY_PAID">Partially paid</option>
               <option value="PAID">Paid</option>
               <option value="CANCELLED">Cancelled</option>
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="button" onClick={() => void loadInvoices()}>Search</button>
+          <Button onClick={() => void loadInvoices()} htmlType='button' type='primary'>Search</Button>
         </div>
         <ResourceTable
           columns={[
@@ -405,197 +445,286 @@ export default function InvoicePage() {
           ]}
           rows={invoices}
           extraActions={(row) => (
-            <button type="button" className="btn small" onClick={() => void viewInvoice(row.id)}>View</button>
+            <Button
+              onClick={() => void viewInvoice(row.id)}
+              htmlType='button'
+              size='small'
+              type='primary'>View</Button>
           )}
         />
-      </div>
+      </Card>
 
       {detail && (
-        <div className="panel">
-          <h2>Invoice {detail.code}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Invoice {detail.code}</Typography.Title>
           <p>
             Household: {detail.householdCode ?? detail.householdId} · Status: {detail.status} · Total:{' '}
             {vnd(detail.totalAmount)} · Paid: {vnd(detail.paidAmount)} · Remaining: {vnd(detail.remainingAmount)}
           </p>
           {detail.status === 'CANCELLED' && (
-            <p className="empty">
+            <Typography.Text type='secondary'>
               Cancelled: {detail.cancelledReason ?? '—'} · by {detail.cancelledBy ?? '—'} ·{' '}
               {formatDateTime(detail.cancelledAt)}
-            </p>
+            </Typography.Text>
           )}
 
-          <h3>Fee items</h3>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Select</th>
-                <th>Fee type</th>
-                <th>Amount</th>
-                <th>Due date</th>
-                <th>Paid</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${item.feeTypeName ?? item.feeTypeId} item`}
-                      checked={selectedItemIds.includes(item.id)}
-                      disabled={item.isPaid || item.voided || detail.status === 'CANCELLED'}
-                      onChange={(e) => toggleItem(item.id, e.target.checked)}
-                    />
-                  </td>
-                  <td>{item.feeTypeName ?? item.feeTypeId}</td>
-                  <td>{vnd(item.amount)}</td>
-                  <td>{item.dueDate ?? '—'}</td>
-                  <td>{item.isPaid ? 'Yes' : 'No'}{item.voided ? ' (voided)' : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="toolbar">
-            <button
-              type="button" className="btn" disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'}
-              onClick={() => void recordCash()}
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Fee items</Typography.Title>
+          <Table
+            columns={[{
+              title: 'Select',
+              key: 'c0',
+
+              render: (_, item) => <>
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${item.feeTypeName ?? item.feeTypeId} item`}
+                  checked={selectedItemIds.includes(item.id)}
+                  disabled={item.isPaid || item.voided || detail.status === 'CANCELLED'}
+                  onChange={(e) => toggleItem(item.id, e.target.checked)}
+                />
+              </>
+            }, {
+              title: 'Fee type',
+              key: 'c1',
+              render: (_, item) => <>{item.feeTypeName ?? item.feeTypeId}</>
+            }, {
+              title: 'Amount',
+              key: 'c2',
+              render: (_, item) => <>{vnd(item.amount)}</>
+            }, {
+              title: 'Due date',
+              key: 'c3',
+              render: (_, item) => <>{item.dueDate ?? '—'}</>
+            }, {
+              title: 'Paid',
+              key: 'c4',
+              render: (_, item) => <>{item.isPaid ? 'Yes' : 'No'}{item.voided ? ' (voided)' : ''}</>
+            }]}
+            dataSource={detail.items}
+            rowKey={(item, _idx) => item.id}
+            pagination={false}
+            size='small'
+            scroll={{
+              x: 'max-content'
+            }}></Table>
+          <div style={{
+            display: 'flex',
+            gap: 10,
+            alignItems: 'center',
+            marginBottom: 12,
+            flexWrap: 'wrap'
+          }}>
+            <Button
+              disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'} onClick={() => void recordCash()} htmlType='button'
+              type='primary'
             >
               Record cash payment
-            </button>
-            <button
-              type="button" className="btn secondary" disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'}
+            </Button>
+            <Button
+              disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'}
               onClick={() => void createQrForInvoice()}
-            >
+              htmlType='button'>
               Create QR payment
-            </button>
+            </Button>
           </div>
 
           {qr && (
-            <div className="panel">
-              <h3>QR payment</h3>
-              <table className="table">
-                <tbody>
-                  <tr><th>Gateway transaction code</th><td>{qr.gatewayTxCode ?? '—'}</td></tr>
-                  <tr><th>Amount</th><td>{vnd(qr.amountVnd)}</td></tr>
-                  <tr><th>Status</th><td>{qr.status}</td></tr>
-                  <tr><th>Payment deadline (10 minutes)</th><td>{formatDateTime(qr.expiresAt)}</td></tr>
-                </tbody>
-              </table>
+            <Card style={{
+              marginBottom: 18
+            }}>
+              <Typography.Title
+                level={3}
+                style={{
+                  marginTop: 0
+                }}>QR payment</Typography.Title>
+              <Descriptions
+                bordered
+                column={1}
+                size="small"
+                style={{ marginBottom: 12 }}
+                items={[
+                  { key: 'gatewayTxCode', label: 'Gateway transaction code', children: qr.gatewayTxCode ?? '—' },
+                  { key: 'amount', label: 'Amount', children: vnd(qr.amountVnd) },
+                  { key: 'status', label: 'Status', children: qr.status },
+                  { key: 'deadline', label: 'Payment deadline (10 minutes)', children: formatDateTime(qr.expiresAt) },
+                ]}
+              />
               {qr.status === 'PENDING' && (
                 <>
-                  <div className="form-grid">
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                    gap: 12,
+                    alignItems: 'end'
+                  }}>
                     <Field label="Gateway transaction code">
-                      <input value={qrGatewayTxCode} onChange={(e) => setQrGatewayTxCode(e.target.value)} />
+                      <Input value={qrGatewayTxCode} onChange={(e) => setQrGatewayTxCode(e.target.value)} />
                     </Field>
                     <Field label="Paid at">
-                      <input type="datetime-local" value={qrPaidAt} onChange={(e) => setQrPaidAt(e.target.value)} />
+                      <Input type="datetime-local" value={qrPaidAt} onChange={(e) => setQrPaidAt(e.target.value)} />
                     </Field>
-                    <label className="checkbox-row">
-                      <input type="checkbox" checked={qrGatewaySuccess} onChange={(e) => setQrGatewaySuccess(e.target.checked)} />
-                      Gateway payment succeeded
-                    </label>
+                    <Checkbox
+                      checked={qrGatewaySuccess}
+                      onChange={(e) => setQrGatewaySuccess(e.target.checked)}>Gateway payment succeeded
+                                          </Checkbox>
                   </div>
-                  <div className="toolbar">
-                    <button type="button" className="btn" onClick={() => void confirmQr()}>Confirm QR payment</button>
-                    <button type="button" className="btn secondary" onClick={() => void expireQr()}>Expire QR transaction</button>
+                  <div style={{
+                    display: 'flex',
+                    gap: 10,
+                    alignItems: 'center',
+                    marginBottom: 12,
+                    flexWrap: 'wrap'
+                  }}>
+                    <Button onClick={() => void confirmQr()} htmlType='button' type='primary'>Confirm QR payment</Button>
+                    <Button onClick={() => void expireQr()} htmlType='button'>Expire QR transaction</Button>
                   </div>
                 </>
               )}
               {qr.status === 'NEEDS_PROCESSING' && (
-                <div className="toolbar">
-                  <button type="button" className="btn" onClick={() => void resolveQr('APPLY')}>Resolve as applied</button>
-                  <button type="button" className="btn secondary" onClick={() => void resolveQr('REFUND')}>Resolve as refund</button>
+                <div style={{
+                  display: 'flex',
+                  gap: 10,
+                  alignItems: 'center',
+                  marginBottom: 12,
+                  flexWrap: 'wrap'
+                }}>
+                  <Button onClick={() => void resolveQr('APPLY')} htmlType='button' type='primary'>Resolve as applied</Button>
+                  <Button onClick={() => void resolveQr('REFUND')} htmlType='button'>Resolve as refund</Button>
                 </div>
               )}
               {qr.status === 'NEEDS_REFUND' && (
                 <>
-                  <div className="form-grid">
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                    gap: 12,
+                    alignItems: 'end'
+                  }}>
                     <Field label="QR refund transaction code">
-                      <input value={qrRefundTxCode} onChange={(e) => setQrRefundTxCode(e.target.value)} />
+                      <Input value={qrRefundTxCode} onChange={(e) => setQrRefundTxCode(e.target.value)} />
                     </Field>
-                    <label className="checkbox-row">
-                      <input type="checkbox" checked={qrRefundConfirmed} onChange={(e) => setQrRefundConfirmed(e.target.checked)} />
-                      Refund confirmed externally
-                    </label>
+                    <Checkbox
+                      checked={qrRefundConfirmed}
+                      onChange={(e) => setQrRefundConfirmed(e.target.checked)}>Refund confirmed externally
+                                          </Checkbox>
                   </div>
-                  <button type="button" className="btn" onClick={() => void confirmQrRefund()}>Confirm refund</button>
+                  <Button onClick={() => void confirmQrRefund()} htmlType='button' type='primary'>Confirm refund</Button>
                 </>
               )}
-            </div>
+            </Card>
           )}
 
-          <h3>Recorded payments</h3>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Method</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Recorded at</th>
-                <th>Recorded by</th>
-                <th>Gateway / refund code</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.payments.map((payment) => (
-                <tr key={payment.id}>
-                  <td>{payment.method === 'QR' ? 'QR' : 'Cash'}</td>
-                  <td>{vnd(payment.amountVnd)}</td>
-                  <td>{payment.status}</td>
-                  <td>{formatDateTime(payment.recordedAt)}</td>
-                  <td>{payment.recordedBy ?? '—'}</td>
-                  <td>{payment.refundTxCode ?? payment.gatewayTxCode ?? '—'}</td>
-                  <td>
-                    {payment.status === 'EFFECTIVE' && (
-                      <button
-                        type="button" className="btn small danger"
-                        onClick={() => {
-                          setCancelPaymentId(payment.id);
-                          setCancelPaymentForm({ reason: '', refundTxCode: '', refundConfirmed: false });
-                        }}
-                      >
-                        Cancel payment
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {detail.payments.length === 0 && <p className="empty">No payments recorded.</p>}
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Recorded payments</Typography.Title>
+          <Table
+            columns={[{
+              title: 'Method',
+              key: 'c0',
+              render: (_, payment) => <>{payment.method === 'QR' ? 'QR' : 'Cash'}</>
+            }, {
+              title: 'Amount',
+              key: 'c1',
+              render: (_, payment) => <>{vnd(payment.amountVnd)}</>
+            }, {
+              title: 'Status',
+              key: 'c2',
+              render: (_, payment) => <>{payment.status}</>
+            }, {
+              title: 'Recorded at',
+              key: 'c3',
+              render: (_, payment) => <>{formatDateTime(payment.recordedAt)}</>
+            }, {
+              title: 'Recorded by',
+              key: 'c4',
+              render: (_, payment) => <>{payment.recordedBy ?? '—'}</>
+            }, {
+              title: 'Gateway / refund code',
+              key: 'c5',
+              render: (_, payment) => <>{payment.refundTxCode ?? payment.gatewayTxCode ?? '—'}</>
+            }, {
+              title: 'Actions',
+              key: 'c6',
+
+              render: (_, payment) => <>
+                {payment.status === 'EFFECTIVE' && (
+                  <Button
+                    onClick={() => {
+                      setCancelPaymentId(payment.id);
+                      setCancelPaymentForm({ reason: '', refundTxCode: '', refundConfirmed: false });
+                    }}
+                    htmlType='button'
+                    size='small'
+                    danger>
+                    Cancel payment
+                  </Button>
+                )}
+              </>
+            }]}
+            dataSource={detail.payments}
+            rowKey={(payment, _idx) => payment.id}
+            pagination={false}
+            size='small'
+            scroll={{
+              x: 'max-content'
+            }}></Table>
+          {detail.payments.length === 0 && <Typography.Text type='secondary'>No payments recorded.</Typography.Text>}
 
           {cancelPaymentId !== null && (
-            <div className="panel">
-              <h3>Cancel payment #{cancelPaymentId}</h3>
-              <div className="form-grid">
+            <Card style={{
+              marginBottom: 18
+            }}>
+              <Typography.Title
+                level={3}
+                style={{
+                  marginTop: 0
+                }}>Cancel payment #{cancelPaymentId}</Typography.Title>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                gap: 12,
+                alignItems: 'end'
+              }}>
                 <Field label="Cancel payment reason">
-                  <input
+                  <Input
                     maxLength={500} value={cancelPaymentForm.reason}
                     onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, reason: e.target.value })} required
                   />
                 </Field>
                 <Field label="Refund transaction code">
-                  <input
+                  <Input
                     value={cancelPaymentForm.refundTxCode}
                     onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, refundTxCode: e.target.value })}
                   />
                 </Field>
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox" checked={cancelPaymentForm.refundConfirmed}
-                    onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, refundConfirmed: e.target.checked })}
-                  />
-                  External refund confirmed
-                </label>
+                <Checkbox
+                  checked={cancelPaymentForm.refundConfirmed}
+                  onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, refundConfirmed: e.target.checked })}>External refund confirmed
+                                  </Checkbox>
               </div>
-              <button type="button" className="btn danger" onClick={() => void confirmCancelPayment()}>
+              <Button onClick={() => void confirmCancelPayment()} htmlType='button' danger>
                 Confirm cancel payment
-              </button>
-            </div>
+              </Button>
+            </Card>
           )}
 
-          <h3>Unpaid items not yet invoiced</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Unpaid items not yet invoiced</Typography.Title>
           <ResourceTable
             columns={[
               { key: 'feeTypeName', label: 'Fee type' },
@@ -605,47 +734,66 @@ export default function InvoicePage() {
             rows={detail.unpaidNotInvoicedItems}
           />
 
-          <h3>Household donations</h3>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Campaign</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Recorded at</th>
-                <th>Latest QR</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.householdDonations.map((donation) => (
-                <tr key={donation.donationId}>
-                  <td>{donation.campaignName ?? donation.campaignId}</td>
-                  <td>{vnd(donation.amountVnd)}</td>
-                  <td>{donation.registrationStatus}</td>
-                  <td>{formatDateTime(donation.recordedAt)}</td>
-                  <td>
-                    {donation.latestQrStatus
-                      ? `${donation.latestQrStatus} · ${donation.latestQrGatewayTxCode ?? '—'}`
-                      : '—'}
-                  </td>
-                  <td>
-                    {donation.registrationStatus === 'REGISTERED' && (
-                      <button
-                        type="button" className="btn small secondary"
-                        onClick={() => void createQrForDonation(donation.donationId)}
-                      >
-                        Create donation QR
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {detail.householdDonations.length === 0 && <p className="empty">No household donations.</p>}
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Household donations</Typography.Title>
+          <Table
+            columns={[{
+              title: 'Campaign',
+              key: 'c0',
+              render: (_, donation) => <>{donation.campaignName ?? donation.campaignId}</>
+            }, {
+              title: 'Amount',
+              key: 'c1',
+              render: (_, donation) => <>{vnd(donation.amountVnd)}</>
+            }, {
+              title: 'Status',
+              key: 'c2',
+              render: (_, donation) => <>{donation.registrationStatus}</>
+            }, {
+              title: 'Recorded at',
+              key: 'c3',
+              render: (_, donation) => <>{formatDateTime(donation.recordedAt)}</>
+            }, {
+              title: 'Latest QR',
+              key: 'c4',
 
-          <h3>Cancelled donation payments</h3>
+              render: (_, donation) => <>
+                {donation.latestQrStatus
+                  ? `${donation.latestQrStatus} · ${donation.latestQrGatewayTxCode ?? '—'}`
+                  : '—'}
+              </>
+            }, {
+              title: 'Actions',
+              key: 'c5',
+
+              render: (_, donation) => <>
+                {donation.registrationStatus === 'REGISTERED' && (
+                  <Button
+                    onClick={() => void createQrForDonation(donation.donationId)} htmlType='button'
+                    size='small'
+                  >
+                    Create donation QR
+                  </Button>
+                )}
+              </>
+            }]}
+            dataSource={detail.householdDonations}
+            rowKey={(donation, _idx) => donation.donationId}
+            pagination={false}
+            size='small'
+            scroll={{
+              x: 'max-content'
+            }}></Table>
+          {detail.householdDonations.length === 0 && <Typography.Text type='secondary'>No household donations.</Typography.Text>}
+
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Cancelled donation payments</Typography.Title>
           <ResourceTable
             columns={[
               { key: 'campaignName', label: 'Campaign' },
@@ -659,21 +807,30 @@ export default function InvoicePage() {
 
           {detail.status !== 'CANCELLED' && (
             <>
-              <h3>Cancel invoice</h3>
-              <div className="form-grid">
+              <Typography.Title
+                level={3}
+                style={{
+                  marginTop: 0
+                }}>Cancel invoice</Typography.Title>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                gap: 12,
+                alignItems: 'end'
+              }}>
                 <Field label="Cancel invoice reason">
-                  <input
+                  <Input
                     maxLength={500} value={cancelInvoiceReason}
                     onChange={(e) => setCancelInvoiceReason(e.target.value)} required
                   />
                 </Field>
               </div>
-              <button type="button" className="btn danger" disabled={!cancelInvoiceReason.trim()} onClick={() => void cancelInvoice()}>
+              <Button disabled={!cancelInvoiceReason.trim()} onClick={() => void cancelInvoice()} htmlType='button' danger>
                 Cancel invoice
-              </button>
+              </Button>
             </>
           )}
-        </div>
+        </Card>
       )}
     </div>
   );

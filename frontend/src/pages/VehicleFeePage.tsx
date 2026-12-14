@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { vehicleFeeService, vehicleService } from '../services/vehicle.service';
 import { errorMessage } from '../services/api';
 import type { Vehicle, VehicleFee } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography } from 'antd';
 
 export default function VehicleFeePage() {
   const [items, setItems] = useState<VehicleFee[]>([]);
@@ -74,46 +76,75 @@ export default function VehicleFeePage() {
 
   return (
     <div>
-      <h1 className="page-title">Vehicle Fees</h1>
-      {error && <div className="error-box">{error}</div>}
-      <div className="panel">
-        <h2>{editingId === null ? 'Create fee' : 'Edit fee'}</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Vehicle Fees</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Create fee' : 'Edit fee'}</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Vehicle">
-            <select value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: Number(e.target.value) })} required>
+            <AppSelect value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: Number(e.target.value) })} required>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Month (yyyy-MM)">
-            <input placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} />
+            <Input placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} />
           </Field>
           <Field label="Ticket type">
-            <select value={form.ticketType} onChange={(e) => setForm({ ...form, ticketType: e.target.value })}>
+            <AppSelect value={form.ticketType} onChange={(e) => setForm({ ...form, ticketType: e.target.value })}>
               <option value="MONTHLY">MONTHLY</option>
               <option value="DAILY">DAILY</option>
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Day (for daily)">
-            <input type="date" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} />
+            <Input type="date" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} />
           </Field>
-          <button className="btn" type="submit">{editingId === null ? 'Create fee' : 'Save changes'}</button>
+          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create fee' : 'Save changes'}</Button>
           {editingId !== null && (
-            <button className="btn secondary" type="button" onClick={() => setEditingId(null)}>Cancel</button>
+            <Button onClick={() => setEditingId(null)} htmlType='button'>Cancel</Button>
           )}
         </form>
-      </div>
-      <div className="panel">
-        <div className="form-grid">
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Query vehicle">
-            <select value={queryForm.vehicleId} onChange={(e) => setQueryForm({ ...queryForm, vehicleId: Number(e.target.value) })}>
+            <AppSelect value={queryForm.vehicleId} onChange={(e) => setQueryForm({ ...queryForm, vehicleId: Number(e.target.value) })}>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Query month (yyyy-MM)">
-            <input placeholder="2026-12" value={queryForm.monthYear} onChange={(e) => setQueryForm({ ...queryForm, monthYear: e.target.value })} />
+            <Input placeholder="2026-12" value={queryForm.monthYear} onChange={(e) => setQueryForm({ ...queryForm, monthYear: e.target.value })} />
           </Field>
-          <button className="btn" type="button" onClick={() => void onQueryByVehicle()}>Search by vehicle</button>
-          <button className="btn secondary" type="button" onClick={() => void reload()}>Show all</button>
+          <Button onClick={() => void onQueryByVehicle()} htmlType='button' type='primary'>Search by vehicle</Button>
+          <Button onClick={() => void reload()} htmlType='button'>Show all</Button>
         </div>
         <ResourceTable
           columns={[
@@ -144,25 +175,26 @@ export default function VehicleFeePage() {
           extraActions={(row) => (
             <>
               {!row.isPaid && (
-                <button
-                  type="button" className="btn small"
+                <Button
                   onClick={() => vehicleFeeService.markPaid(row.id).then(reload).catch((err) => setError(errorMessage(err)))}
-                >
+                  htmlType='button'
+                  size='small'
+                  type='primary'>
                   Mark paid
-                </button>
+                </Button>
               )}
               {row.ticketType === 'MONTHLY' && (
-                <button
-                  type="button" className="btn small secondary"
-                  onClick={() => vehicleFeeService.renew(row.id).then(reload).catch((err) => setError(errorMessage(err)))}
+                <Button
+                  onClick={() => vehicleFeeService.renew(row.id).then(reload).catch((err) => setError(errorMessage(err)))} htmlType='button'
+                  size='small'
                 >
                   Renew
-                </button>
+                </Button>
               )}
             </>
           )}
         />
-      </div>
+      </Card>
     </div>
   );
 }

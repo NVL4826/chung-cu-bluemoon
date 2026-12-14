@@ -5,6 +5,7 @@ import { donationCampaignService } from '../services/donation.service';
 import { populationChangeService } from '../services/populationChange.service';
 import { feeCollectionService } from '../services/fee.service';
 import { fetchAllPages } from '../services/api';
+import { Alert, Card, Col, Row, Statistic, Typography } from 'antd';
 
 interface Stat {
   label: string;
@@ -46,16 +47,28 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <h1 className="page-title">Dashboard</h1>
-      {error && <div className="error-box">{error}</div>}
-      <div className="card-grid">
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Dashboard</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      <Row gutter={[16, 16]}>
         {stats.map((stat) => (
-          <div className="stat-card" key={stat.label}>
-            <div className="value">{stat.value}</div>
-            <div className="label">{stat.label}</div>
-          </div>
+          <Col key={stat.label} xs={24} sm={12} lg={8} xl={6}>
+            <Card>
+              <Statistic title={stat.label} value={stat.value} />
+            </Card>
+          </Col>
         ))}
-      </div>
+      </Row>
     </div>
   );
 }

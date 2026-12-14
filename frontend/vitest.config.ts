@@ -8,6 +8,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // DOM/tương tác của AntD (portal, animation) chậm hơn hẳn elements thường trong jsdom.
+    testTimeout: 15000,
   },
   resolve: {
     alias: {

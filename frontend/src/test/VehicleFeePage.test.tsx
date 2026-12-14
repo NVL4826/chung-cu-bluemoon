@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import VehicleFeePage from '../pages/VehicleFeePage';
 import { vehicleFeeService, vehicleService } from '../services/vehicle.service';
 
@@ -55,7 +56,7 @@ describe('VehicleFeePage (FE-4)', () => {
     render(<VehicleFeePage />);
 
     await screen.findByText('2026-12');
-    await user.selectOptions(screen.getByLabelText('Query vehicle'), '8');
+    await pickByLabel(user, 'Query vehicle', '30B-22222');
     await user.click(screen.getByRole('button', { name: 'Search by vehicle' }));
     await waitFor(() => expect(vehicleFeeService.listByVehicle).toHaveBeenCalledWith(8, 0, 20));
 

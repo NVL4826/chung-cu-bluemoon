@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import Nv07StatisticsPage from '../pages/Nv07StatisticsPage';
 import { nv07StatisticsService } from '../services/nv07Statistics.service';
 
@@ -163,7 +164,7 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     expect(nv07StatisticsService.parkingStats).toHaveBeenCalled();
     expect((await screen.findAllByText('MOTORBIKE')).length).toBeGreaterThan(0);
 
-    await user.selectOptions(screen.getByLabelText('Drill-down vehicle type'), 'CAR');
+    await pickByLabel(user, 'Drill-down vehicle type', 'CAR');
     await user.click(screen.getByRole('button', { name: 'List parking households' }));
     expect(nv07StatisticsService.parkingHouseholds).toHaveBeenCalledWith('CAR');
     expect((await screen.findAllByText('Tran Van B')).length).toBeGreaterThan(0);

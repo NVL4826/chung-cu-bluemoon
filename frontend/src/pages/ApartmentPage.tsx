@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+
 import {
   apartmentService,
   type ApartmentListParams,
   type OwnershipRequest,
 } from '../services/apartment.service';
+
 import { errorMessage } from '../services/api';
 import type { Apartment, ApartmentDetail, Ownership, OwnerType } from '../types/domain';
 import { OWNER_TYPES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Input, Typography } from 'antd';
 interface OwnerRowForm extends Omit<OwnershipRequest, 'version'> {}
 
 const emptyOwnerRow: OwnerRowForm = {
@@ -211,106 +214,157 @@ export default function ApartmentPage() {
 
   return (
     <div>
-      <h1 className="page-title">Apartments</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Apartments</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>{editingId === null ? 'Create apartment' : 'Edit apartment'}</h2>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Create apartment' : 'Edit apartment'}</Typography.Title>
         <form onSubmit={onSubmit}>
-          <div className="form-grid">
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Apartment number">
-              <input value={form.apartmentNumber} onChange={(e) => setForm({ ...form, apartmentNumber: e.target.value })} required />
+              <Input value={form.apartmentNumber} onChange={(e) => setForm({ ...form, apartmentNumber: e.target.value })} required />
             </Field>
             <Field label="Floor">
-              <input type="number" min="1" value={form.floor} onChange={(e) => setForm({ ...form, floor: e.target.value })} />
+              <Input type="number" min="1" value={form.floor} onChange={(e) => setForm({ ...form, floor: e.target.value })} />
             </Field>
             <Field label="Type">
-              <input value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} />
+              <Input value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} />
             </Field>
             <Field label="Area (m²)">
-              <input type="number" step="0.1" min="0" value={form.areaM2} onChange={(e) => setForm({ ...form, areaM2: e.target.value })} required />
+              <Input type="number" step="0.1" min="0" value={form.areaM2} onChange={(e) => setForm({ ...form, areaM2: e.target.value })} required />
             </Field>
             {editingId === null && (
               <Field label="Owners effective date">
-                <input type="date" value={form.ownerStartDate} onChange={(e) => setForm({ ...form, ownerStartDate: e.target.value })} />
+                <Input type="date" value={form.ownerStartDate} onChange={(e) => setForm({ ...form, ownerStartDate: e.target.value })} />
               </Field>
             )}
           </div>
           {editingId === null && (
             <>
-              <h3>Initial owners</h3>
+              <Typography.Title
+                level={3}
+                style={{
+                  marginTop: 0
+                }}>Initial owners</Typography.Title>
               {ownerRows.map((row, index) => (
-                <div key={index} className="form-grid">
+                <div key={index} style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                  gap: 12,
+                  alignItems: 'end'
+                }}>
                   <Field label="Owner type">
-                    <select
+                    <AppSelect
                       value={row.ownerType}
                       onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, ownerType: e.target.value as OwnerType } : r)))}
                     >
                       {OWNER_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
+                    </AppSelect>
                   </Field>
                   <Field label="Owner name">
-                    <input value={row.name} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, name: e.target.value } : r)))} required />
+                    <Input value={row.name} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, name: e.target.value } : r)))} required />
                   </Field>
                   <Field label="Owner phone">
-                    <input value={row.phoneNumber ?? ''} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, phoneNumber: e.target.value } : r)))} />
+                    <Input value={row.phoneNumber ?? ''} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, phoneNumber: e.target.value } : r)))} />
                   </Field>
                   <Field label="Owner email">
-                    <input value={row.email ?? ''} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, email: e.target.value } : r)))} />
+                    <Input value={row.email ?? ''} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, email: e.target.value } : r)))} />
                   </Field>
                   <Field label="Start date">
-                    <input type="date" value={row.startDate} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, startDate: e.target.value } : r)))} required />
+                    <Input type="date" value={row.startDate} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, startDate: e.target.value } : r)))} required />
                   </Field>
-                  <button
-                    type="button" className="btn small danger"
+                  <Button
                     onClick={() => setOwnerRows((rows) => rows.filter((_, i) => i !== index))}
-                  >
+                    htmlType='button'
+                    size='small'
+                    danger>
                     Remove owner
-                  </button>
+                  </Button>
                 </div>
               ))}
-              <button
-                type="button" className="btn small secondary"
-                onClick={() => setOwnerRows((rows) => [...rows, emptyOwnerRow])}
+              <Button
+                onClick={() => setOwnerRows((rows) => [...rows, emptyOwnerRow])} htmlType='button'
+                size='small'
               >
                 Add owner
-              </button>
+              </Button>
             </>
           )}
-          <div className="toolbar">
-            <button className="btn" type="submit">{editingId === null ? 'Create apartment' : 'Save changes'}</button>
+          <div style={{
+            display: 'flex',
+            gap: 10,
+            alignItems: 'center',
+            marginBottom: 12,
+            flexWrap: 'wrap'
+          }}>
+            <Button htmlType='submit' type='primary'>{editingId === null ? 'Create apartment' : 'Save changes'}</Button>
             {editingId !== null && (
-              <button
-                className="btn secondary" type="button"
+              <Button
                 onClick={() => {
                   setEditingId(null);
                   setEditingVersion(undefined);
                   setForm({ apartmentNumber: '', floor: '', type: '', areaM2: '', ownerStartDate: '' });
                 }}
-              >
+                htmlType='button'>
                 Cancel
-              </button>
+              </Button>
             )}
           </div>
         </form>
-      </div>
+      </Card>
 
-      <div className="panel">
-        <div className="toolbar">
-          <input placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
-          <input placeholder="Code" value={filters.code} onChange={(e) => setFilters({ ...filters, code: e.target.value })} />
-          <input placeholder="Floor" type="number" min="1" value={filters.floor} onChange={(e) => setFilters({ ...filters, floor: e.target.value })} />
-          <input placeholder="Type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} />
-          <input placeholder="Area from" type="number" min="0" value={filters.areaFrom} onChange={(e) => setFilters({ ...filters, areaFrom: e.target.value })} />
-          <input placeholder="Area to" type="number" min="0" value={filters.areaTo} onChange={(e) => setFilters({ ...filters, areaTo: e.target.value })} />
-          <input placeholder="Owner name" value={filters.ownerName} onChange={(e) => setFilters({ ...filters, ownerName: e.target.value })} />
-          <select aria-label="Occupied" value={filters.occupied} onChange={(e) => setFilters({ ...filters, occupied: e.target.value })}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
+          <Input placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
+          <Input placeholder="Code" value={filters.code} onChange={(e) => setFilters({ ...filters, code: e.target.value })} />
+          <Input placeholder="Floor" type="number" min="1" value={filters.floor} onChange={(e) => setFilters({ ...filters, floor: e.target.value })} />
+          <Input placeholder="Type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} />
+          <Input placeholder="Area from" type="number" min="0" value={filters.areaFrom} onChange={(e) => setFilters({ ...filters, areaFrom: e.target.value })} />
+          <Input placeholder="Area to" type="number" min="0" value={filters.areaTo} onChange={(e) => setFilters({ ...filters, areaTo: e.target.value })} />
+          <Input placeholder="Owner name" value={filters.ownerName} onChange={(e) => setFilters({ ...filters, ownerName: e.target.value })} />
+          <AppSelect aria-label="Occupied" value={filters.occupied} onChange={(e) => setFilters({ ...filters, occupied: e.target.value })}>
             <option value="">All occupancy</option>
             <option value="true">Occupied</option>
             <option value="false">Empty</option>
-          </select>
-          <button className="btn" type="button" onClick={applyFilters}>Search</button>
+          </AppSelect>
+          <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
         </div>
         <ResourceTable
           columns={[
@@ -328,19 +382,31 @@ export default function ApartmentPage() {
           rows={items}
           onEdit={startEdit}
           extraActions={(row) => (
-            <button type="button" className="btn small secondary" onClick={() => void viewDetail(row.id)}>View</button>
+            <Button onClick={() => void viewDetail(row.id)} htmlType='button' size='small'>View</Button>
           )}
         />
-        <div className="pager">
-          <button className="btn small secondary" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginTop: 12,
+          fontSize: 14
+        }}>
+          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>Previous</Button>
           <span>Page {page + 1} · {total} total</span>
-          <button className="btn small secondary" type="button" disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)}>Next</button>
+          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>Next</Button>
         </div>
-      </div>
+      </Card>
 
       {detail && (
-        <div className="panel">
-          <h2>Detail — {detail.apartmentNumber}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Detail — {detail.apartmentNumber}</Typography.Title>
           <p>
             Code: {detail.code ?? '—'} · Floor: {detail.floor ?? '—'} · Type: {detail.type ?? '—'} · Area:{' '}
             {detail.areaM2} m² · Occupied: {detail.occupied ? 'Yes' : 'No'}
@@ -351,10 +417,14 @@ export default function ApartmentPage() {
               Email: {detail.currentHouseholdContactEmail ?? '—'}
             </p>
           ) : (
-            <p className="empty">No household is living in this apartment.</p>
+            <Typography.Text type='secondary'>No household is living in this apartment.</Typography.Text>
           )}
 
-          <h3>Active owners</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Active owners</Typography.Title>
           <ResourceTable
             columns={[
               { key: 'name', label: 'Name' },
@@ -366,15 +436,31 @@ export default function ApartmentPage() {
             rows={detail.activeOwners}
             extraActions={(row) => (
               <>
-                <button type="button" className="btn small" onClick={() => openOwnerAction('edit', row)}>Edit ownership</button>
-                <button type="button" className="btn small danger" onClick={() => openOwnerAction('end', row)}>End ownership</button>
-                <button type="button" className="btn small secondary" onClick={() => openOwnerAction('replace', row)}>Replace ownership</button>
+                <Button
+                  onClick={() => openOwnerAction('edit', row)}
+                  htmlType='button'
+                  size='small'
+                  type='primary'>Edit ownership</Button>
+                <Button
+                  onClick={() => openOwnerAction('end', row)}
+                  htmlType='button'
+                  size='small'
+                  danger>End ownership</Button>
+                <Button onClick={() => openOwnerAction('replace', row)} htmlType='button' size='small'>Replace ownership</Button>
               </>
             )}
           />
-          <button type="button" className="btn small" onClick={() => openOwnerAction('add')}>Add ownership</button>
+          <Button
+            onClick={() => openOwnerAction('add')}
+            htmlType='button'
+            size='small'
+            type='primary'>Add ownership</Button>
 
-          <h3>Ownership history</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Ownership history</Typography.Title>
           <ResourceTable
             columns={[
               { key: 'name', label: 'Name' },
@@ -389,65 +475,90 @@ export default function ApartmentPage() {
 
           {ownerAction && (
             <form onSubmit={submitOwnerAction}>
-              <h3>
+              <Typography.Title
+                level={3}
+                style={{
+                  marginTop: 0
+                }}>
                 {ownerAction.mode === 'add' && 'Add ownership'}
                 {ownerAction.mode === 'edit' && 'Edit ownership'}
                 {ownerAction.mode === 'end' && 'End ownership'}
                 {ownerAction.mode === 'replace' && 'Replace ownership'}
-              </h3>
+              </Typography.Title>
               {ownerAction.mode !== 'end' && (
-                <div className="form-grid">
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                  gap: 12,
+                  alignItems: 'end'
+                }}>
                   <Field label={ownerAction.mode === 'replace' ? 'New owner name' : 'Owner name'}>
-                    <input
+                    <Input
                       value={ownerAction.name}
                       onChange={(e) => setOwnerAction({ ...ownerAction, name: e.target.value })} required
                     />
                   </Field>
                   <Field label="Owner type">
-                    <select value={ownerAction.ownerType} onChange={(e) => setOwnerAction({ ...ownerAction, ownerType: e.target.value as OwnerType })}>
+                    <AppSelect value={ownerAction.ownerType} onChange={(e) => setOwnerAction({ ...ownerAction, ownerType: e.target.value as OwnerType })}>
                       {OWNER_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
+                    </AppSelect>
                   </Field>
                   <Field label="Owner phone">
-                    <input value={ownerAction.phoneNumber} onChange={(e) => setOwnerAction({ ...ownerAction, phoneNumber: e.target.value })} />
+                    <Input value={ownerAction.phoneNumber} onChange={(e) => setOwnerAction({ ...ownerAction, phoneNumber: e.target.value })} />
                   </Field>
                   <Field label="Owner email">
-                    <input value={ownerAction.email} onChange={(e) => setOwnerAction({ ...ownerAction, email: e.target.value })} />
+                    <Input value={ownerAction.email} onChange={(e) => setOwnerAction({ ...ownerAction, email: e.target.value })} />
                   </Field>
                   <Field label="Start date">
-                    <input type="date" value={ownerAction.startDate} onChange={(e) => setOwnerAction({ ...ownerAction, startDate: e.target.value })} required />
+                    <Input type="date" value={ownerAction.startDate} onChange={(e) => setOwnerAction({ ...ownerAction, startDate: e.target.value })} required />
                   </Field>
                 </div>
               )}
               {ownerAction.mode === 'end' && (
-                <div className="form-grid">
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                  gap: 12,
+                  alignItems: 'end'
+                }}>
                   <Field label="Ownership end date">
-                    <input type="date" value={ownerAction.endDate} onChange={(e) => setOwnerAction({ ...ownerAction, endDate: e.target.value })} />
+                    <Input type="date" value={ownerAction.endDate} onChange={(e) => setOwnerAction({ ...ownerAction, endDate: e.target.value })} />
                   </Field>
                 </div>
               )}
               {(ownerAction.mode === 'end' || ownerAction.mode === 'replace') && (
-                <div className="form-grid">
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                  gap: 12,
+                  alignItems: 'end'
+                }}>
                   <Field label="End reason">
-                    <input
+                    <Input
                       maxLength={500} value={ownerAction.reason}
                       onChange={(e) => setOwnerAction({ ...ownerAction, reason: e.target.value })} required
                     />
                   </Field>
                 </div>
               )}
-              <div className="toolbar">
-                <button className="btn" type="submit">
+              <div style={{
+                display: 'flex',
+                gap: 10,
+                alignItems: 'center',
+                marginBottom: 12,
+                flexWrap: 'wrap'
+              }}>
+                <Button htmlType='submit' type='primary'>
                   {ownerAction.mode === 'add' && 'Create ownership'}
                   {ownerAction.mode === 'edit' && 'Save ownership'}
                   {ownerAction.mode === 'end' && 'Confirm end ownership'}
                   {ownerAction.mode === 'replace' && 'Confirm replace ownership'}
-                </button>
-                <button className="btn secondary" type="button" onClick={() => setOwnerAction(null)}>Cancel</button>
+                </Button>
+                <Button onClick={() => setOwnerAction(null)} htmlType='button'>Cancel</Button>
               </div>
             </form>
           )}
-        </div>
+        </Card>
       )}
     </div>
   );

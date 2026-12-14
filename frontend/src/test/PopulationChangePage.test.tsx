@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import PopulationChangePage from '../pages/PopulationChangePage';
 import { populationChangeService } from '../services/populationChange.service';
 import { householdService, residentService } from '../services/household.service';
@@ -105,7 +106,7 @@ describe('PopulationChangePage (FE-1)', () => {
     render(<PopulationChangePage />);
 
     await screen.findAllByText('HH01');
-    await user.selectOptions(screen.getByLabelText('Type'), 'DEATH');
+    await pickByLabel(user, 'Type', 'DEATH');
     expect(await screen.findByLabelText('New head of household')).toBeTruthy();
     await user.type(screen.getByLabelText('Start date'), '2026-02-01');
     await user.click(screen.getByRole('button', { name: 'Submit request' }));
@@ -113,7 +114,7 @@ describe('PopulationChangePage (FE-1)', () => {
     expect(await screen.findByText(/Choose a new head or end the household/)).toBeTruthy();
     expect(populationChangeService.create).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText('New head of household'), '6');
+    await pickByLabel(user, 'New head of household', 'Spouse');
     await user.click(screen.getByRole('button', { name: 'Submit request' }));
     await waitFor(() => expect(populationChangeService.create).toHaveBeenCalledWith(
       expect.objectContaining({ residentId: 5, changeType: 'DEATH', newHeadResidentId: 6, version: 1 }),
@@ -125,7 +126,7 @@ describe('PopulationChangePage (FE-1)', () => {
     render(<PopulationChangePage />);
 
     await screen.findAllByText('HH01');
-    await user.selectOptions(screen.getByLabelText('Filter by resident'), '5');
+    await pickByLabel(user, 'Filter by resident', 'An');
     await waitFor(() => expect(populationChangeService.listByResident).toHaveBeenCalledWith(5));
 
     await user.click(screen.getByRole('button', { name: 'View' }));

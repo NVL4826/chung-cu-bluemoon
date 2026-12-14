@@ -5,6 +5,7 @@ import { feeTypeService } from '../services/fee.service';
 import { householdService } from '../services/household.service';
 import { donationTypeService } from '../services/donation.service';
 import { errorMessage } from '../services/api';
+
 import type {
   DonationType,
   FeeBatch,
@@ -19,9 +20,11 @@ import type {
   Nv07ParkingStatsView,
   Nv07TypeSummaryView,
 } from '../types/domain';
-import { VEHICLE_TYPES } from '../types/domain';
-import Field from '../components/Field';
 
+import { VEHICLE_TYPES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
+import Field from '../components/Field';
+import { Alert, Button, Card, Input, Typography, Table, Checkbox } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 /**
@@ -160,299 +163,472 @@ export default function Nv07StatisticsPage() {
 
   return (
     <div>
-      <h1 className="page-title">Fee & Parking Statistics</h1>
-      {error && <div className="error-box">{error}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Fee & Parking Statistics</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
 
-      <div className="panel">
-        <h2>Fee batch</h2>
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Fee batch</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Fee batch">
-            <select value={batchId} onChange={(e) => setBatchId(Number(e.target.value))}>
+            <AppSelect value={batchId} onChange={(e) => setBatchId(Number(e.target.value))}>
               {batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Household filter">
-            <select value={queryForm.householdId} onChange={(e) => setQueryForm({ ...queryForm, householdId: Number(e.target.value) })}>
+            <AppSelect value={queryForm.householdId} onChange={(e) => setQueryForm({ ...queryForm, householdId: Number(e.target.value) })}>
               <option value={0}>All households</option>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Fee type filter">
-            <select value={queryForm.feeTypeId} onChange={(e) => setQueryForm({ ...queryForm, feeTypeId: Number(e.target.value) })}>
+            <AppSelect value={queryForm.feeTypeId} onChange={(e) => setQueryForm({ ...queryForm, feeTypeId: Number(e.target.value) })}>
               <option value={0}>All fee types</option>
               {feeTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Status filter">
-            <select value={queryForm.status} onChange={(e) => setQueryForm({ ...queryForm, status: e.target.value })}>
+            <AppSelect value={queryForm.status} onChange={(e) => setQueryForm({ ...queryForm, status: e.target.value })}>
               <option value="">All statuses</option>
               <option value="PAID">Paid in full</option>
               <option value="PARTIALLY_PAID">Partially paid</option>
               <option value="NOT_PAID">Nothing paid</option>
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Apartment number filter">
-            <input value={queryForm.apartmentNumber} onChange={(e) => setQueryForm({ ...queryForm, apartmentNumber: e.target.value })} />
+            <Input value={queryForm.apartmentNumber} onChange={(e) => setQueryForm({ ...queryForm, apartmentNumber: e.target.value })} />
           </Field>
           <Field label="Head name filter">
-            <input value={queryForm.headName} onChange={(e) => setQueryForm({ ...queryForm, headName: e.target.value })} />
+            <Input value={queryForm.headName} onChange={(e) => setQueryForm({ ...queryForm, headName: e.target.value })} />
           </Field>
-          <button className="btn" type="button" onClick={() => void loadHouseholdQuery()}>Query households</button>
+          <Button onClick={() => void loadHouseholdQuery()} htmlType='button' type='primary'>Query households</Button>
         </div>
         {householdView && (
           <>
-            <p className="empty">
+            <Typography.Text type='secondary'>
               Batch totals — Required: {vnd(householdView.batchRequiredVnd)} · Paid: {vnd(householdView.batchPaidVnd)}{' '}
               · Outstanding: {vnd(householdView.batchOutstandingVnd)} · Data as at {householdView.viewedAt}
-            </p>
-            <p className="empty">
+            </Typography.Text>
+            <Typography.Text type='secondary'>
               Listed households — Required: {vnd(householdView.listedRequiredVnd)} · Paid: {vnd(householdView.listedPaidVnd)}{' '}
               · Outstanding: {vnd(householdView.listedOutstandingVnd)}
-            </p>
-            <table className="table">
-              <thead>
-                <tr><th>Apartment</th><th>Head of household</th><th>Required</th><th>Paid</th><th>Outstanding</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {householdView.rows.map((row) => (
-                  <tr key={row.householdId}>
-                    <td>{row.apartmentNumber}</td><td>{row.headName}</td>
-                    <td>{vnd(row.requiredVnd)}</td><td>{vnd(row.paidVnd)}</td>
-                    <td>{vnd(row.outstandingVnd)}</td><td>{row.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            </Typography.Text>
+            <Table
+              columns={[{
+                title: 'Apartment',
+                key: 'c0',
+                render: (_, row) => <>{row.apartmentNumber}</>
+              }, {
+                title: 'Head of household',
+                key: 'c1',
+                render: (_, row) => <>{row.headName}</>
+              }, {
+                title: 'Required',
+                key: 'c2',
+                render: (_, row) => <>{vnd(row.requiredVnd)}</>
+              }, {
+                title: 'Paid',
+                key: 'c3',
+                render: (_, row) => <>{vnd(row.paidVnd)}</>
+              }, {
+                title: 'Outstanding',
+                key: 'c4',
+                render: (_, row) => <>{vnd(row.outstandingVnd)}</>
+              }, {
+                title: 'Status',
+                key: 'c5',
+                render: (_, row) => <>{row.status}</>
+              }]}
+              dataSource={householdView.rows}
+              rowKey={(row, _idx) => row.householdId}
+              pagination={false}
+              size='small'
+              scroll={{
+                x: 'max-content'
+              }}></Table>
             {householdView.detail && (
               <>
-                <h2>Household detail — {householdView.detail.headName}</h2>
-                <table className="table">
-                  <thead>
-                    <tr><th>Fee type</th><th>Required</th><th>Paid</th><th>Outstanding</th><th>Due date</th></tr>
-                  </thead>
-                  <tbody>
-                    {householdView.detail.items.map((item) => (
-                      <tr key={item.feeTypeId}>
-                        <td>{item.feeTypeName}</td><td>{vnd(item.requiredVnd)}</td>
-                        <td>{vnd(item.paidVnd)}</td><td>{vnd(item.outstandingVnd)}</td>
-                        <td>{item.dueDate ?? ''}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <Typography.Title
+                  level={2}
+                  style={{
+                    marginTop: 0
+                  }}>Household detail — {householdView.detail.headName}</Typography.Title>
+                <Table
+                  columns={[{
+                    title: 'Fee type',
+                    key: 'c0',
+                    render: (_, item) => <>{item.feeTypeName}</>
+                  }, {
+                    title: 'Required',
+                    key: 'c1',
+                    render: (_, item) => <>{vnd(item.requiredVnd)}</>
+                  }, {
+                    title: 'Paid',
+                    key: 'c2',
+                    render: (_, item) => <>{vnd(item.paidVnd)}</>
+                  }, {
+                    title: 'Outstanding',
+                    key: 'c3',
+                    render: (_, item) => <>{vnd(item.outstandingVnd)}</>
+                  }, {
+                    title: 'Due date',
+                    key: 'c4',
+                    render: (_, item) => <>{item.dueDate ?? ''}</>
+                  }]}
+                  dataSource={householdView.detail.items}
+                  rowKey={(item, _idx) => item.feeTypeId}
+                  pagination={false}
+                  size='small'
+                  scroll={{
+                    x: 'max-content'
+                  }}></Table>
               </>
             )}
           </>
         )}
-      </div>
+      </Card>
 
-      <div className="panel">
-        <h2>Totals by fee type</h2>
-        <button className="btn" type="button" onClick={() => void loadTypeSummary()}>Run type summary</button>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Totals by fee type</Typography.Title>
+        <Button onClick={() => void loadTypeSummary()} htmlType='button' type='primary'>Run type summary</Button>
         {typeView && (
           <>
-            <table className="table">
-              <thead>
-                <tr><th>Fee type</th><th>Required</th><th>Paid</th><th>Outstanding</th><th>Households with fee</th><th>Households paid</th></tr>
-              </thead>
-              <tbody>
-                {typeView.rows.map((row) => (
-                  <tr key={row.feeTypeId}>
-                    <td>{row.feeTypeName}</td><td>{vnd(row.requiredVnd)}</td><td>{vnd(row.paidVnd)}</td>
-                    <td>{vnd(row.outstandingVnd)}</td><td>{row.householdsWithFee}</td><td>{row.householdsPaid}</td>
-                  </tr>
-                ))}
-                <tr>
-                  <td><strong>Total</strong></td>
-                  <td><strong>{vnd(typeView.totalRequiredVnd)}</strong></td>
-                  <td><strong>{vnd(typeView.totalPaidVnd)}</strong></td>
-                  <td><strong>{vnd(typeView.totalOutstandingVnd)}</strong></td><td /><td />
-                </tr>
-              </tbody>
-            </table>
+            <Table
+              size="small"
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+              dataSource={typeView.rows}
+              rowKey={(row) => row.feeTypeId}
+              columns={[
+                { title: 'Fee type', key: 'feeTypeName', render: (_: unknown, row) => row.feeTypeName },
+                { title: 'Required', key: 'requiredVnd', render: (_: unknown, row) => vnd(row.requiredVnd) },
+                { title: 'Paid', key: 'paidVnd', render: (_: unknown, row) => vnd(row.paidVnd) },
+                { title: 'Outstanding', key: 'outstandingVnd', render: (_: unknown, row) => vnd(row.outstandingVnd) },
+                { title: 'Households with fee', key: 'householdsWithFee', render: (_: unknown, row) => row.householdsWithFee },
+                { title: 'Households paid', key: 'householdsPaid', render: (_: unknown, row) => row.householdsPaid },
+              ]}
+              summary={() => (
+                <Table.Summary>
+                  <Table.Summary.Row>
+                    <Table.Summary.Cell index={0}><strong>Total</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={1}><strong>{vnd(typeView.totalRequiredVnd)}</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={2}><strong>{vnd(typeView.totalPaidVnd)}</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={3}><strong>{vnd(typeView.totalOutstandingVnd)}</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={4} />
+                    <Table.Summary.Cell index={5} />
+                  </Table.Summary.Row>
+                </Table.Summary>
+              )}
+            />
           </>
         )}
-        <div className="form-grid" style={{ marginTop: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12, alignItems: 'end', marginTop: 16 }}>
           <Field label="Counts cutoff date">
-            <input type="date" value={countsCutoff} onChange={(e) => setCountsCutoff(e.target.value)} />
+            <Input type="date" value={countsCutoff} onChange={(e) => setCountsCutoff(e.target.value)} />
           </Field>
-          <button className="btn" type="button" onClick={() => void loadCounts()}>Run household counts</button>
+          <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>Run household counts</Button>
         </div>
         {countsView && (
-          <p className="empty">
+          <Typography.Text type='secondary'>
             Total households: {countsView.totalHouseholds} · Paid in full: {countsView.paidAll} · Unpaid:{' '}
             {countsView.unpaidAll} · Unpaid overdue: {countsView.unpaidOverdue} · Unpaid not yet overdue:{' '}
             {countsView.unpaidNotOverdue}
             {countsView.cutoffDate ? ` · Cutoff ${countsView.cutoffDate}` : ''}
-          </p>
+          </Typography.Text>
         )}
-      </div>
+      </Card>
 
-      <div className="panel">
-        <h2>Overdue households</h2>
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Overdue households</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Overdue cutoff date">
-            <input type="date" value={overdueForm.cutoffDate} onChange={(e) => setOverdueForm({ ...overdueForm, cutoffDate: e.target.value })} />
+            <Input type="date" value={overdueForm.cutoffDate} onChange={(e) => setOverdueForm({ ...overdueForm, cutoffDate: e.target.value })} />
           </Field>
           <Field label="Overdue household">
-            <select value={overdueForm.householdId} onChange={(e) => setOverdueForm({ ...overdueForm, householdId: Number(e.target.value) })}>
+            <AppSelect value={overdueForm.householdId} onChange={(e) => setOverdueForm({ ...overdueForm, householdId: Number(e.target.value) })}>
               <option value={0}>All households</option>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Overdue fee type">
-            <select value={overdueForm.feeTypeId} onChange={(e) => setOverdueForm({ ...overdueForm, feeTypeId: Number(e.target.value) })}>
+            <AppSelect value={overdueForm.feeTypeId} onChange={(e) => setOverdueForm({ ...overdueForm, feeTypeId: Number(e.target.value) })}>
               <option value={0}>All fee types</option>
               {feeTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
-          <label className="field">
-            <input
-              type="checkbox" checked={overdueForm.overdueOnly}
-              onChange={(e) => setOverdueForm({ ...overdueForm, overdueOnly: e.target.checked })}
-            />{' '}
+          <Checkbox
+            checked={overdueForm.overdueOnly}
+            onChange={(e) => setOverdueForm({ ...overdueForm, overdueOnly: e.target.checked })}
+          >
             Overdue only
-          </label>
-          <button className="btn" type="button" onClick={() => void loadOverdue()}>List overdue households</button>
+          </Checkbox>
+          <Button onClick={() => void loadOverdue()} htmlType='button' type='primary'>List overdue households</Button>
         </div>
         {overdueView && (
           <>
-            <p className="empty">
+            <Typography.Text type='secondary'>
               Households: {overdueView.householdCount} · Total outstanding: {vnd(overdueView.totalOutstandingVnd)}
               {overdueView.cutoffDate ? ` · Cutoff ${overdueView.cutoffDate}` : ''}
-            </p>
-            <table className="table">
-              <thead>
-                <tr><th>Apartment</th><th>Head of household</th><th>Outstanding</th><th>Fee items</th></tr>
-              </thead>
-              <tbody>
-                {overdueView.households.map((row) => (
-                  <tr key={row.householdId}>
-                    <td>{row.apartmentNumber}</td><td>{row.headName}</td><td>{vnd(row.outstandingVnd)}</td>
-                    <td>{row.items.map((item) => `${item.feeTypeName}: ${vnd(item.outstandingVnd)}`).join('; ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            </Typography.Text>
+            <Table
+              columns={[{
+                title: 'Apartment',
+                key: 'c0',
+                render: (_, row) => <>{row.apartmentNumber}</>
+              }, {
+                title: 'Head of household',
+                key: 'c1',
+                render: (_, row) => <>{row.headName}</>
+              }, {
+                title: 'Outstanding',
+                key: 'c2',
+                render: (_, row) => <>{vnd(row.outstandingVnd)}</>
+              }, {
+                title: 'Fee items',
+                key: 'c3',
+                render: (_, row) => <>{row.items.map((item) => `${item.feeTypeName}: ${vnd(item.outstandingVnd)}`).join('; ')}</>
+              }]}
+              dataSource={overdueView.households}
+              rowKey={(row, _idx) => row.householdId}
+              pagination={false}
+              size='small'
+              scroll={{
+                x: 'max-content'
+              }}></Table>
           </>
         )}
-      </div>
+      </Card>
 
-      <div className="panel">
-        <h2>Donation statistics</h2>
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Donation statistics</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Donation type">
-            <select value={donationFilter.donationTypeId} onChange={(e) => setDonationFilter({ ...donationFilter, donationTypeId: Number(e.target.value) })}>
+            <AppSelect value={donationFilter.donationTypeId} onChange={(e) => setDonationFilter({ ...donationFilter, donationTypeId: Number(e.target.value) })}>
               <option value={0}>All donation types</option>
               {donationTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Campaigns from">
-            <input type="date" value={donationFilter.from} onChange={(e) => setDonationFilter({ ...donationFilter, from: e.target.value })} />
+            <Input type="date" value={donationFilter.from} onChange={(e) => setDonationFilter({ ...donationFilter, from: e.target.value })} />
           </Field>
           <Field label="Campaigns to">
-            <input type="date" value={donationFilter.to} onChange={(e) => setDonationFilter({ ...donationFilter, to: e.target.value })} />
+            <Input type="date" value={donationFilter.to} onChange={(e) => setDonationFilter({ ...donationFilter, to: e.target.value })} />
           </Field>
-          <button className="btn" type="button" onClick={() => void loadCampaignOptions()}>Load donation campaigns</button>
+          <Button onClick={() => void loadCampaignOptions()} htmlType='button' type='primary'>Load donation campaigns</Button>
         </div>
         {campaignOptions.length > 0 && (
-          <table className="table">
-            <thead>
-              <tr><th>Campaign</th><th>Donation type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {campaignOptions.map((option) => (
-                <tr key={option.campaignId}>
-                  <td>{option.campaignName}</td><td>{option.donationTypeName}</td>
-                  <td>{option.startDate}</td><td>{option.endDate ?? ''}</td>
-                  <td>{option.closedByTime ? 'Closed (time ended)' : option.displayStatus}</td>
-                  <td>
-                    <button
-                      type="button" className="btn small"
-                      onClick={() => void loadDonationStats(option.campaignId)}
-                    >
-                      View donation statistics
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Table
+            columns={[{
+              title: 'Campaign',
+              key: 'c0',
+              render: (_, option) => <>{option.campaignName}</>
+            }, {
+              title: 'Donation type',
+              key: 'c1',
+              render: (_, option) => <>{option.donationTypeName}</>
+            }, {
+              title: 'Start',
+              key: 'c2',
+              render: (_, option) => <>{option.startDate}</>
+            }, {
+              title: 'End',
+              key: 'c3',
+              render: (_, option) => <>{option.endDate ?? ''}</>
+            }, {
+              title: 'Status',
+              key: 'c4',
+              render: (_, option) => <>{option.closedByTime ? 'Closed (time ended)' : option.displayStatus}</>
+            }, {
+              title: 'Actions',
+              key: 'c5',
+
+              render: (_, option) => <>
+                <Button
+                  onClick={() => void loadDonationStats(option.campaignId)}
+                  htmlType='button'
+                  size='small'
+                  type='primary'>
+                  View donation statistics
+                </Button>
+              </>
+            }]}
+            dataSource={campaignOptions}
+            rowKey={(option, _idx) => option.campaignId}
+            pagination={false}
+            size='small'
+            scroll={{
+              x: 'max-content'
+            }}></Table>
         )}
         {donationView && (
           <>
-            <p className="empty">
+            <Typography.Text type='secondary'>
               {donationView.donationTypeName} · Donated: {vnd(donationView.donatedTotalVnd)}
               {donationView.targetAmount ? ` of target ${vnd(donationView.targetAmount)} (${donationView.achievement ?? ''})` : ''}{' '}
               · Donating households: {donationView.donatingHouseholds} · Registered unpaid:{' '}
               {donationView.registeredUnpaidHouseholds} · Data as at {donationView.viewedAt}
-            </p>
-            <table className="table">
-              <thead>
-                <tr><th>Apartment</th><th>Head of household</th><th>Amount</th><th>Donation date</th><th>Recorded at</th></tr>
-              </thead>
-              <tbody>
-                {donationView.lines.map((line) => (
-                  <tr key={line.donationId}>
-                    <td>{line.apartmentNumber}</td><td>{line.headName}</td>
-                    <td>{vnd(line.amountVnd)}</td><td>{line.donationDate}</td>
-                    <td>{line.recordedAt ?? ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            </Typography.Text>
+            <Table
+              columns={[{
+                title: 'Apartment',
+                key: 'c0',
+                render: (_, line) => <>{line.apartmentNumber}</>
+              }, {
+                title: 'Head of household',
+                key: 'c1',
+                render: (_, line) => <>{line.headName}</>
+              }, {
+                title: 'Amount',
+                key: 'c2',
+                render: (_, line) => <>{vnd(line.amountVnd)}</>
+              }, {
+                title: 'Donation date',
+                key: 'c3',
+                render: (_, line) => <>{line.donationDate}</>
+              }, {
+                title: 'Recorded at',
+                key: 'c4',
+                render: (_, line) => <>{line.recordedAt ?? ''}</>
+              }]}
+              dataSource={donationView.lines}
+              rowKey={(line, _idx) => line.donationId}
+              pagination={false}
+              size='small'
+              scroll={{
+                x: 'max-content'
+              }}></Table>
           </>
         )}
-      </div>
+      </Card>
 
-      <div className="panel">
-        <h2>Parking statistics</h2>
-        <button className="btn" type="button" onClick={() => void loadParkingStats()}>Run parking statistics</button>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Parking statistics</Typography.Title>
+        <Button onClick={() => void loadParkingStats()} htmlType='button' type='primary'>Run parking statistics</Button>
         {parkingView && (
           <>
-            <p className="empty">
+            <Typography.Text type='secondary'>
               Total vehicles sending: {parkingView.totalVehicles} · Households with vehicles:{' '}
               {parkingView.householdsWithVehicles} · Data as at {parkingView.viewedAt}
               {parkingView.message ? ` · ${parkingView.message}` : ''}
-            </p>
-            <table className="table">
-              <thead><tr><th>Vehicle type</th><th>Count</th></tr></thead>
-              <tbody>
-                {parkingView.byType.map((row) => (
-                  <tr key={row.type}><td>{row.type}</td><td>{row.count}</td></tr>
-                ))}
-              </tbody>
-            </table>
+            </Typography.Text>
+            <Table
+              columns={[{
+                title: 'Vehicle type',
+                key: 'c0',
+                render: (_, row) => <>{row.type}</>
+              }, {
+                title: 'Count',
+                key: 'c1',
+                render: (_, row) => <>{row.count}</>
+              }]}
+              dataSource={parkingView.byType}
+              rowKey={(row, _idx) => row.type}
+              pagination={false}
+              size='small'
+              scroll={{
+                x: 'max-content'
+              }}></Table>
           </>
         )}
-        <div className="form-grid" style={{ marginTop: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12, alignItems: 'end', marginTop: 16 }}>
           <Field label="Drill-down vehicle type">
-            <select value={drillType} onChange={(e) => setDrillType(e.target.value)}>
+            <AppSelect value={drillType} onChange={(e) => setDrillType(e.target.value)}>
               <option value="">All types</option>
               {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="button" onClick={() => void loadParkingHouseholds()}>List parking households</button>
+          <Button onClick={() => void loadParkingHouseholds()} htmlType='button' type='primary'>List parking households</Button>
         </div>
         {parkingHouseholdsView && (
           <>
-            {parkingHouseholdsView.message && <p className="empty">{parkingHouseholdsView.message}</p>}
-            <table className="table">
-              <thead>
-                <tr><th>Apartment</th><th>Head of household</th><th>Motorbikes</th><th>Cars</th><th>Total</th></tr>
-              </thead>
-              <tbody>
-                {parkingHouseholdsView.households.map((row) => (
-                  <tr key={row.householdId}>
-                    <td>{row.apartmentNumber}</td><td>{row.headName}</td>
-                    <td>{row.motorbikeCount}</td><td>{row.carCount}</td><td>{row.totalCount}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {parkingHouseholdsView.message && <Typography.Text type='secondary'>{parkingHouseholdsView.message}</Typography.Text>}
+            <Table
+              columns={[{
+                title: 'Apartment',
+                key: 'c0',
+                render: (_, row) => <>{row.apartmentNumber}</>
+              }, {
+                title: 'Head of household',
+                key: 'c1',
+                render: (_, row) => <>{row.headName}</>
+              }, {
+                title: 'Motorbikes',
+                key: 'c2',
+                render: (_, row) => <>{row.motorbikeCount}</>
+              }, {
+                title: 'Cars',
+                key: 'c3',
+                render: (_, row) => <>{row.carCount}</>
+              }, {
+                title: 'Total',
+                key: 'c4',
+                render: (_, row) => <>{row.totalCount}</>
+              }]}
+              dataSource={parkingHouseholdsView.households}
+              rowKey={(row, _idx) => row.householdId}
+              pagination={false}
+              size='small'
+              scroll={{
+                x: 'max-content'
+              }}></Table>
           </>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

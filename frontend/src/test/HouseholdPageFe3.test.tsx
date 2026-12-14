@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import HouseholdPage from '../pages/HouseholdPage';
 import { householdService, residentService } from '../services/household.service';
 import { apartmentService } from '../services/apartment.service';
@@ -66,7 +67,7 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
 
   async function fillCommon(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByText('HH03');
-    await user.selectOptions(screen.getByLabelText('Apartment'), '10');
+    await pickByLabel(user, 'Apartment', '101 (80 m²)');
     await user.type(screen.getByLabelText('Move-in date'), '2026-01-05');
     await user.type(screen.getByLabelText('Move-in reason'), 'Moved in for work');
   }
@@ -99,8 +100,8 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     render(<HouseholdPage />);
     await fillCommon(user);
 
-    await user.selectOptions(screen.getByLabelText('Head source'), 'existing');
-    await user.selectOptions(await screen.findByLabelText('Former resident'), '44');
+    await pickByLabel(user, 'Head source', 'Former resident profile');
+    await pickByLabel(user, 'Former resident', 'Former Head (099)');
     await user.click(screen.getByRole('button', { name: 'Create household' }));
 
     await waitFor(() => expect(householdService.create).toHaveBeenCalledWith(
@@ -128,7 +129,7 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     render(<HouseholdPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Change head' }));
-    await user.selectOptions(await screen.findByLabelText('New head resident'), '12');
+    await pickByLabel(user, 'New head resident', 'Tran Thi C');
     await user.click(screen.getByRole('button', { name: 'Confirm change head' }));
 
     await waitFor(() => expect(householdService.changeHead).toHaveBeenCalledWith(3, {

@@ -1,10 +1,20 @@
-import type { ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from 'react';
+import { Form } from 'antd';
 
-export default function Field({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * Ruột AntD (Form.Item), giữ nguyên API cũ {label, children} để mọi trang đang dùng
+ * tự đổi giao diện mà không phải sửa từng trang. id được bơm vào control con để
+ * label htmlFor liên kết đúng (tests truy vấn theo label được giữ nguyên).
+ */
+export default function Field({ label, children, required }: { label: string; children: ReactNode; required?: boolean }) {
+  const autoId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const id = `f-${autoId}`;
+  const control = isValidElement(children)
+    ? cloneElement(children as ReactElement<Record<string, unknown>>, { id })
+    : children;
   return (
-    <label className="field">
-      <span>{label}</span>
-      {children}
-    </label>
+    <Form.Item label={label} htmlFor={id} required={required} colon={false} style={{ marginBottom: 0 }}>
+      {control}
+    </Form.Item>
   );
 }

@@ -4,8 +4,10 @@ import { complaintService } from '../services/complaint.service';
 import { errorMessage } from '../services/api';
 import type { Complaint, ComplaintType } from '../types/domain';
 import { COMPLAINT_STATUSES, COMPLAINT_TYPES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography } from 'antd';
 
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
@@ -131,58 +133,99 @@ export default function ComplaintsPage() {
   if (!adminMode) {
     return (
       <div>
-        <h1 className="page-title">My complaints</h1>
-        {error && <div className="error-box">{error}</div>}
-        {success && <div className="success-box">{success}</div>}
-        <div className="panel">
-          <h2>Submit a complaint or suggestion</h2>
-          <form className="form-grid" onSubmit={onSubmit}>
+        <Typography.Title
+          level={1}
+          style={{
+            marginTop: 0,
+            marginBottom: 16
+          }}>My complaints</Typography.Title>
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={error}></Alert>}
+        {success && <Alert
+          type='success'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={success}></Alert>}
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Submit a complaint or suggestion</Typography.Title>
+          <form onSubmit={onSubmit} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Complaint type">
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ComplaintType })}>
+              <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ComplaintType })}>
                 {COMPLAINT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </AppSelect>
             </Field>
             <Field label="Complaint title">
-              <input maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+              <Input maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
             </Field>
             <Field label="Complaint content">
-              <input maxLength={5000} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required />
+              <Input maxLength={5000} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required />
             </Field>
-            <button className="btn" type="submit">Submit complaint</button>
+            <Button htmlType='submit' type='primary'>Submit complaint</Button>
           </form>
-        </div>
-        <div className="panel">
-          <div className="form-grid">
+        </Card>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Filter title">
-              <input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
+              <Input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
             </Field>
             <Field label="From">
-              <input type="datetime-local" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
+              <Input type="datetime-local" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
             </Field>
             <Field label="To">
-              <input type="datetime-local" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
+              <Input type="datetime-local" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
             </Field>
-            <button className="btn" type="button" onClick={() => void reloadMine()}>Search my complaints</button>
+            <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>Search my complaints</Button>
           </div>
           <ResourceTable
             columns={columns}
             rows={items}
             extraActions={(row) => (
-              <button type="button" className="btn small secondary" onClick={() => void onView(row)}>View complaint</button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View complaint</Button>
             )}
           />
-        </div>
+        </Card>
         {detail && (
-          <div className="panel">
-            <h2>{detail.title}</h2>
-            <p className="empty">
+          <Card style={{
+            marginBottom: 18
+          }}>
+            <Typography.Title
+              level={2}
+              style={{
+                marginTop: 0
+              }}>{detail.title}</Typography.Title>
+            <Typography.Text type='secondary'>
               {detail.type} · {detail.status} · Household: {detail.householdLabel ?? ''}
               {detail.receivedBy ? ` · Received by ${detail.receivedBy}` : ''}
               {detail.processedBy ? ` · Processed by ${detail.processedBy}` : ''}
-            </p>
+            </Typography.Text>
             <p>{detail.content}</p>
             {detail.response && <p>Response: {detail.response}</p>}
-          </div>
+          </Card>
         )}
       </div>
     );
@@ -190,87 +233,133 @@ export default function ComplaintsPage() {
 
   return (
     <div>
-      <h1 className="page-title">Complaints</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Complaints</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
       {processing && (
-        <div className="panel">
-          <h2>Process complaint — {processing.complaint.title}</h2>
-          <form className="form-grid" onSubmit={onProcess}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Process complaint — {processing.complaint.title}</Typography.Title>
+          <form onSubmit={onProcess} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Processing response">
-              <input
+              <Input
                 maxLength={5000} value={processing.response}
                 onChange={(e) => setProcessing({ ...processing, response: e.target.value })} required
               />
             </Field>
-            <button className="btn" type="submit">Confirm processing</button>
-            <button className="btn secondary" type="button" onClick={() => setProcessing(null)}>Cancel</button>
+            <Button htmlType='submit' type='primary'>Confirm processing</Button>
+            <Button onClick={() => setProcessing(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
-      <div className="panel">
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Filter status">
-            <select value={adminFilters.status} onChange={(e) => setAdminFilters({ ...adminFilters, status: e.target.value })}>
+            <AppSelect value={adminFilters.status} onChange={(e) => setAdminFilters({ ...adminFilters, status: e.target.value })}>
               <option value="">All statuses</option>
               {COMPLAINT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter type">
-            <select value={adminFilters.type} onChange={(e) => setAdminFilters({ ...adminFilters, type: e.target.value })}>
+            <AppSelect value={adminFilters.type} onChange={(e) => setAdminFilters({ ...adminFilters, type: e.target.value })}>
               <option value="">All types</option>
               {COMPLAINT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter title">
-            <input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
+            <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
           </Field>
           <Field label="From">
-            <input type="datetime-local" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
+            <Input type="datetime-local" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
           </Field>
           <Field label="To">
-            <input type="datetime-local" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
+            <Input type="datetime-local" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
           </Field>
           <Field label="Apartment number">
-            <input value={adminFilters.apartmentNumber} onChange={(e) => setAdminFilters({ ...adminFilters, apartmentNumber: e.target.value })} />
+            <Input value={adminFilters.apartmentNumber} onChange={(e) => setAdminFilters({ ...adminFilters, apartmentNumber: e.target.value })} />
           </Field>
           <Field label="Head name">
-            <input value={adminFilters.headName} onChange={(e) => setAdminFilters({ ...adminFilters, headName: e.target.value })} />
+            <Input value={adminFilters.headName} onChange={(e) => setAdminFilters({ ...adminFilters, headName: e.target.value })} />
           </Field>
-          <button className="btn" type="button" onClick={() => void reloadAdmin()}>Search complaints</button>
+          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>Search complaints</Button>
         </div>
         <ResourceTable
           columns={columns}
           rows={items}
           extraActions={(row) => (
             <>
-              <button type="button" className="btn small secondary" onClick={() => void onView(row)}>View complaint</button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View complaint</Button>
               {row.status === 'NOT_RECEIVED' && (
-                <button type="button" className="btn small" onClick={() => void onReceive(row)}>Receive complaint</button>
+                <Button
+                  onClick={() => void onReceive(row)}
+                  htmlType='button'
+                  size='small'
+                  type='primary'>Receive complaint</Button>
               )}
               {row.status === 'RECEIVED' && (
-                <button
-                  type="button" className="btn small"
+                <Button
                   onClick={() => setProcessing({ complaint: row, response: '' })}
-                >
+                  htmlType='button'
+                  size='small'
+                  type='primary'>
                   Process complaint
-                </button>
+                </Button>
               )}
             </>
           )}
         />
-      </div>
+      </Card>
       {detail && (
-        <div className="panel">
-          <h2>{detail.title}</h2>
-          <p className="empty">
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>{detail.title}</Typography.Title>
+          <Typography.Text type='secondary'>
             {detail.type} · {detail.status} · Household: {detail.householdLabel ?? ''}
             {detail.receivedBy ? ` · Received by ${detail.receivedBy}` : ''}
             {detail.processedBy ? ` · Processed by ${detail.processedBy}` : ''}
-          </p>
+          </Typography.Text>
           <p>{detail.content}</p>
           {detail.response && <p>Response: {detail.response}</p>}
-        </div>
+        </Card>
       )}
     </div>
   );

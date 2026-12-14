@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import ResidentPage from '../pages/ResidentPage';
 import { householdService, residentService } from '../services/household.service';
 
@@ -50,8 +51,8 @@ describe('ResidentPage (FE-3, UC001/002)', () => {
 
     await screen.findByText('Nguyen Van A');
     await user.type(screen.getByPlaceholderText(/Apartment number/), '101');
-    await user.selectOptions(screen.getByLabelText('Residency scope'), 'ENDED');
-    await user.selectOptions(screen.getByLabelText('Residency status'), 'ENDED');
+    await pickByLabel(user, 'Residency scope', 'Ended');
+    await pickByLabel(user, 'Residency status', 'Ended');
     await user.click(screen.getByRole('button', { name: 'Search' }));
 
     await waitFor(() => expect(residentService.list).toHaveBeenCalledWith(

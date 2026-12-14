@@ -3,8 +3,10 @@ import { householdService, residentService, type ResidentListParams } from '../s
 import { errorMessage } from '../services/api';
 import type { Household, Resident, ResidentDetail, ResidentRequest } from '../types/domain';
 import { GENDERS, RELATIONSHIPS } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
 
 export default function ResidentPage() {
   const [items, setItems] = useState<Resident[]>([]);
@@ -93,66 +95,96 @@ export default function ResidentPage() {
 
   return (
     <div>
-      <h1 className="page-title">Residents</h1>
-      {error && <div className="error-box">{error}</div>}
-      <div className="panel">
-        <h2>{editingId === null ? 'Add resident' : 'Edit resident'}</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Residents</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Add resident' : 'Edit resident'}</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Household">
-            <select value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+            <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Full name">
-            <input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
+            <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
           </Field>
           <Field label="Date of birth">
-            <input type="date" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} required />
+            <Input type="date" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} required />
           </Field>
           <Field label="Gender">
-            <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as ResidentRequest['gender'] })}>
+            <AppSelect value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as ResidentRequest['gender'] })}>
               {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="ID card number">
-            <input value={form.idCardNumber} onChange={(e) => setForm({ ...form, idCardNumber: e.target.value })} />
+            <Input value={form.idCardNumber} onChange={(e) => setForm({ ...form, idCardNumber: e.target.value })} />
           </Field>
           <Field label="Phone number">
-            <input value={form.phoneNumber ?? ''} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} />
+            <Input value={form.phoneNumber ?? ''} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} />
           </Field>
           <Field label="Email">
-            <input value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <Input value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </Field>
           <Field label="Relationship with owner">
-            <select value={form.relationshipWithOwner} onChange={(e) => setForm({ ...form, relationshipWithOwner: e.target.value as ResidentRequest['relationshipWithOwner'] })}>
+            <AppSelect value={form.relationshipWithOwner} onChange={(e) => setForm({ ...form, relationshipWithOwner: e.target.value as ResidentRequest['relationshipWithOwner'] })}>
               {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
+            </AppSelect>
           </Field>
-          <label className="checkbox-row">
-            <input type="checkbox" checked={form.isOwner} onChange={(e) => setForm({ ...form, isOwner: e.target.checked })} />
-            Household owner
-          </label>
-          <button className="btn" type="submit">{editingId === null ? 'Create' : 'Save changes'}</button>
+          <Checkbox
+            checked={form.isOwner}
+            onChange={(e) => setForm({ ...form, isOwner: e.target.checked })}>Household owner
+                      </Checkbox>
+          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
         </form>
-      </div>
-      <div className="panel">
-        <div className="toolbar">
-          <input placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
-          <input placeholder="Full name" value={filters.name} onChange={(e) => setFilters({ ...filters, name: e.target.value })} />
-          <input placeholder="Phone (digits, min 3)" value={filters.phone} onChange={(e) => setFilters({ ...filters, phone: e.target.value })} />
-          <select aria-label="Residency scope" value={filters.scope} onChange={(e) => setFilters({ ...filters, scope: e.target.value })}>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
+          <Input placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
+          <Input placeholder="Full name" value={filters.name} onChange={(e) => setFilters({ ...filters, name: e.target.value })} />
+          <Input placeholder="Phone (digits, min 3)" value={filters.phone} onChange={(e) => setFilters({ ...filters, phone: e.target.value })} />
+          <AppSelect aria-label="Residency scope" value={filters.scope} onChange={(e) => setFilters({ ...filters, scope: e.target.value })}>
             <option value="RESIDING">Residing</option>
             <option value="ENDED">Ended</option>
             <option value="ALL">All</option>
-          </select>
-          <select aria-label="Residency status" value={filters.residencyStatus} onChange={(e) => setFilters({ ...filters, residencyStatus: e.target.value })}>
+          </AppSelect>
+          <AppSelect aria-label="Residency status" value={filters.residencyStatus} onChange={(e) => setFilters({ ...filters, residencyStatus: e.target.value })}>
             <option value="">All residency statuses</option>
             <option value="PERMANENT">Permanent</option>
             <option value="TEMPORARY_RESIDENCE">Temporary residence</option>
             <option value="TEMPORARY_ABSENCE">Temporary absence</option>
             <option value="ENDED">Ended</option>
-          </select>
-          <button className="btn" type="button" onClick={applyFilters}>Search</button>
+          </AppSelect>
+          <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
         </div>
         <ResourceTable
           columns={[
@@ -190,19 +222,31 @@ export default function ResidentPage() {
             }
           }}
           extraActions={(row) => (
-            <button type="button" className="btn small secondary" onClick={() => void onDetail(row)}>Details</button>
+            <Button onClick={() => void onDetail(row)} htmlType='button' size='small'>Details</Button>
           )}
         />
-        <div className="pager">
-          <button className="btn small secondary" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginTop: 12,
+          fontSize: 14
+        }}>
+          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>Previous</Button>
           <span>Page {page + 1} · {total} total</span>
-          <button className="btn small secondary" type="button" disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)}>Next</button>
+          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>Next</Button>
         </div>
-      </div>
+      </Card>
 
       {detail && (
-        <div className="panel">
-          <h2>Detail — {detail.resident.fullName}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Detail — {detail.resident.fullName}</Typography.Title>
           <p>
             Household: {detail.householdCode ?? '—'} ({detail.apartmentNumber ?? '—'}) · Household status:{' '}
             {detail.householdStatus ?? '—'} · {detail.householdIsCurrent ? 'Current household' : 'Last household'} ·
@@ -210,7 +254,11 @@ export default function ResidentPage() {
             {detail.resident.residencyStatus ?? '—'}
             {detail.resident.expectedEndDate ? ` · Expected end: ${detail.resident.expectedEndDate}` : ''}
           </p>
-          <h3>Population history</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Population history</Typography.Title>
           <ResourceTable
             columns={[
               { key: 'changeType', label: 'Type' },
@@ -220,7 +268,7 @@ export default function ResidentPage() {
             ]}
             rows={detail.history.content}
           />
-        </div>
+        </Card>
       )}
     </div>
   );

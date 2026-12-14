@@ -3,14 +3,17 @@ import { residencyProfileService, type ResidencyProfileParams } from '../service
 import { apartmentService } from '../services/apartment.service';
 import { householdService, residentService } from '../services/household.service';
 import { errorMessage } from '../services/api';
+
 import type {
   Apartment,
   Household,
   Resident,
   ResidencyProfile,
 } from '../types/domain';
-import Field from '../components/Field';
 
+import AppSelect from '../components/AppSelect';
+import Field from '../components/Field';
+import { Alert, Button, Card, Input, Typography, Table, Checkbox } from 'antd';
 type Scope = 'ALL' | 'APARTMENT' | 'HOUSEHOLD' | 'RESIDENT';
 
 function download(blob: Blob, filename: string) {
@@ -123,75 +126,115 @@ export default function ResidencyProfilePage() {
 
   return (
     <div>
-      <h1 className="page-title">Residency Profiles</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Residency Profiles</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>Build profile</h2>
-        <form className="form-grid" onSubmit={onPreview}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Build profile</Typography.Title>
+        <form onSubmit={onPreview} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Scope">
-            <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value as Scope })}>
+            <AppSelect value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value as Scope })}>
               <option value="ALL">All apartments</option>
               <option value="APARTMENT">One apartment</option>
               <option value="HOUSEHOLD">One household</option>
               <option value="RESIDENT">One resident</option>
-            </select>
+            </AppSelect>
           </Field>
           {form.scope === 'APARTMENT' && (
             <Field label="Apartment">
-              <select value={form.apartmentId} onChange={(e) => setForm({ ...form, apartmentId: Number(e.target.value) })} required>
+              <AppSelect value={form.apartmentId} onChange={(e) => setForm({ ...form, apartmentId: Number(e.target.value) })} required>
                 {apartments.map((a) => <option key={a.id} value={a.id}>{a.apartmentNumber}</option>)}
-              </select>
+              </AppSelect>
             </Field>
           )}
           {form.scope === 'HOUSEHOLD' && (
             <Field label="Household">
-              <select value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+              <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
                 {households.map((h) => (
                   <option key={h.id} value={h.id}>{h.householdCode}{h.apartmentNumber ? ` (${h.apartmentNumber})` : ''}</option>
                 ))}
-              </select>
+              </AppSelect>
             </Field>
           )}
           {form.scope === 'RESIDENT' && (
             <Field label="Resident">
-              <select value={form.residentId} onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
+              <AppSelect value={form.residentId} onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
                 {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-              </select>
+              </AppSelect>
             </Field>
           )}
           <Field label="From date">
-            <input type="date" value={form.fromDate} onChange={(e) => setForm({ ...form, fromDate: e.target.value })} required />
+            <Input type="date" value={form.fromDate} onChange={(e) => setForm({ ...form, fromDate: e.target.value })} required />
           </Field>
           <Field label="To date">
-            <input type="date" value={form.toDate} onChange={(e) => setForm({ ...form, toDate: e.target.value })} required />
+            <Input type="date" value={form.toDate} onChange={(e) => setForm({ ...form, toDate: e.target.value })} required />
           </Field>
           <Field label="Agency name">
-            <input value={form.agencyName} onChange={(e) => setForm({ ...form, agencyName: e.target.value })} />
+            <Input value={form.agencyName} onChange={(e) => setForm({ ...form, agencyName: e.target.value })} />
           </Field>
           <Field label="Document number">
-            <input value={form.documentNumber} onChange={(e) => setForm({ ...form, documentNumber: e.target.value })} />
+            <Input value={form.documentNumber} onChange={(e) => setForm({ ...form, documentNumber: e.target.value })} />
           </Field>
-          <label className="checkbox-row">
-            <input type="checkbox" checked={form.includeContact} onChange={(e) => setForm({ ...form, includeContact: e.target.checked })} />
-            Include contact
-          </label>
-          <label className="checkbox-row">
-            <input type="checkbox" checked={form.includeChangeReason} onChange={(e) => setForm({ ...form, includeChangeReason: e.target.checked })} />
-            Include change reason
-          </label>
-          <button className="btn" type="submit">Preview profile</button>
+          <Checkbox
+            checked={form.includeContact}
+            onChange={(e) => setForm({ ...form, includeContact: e.target.checked })}>Include contact
+                      </Checkbox>
+          <Checkbox
+            checked={form.includeChangeReason}
+            onChange={(e) => setForm({ ...form, includeChangeReason: e.target.checked })}>Include change reason
+                      </Checkbox>
+          <Button htmlType='submit' type='primary'>Preview profile</Button>
         </form>
-        <div className="toolbar">
-          <button className="btn secondary" type="button" onClick={() => void onExport('CSV')}>Export CSV</button>
-          <button className="btn secondary" type="button" onClick={() => void onExport('PRINT')}>Export PRINT</button>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
+          <Button onClick={() => void onExport('CSV')} htmlType='button'>Export CSV</Button>
+          <Button onClick={() => void onExport('PRINT')} htmlType='button'>Export PRINT</Button>
         </div>
-      </div>
+      </Card>
 
       {profile && (
-        <div className="panel">
-          <h2>{profile.scopeLabel ?? profile.scope}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>{profile.scopeLabel ?? profile.scope}</Typography.Title>
           <p>
             Period: {profile.fromDate ?? ''} to {profile.toDate ?? ''} · Agency: {profile.agencyName ?? '—'} ·
             Document: {profile.documentNumber ?? '—'} · Created by: {profile.createdBy ?? '—'}
@@ -202,10 +245,16 @@ export default function ResidencyProfilePage() {
           </p>
 
           {profile.apartments.map((block) => (
-            <div key={block.apartmentId ?? block.apartmentNumber} className="panel">
-              <h3>
+            <Card key={block.apartmentId ?? block.apartmentNumber} style={{
+              marginBottom: 18
+            }}>
+              <Typography.Title
+                level={3}
+                style={{
+                  marginTop: 0
+                }}>
                 Apartment {block.apartmentNumber ?? ''} ({block.code ?? '—'})
-              </h3>
+              </Typography.Title>
               <p>
                 Area: {block.areaM2 ?? '—'} m² · Floor: {block.floor ?? '—'} · Type: {block.type ?? '—'} ·
                 Status at end: {block.statusAtEnd ?? '—'}
@@ -213,23 +262,39 @@ export default function ResidencyProfilePage() {
               {block.owners.length > 0 && (
                 <>
                   <h4>Owners</h4>
-                  <table className="table">
-                    <thead>
-                      <tr><th>Name</th><th>Type</th><th>Phone</th><th>Email</th><th>Start</th><th>End</th></tr>
-                    </thead>
-                    <tbody>
-                      {block.owners.map((owner, i) => (
-                        <tr key={i}>
-                          <td>{owner.name}</td>
-                          <td>{owner.ownerType ?? ''}</td>
-                          <td>{owner.phoneNumber ?? '—'}</td>
-                          <td>{owner.email ?? '—'}</td>
-                          <td>{owner.startDate ?? ''}</td>
-                          <td>{owner.endDate ?? ''}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <Table
+                    columns={[{
+                      title: 'Name',
+                      key: 'c0',
+                      render: (_, owner) => <>{owner.name}</>
+                    }, {
+                      title: 'Type',
+                      key: 'c1',
+                      render: (_, owner) => <>{owner.ownerType ?? ''}</>
+                    }, {
+                      title: 'Phone',
+                      key: 'c2',
+                      render: (_, owner) => <>{owner.phoneNumber ?? '—'}</>
+                    }, {
+                      title: 'Email',
+                      key: 'c3',
+                      render: (_, owner) => <>{owner.email ?? '—'}</>
+                    }, {
+                      title: 'Start',
+                      key: 'c4',
+                      render: (_, owner) => <>{owner.startDate ?? ''}</>
+                    }, {
+                      title: 'End',
+                      key: 'c5',
+                      render: (_, owner) => <>{owner.endDate ?? ''}</>
+                    }]}
+                    dataSource={block.owners}
+                    rowKey={(_owner, i) => String(i)}
+                    pagination={false}
+                    size='small'
+                    scroll={{
+                      x: 'max-content'
+                    }}></Table>
                 </>
               )}
               {block.households.map((household) => (
@@ -241,57 +306,83 @@ export default function ResidencyProfilePage() {
                     {household.phoneNumber ? `Phone: ${household.phoneNumber} · ` : ''}
                     {household.email ? `Email: ${household.email}` : ''}
                   </p>
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Full name</th><th>Birth year</th><th>Gender</th><th>Head</th>
-                        <th>Status at end</th><th>Planned end</th><th>Departure</th><th>Changes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {household.members.map((member) => (
-                        <tr key={member.residentId}>
-                          <td>{member.fullName}</td>
-                          <td>{member.birthYear ?? ''}</td>
-                          <td>{member.gender ?? ''}</td>
-                          <td>{member.head ? 'Yes' : 'No'}</td>
-                          <td>{member.statusAtEnd ?? ''}</td>
-                          <td>{member.plannedEndDate ?? member.currentTemporaryStart ?? ''}</td>
-                          <td>{member.departureChange ? `${member.departureChange} (${member.departureDate ?? ''})` : ''}</td>
-                          <td>
-                            {(member.changes ?? []).map((change, i) => (
-                              <div key={i}>
-                                {change.changeType} ({change.startDate ?? ''} - {change.endDate ?? ''})
-                                {form.includeChangeReason && change.reason ? ` · ${change.reason}` : ''}
-                              </div>
-                            ))}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <Table
+                    columns={[{
+                      title: 'Full name',
+                      key: 'c0',
+                      render: (_, member) => <>{member.fullName}</>
+                    }, {
+                      title: 'Birth year',
+                      key: 'c1',
+                      render: (_, member) => <>{member.birthYear ?? ''}</>
+                    }, {
+                      title: 'Gender',
+                      key: 'c2',
+                      render: (_, member) => <>{member.gender ?? ''}</>
+                    }, {
+                      title: 'Head',
+                      key: 'c3',
+                      render: (_, member) => <>{member.head ? 'Yes' : 'No'}</>
+                    }, {
+                      title: 'Status at end',
+                      key: 'c4',
+                      render: (_, member) => <>{member.statusAtEnd ?? ''}</>
+                    }, {
+                      title: 'Planned end',
+                      key: 'c5',
+                      render: (_, member) => <>{member.plannedEndDate ?? member.currentTemporaryStart ?? ''}</>
+                    }, {
+                      title: 'Departure',
+                      key: 'c6',
+                      render: (_, member) => <>{member.departureChange ? `${member.departureChange} (${member.departureDate ?? ''})` : ''}</>
+                    }, {
+                      title: 'Changes',
+                      key: 'c7',
+
+                      render: (_, member) => <>
+                        {(member.changes ?? []).map((change, i) => (
+                          <div key={i}>
+                            {change.changeType} ({change.startDate ?? ''} - {change.endDate ?? ''})
+                            {form.includeChangeReason && change.reason ? ` · ${change.reason}` : ''}
+                          </div>
+                        ))}
+                      </>
+                    }]}
+                    dataSource={household.members}
+                    rowKey={(member) => String(member.residentId ?? '')}
+                    pagination={false}
+                    size='small'
+                    scroll={{
+                      x: 'max-content'
+                    }}></Table>
                 </div>
               ))}
-            </div>
+            </Card>
           ))}
 
-          <div className="pager">
+          <div style={{
+            display: 'flex',
+            gap: 10,
+            alignItems: 'center',
+            marginTop: 12,
+            fontSize: 14
+          }}>
             <Field label="Page size">
-              <select value={pageSize} onChange={(e) => void onPageSizeChange(Number(e.target.value))}>
+              <AppSelect value={pageSize} onChange={(e) => void onPageSizeChange(Number(e.target.value))}>
                 {[5, 10, 20].map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+              </AppSelect>
             </Field>
-            <button className="btn small secondary" type="button" disabled={page === 0} onClick={() => void onPageChange(page - 1)}>Previous</button>
+            <Button disabled={page === 0} onClick={() => void onPageChange(page - 1)} htmlType='button' size='small'>Previous</Button>
             <span>Page {page + 1} · {profile.apartmentCount} apartments total</span>
-            <button
-              className="btn small secondary" type="button"
-              disabled={(page + 1) * pageSize >= profile.apartmentCount}
-              onClick={() => void onPageChange(page + 1)}
+            <Button
+              disabled={(page + 1) * pageSize >= profile.apartmentCount} onClick={() => void onPageChange(page + 1)}
+              htmlType='button'
+              size='small'
             >
               Next
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

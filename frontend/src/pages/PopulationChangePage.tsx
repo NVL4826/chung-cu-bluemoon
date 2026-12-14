@@ -4,9 +4,10 @@ import { householdService, residentService } from '../services/household.service
 import { errorMessage } from '../services/api';
 import type { Household, PopulationChange, Resident } from '../types/domain';
 import { CHANGE_TYPES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
 const HEAD_DEPARTURE_TYPES = ['MOVE_OUT', 'DEATH'];
 
 export default function PopulationChangePage() {
@@ -143,91 +144,135 @@ export default function PopulationChangePage() {
 
   return (
     <div>
-      <h1 className="page-title">Population Changes</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
-      <div className="panel">
-        <h2>New request</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Population Changes</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>New request</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Resident">
-            <select value={form.residentId} onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
+            <AppSelect value={form.residentId} onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
               {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Type">
-            <select value={form.changeType} onChange={(e) => setForm({ ...form, changeType: e.target.value as PopulationChangeRequest['changeType'] })}>
+            <AppSelect value={form.changeType} onChange={(e) => setForm({ ...form, changeType: e.target.value as PopulationChangeRequest['changeType'] })}>
               {CHANGE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Start date">
-            <input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
+            <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
           </Field>
           <Field label="End date">
-            <input type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
+            <Input type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </Field>
           <Field label="Reason">
-            <input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+            <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
           </Field>
           <Field label="Destination address">
-            <input value={form.destinationAddress} onChange={(e) => setForm({ ...form, destinationAddress: e.target.value })} />
+            <Input value={form.destinationAddress} onChange={(e) => setForm({ ...form, destinationAddress: e.target.value })} />
           </Field>
           <Field label="Source address">
-            <input value={form.sourceAddress} onChange={(e) => setForm({ ...form, sourceAddress: e.target.value })} />
+            <Input value={form.sourceAddress} onChange={(e) => setForm({ ...form, sourceAddress: e.target.value })} />
           </Field>
           {needsHeadDecision && (
             <>
               <Field label="New head of household">
-                <select
+                <AppSelect
                   value={headSuccessor.newHeadResidentId}
                   onChange={(e) => setHeadSuccessor({ ...headSuccessor, newHeadResidentId: Number(e.target.value) })}
                 >
                   <option value={0}>Select new head</option>
                   {headCandidates.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-                </select>
+                </AppSelect>
               </Field>
-              <label className="checkbox-row">
-                <input
-                  type="checkbox" checked={headSuccessor.endHousehold}
-                  onChange={(e) => setHeadSuccessor({ ...headSuccessor, endHousehold: e.target.checked })}
-                />
-                End the household instead
-              </label>
+              <Checkbox
+                checked={headSuccessor.endHousehold}
+                onChange={(e) => setHeadSuccessor({ ...headSuccessor, endHousehold: e.target.checked })}>End the household instead
+                              </Checkbox>
             </>
           )}
-          <button className="btn" type="submit">Submit request</button>
+          <Button htmlType='submit' type='primary'>Submit request</Button>
         </form>
-      </div>
+      </Card>
 
       {extendTarget && (
-        <div className="panel">
-          <h2>Extend temporary residence — {extendTarget.residentName ?? extendTarget.residentId}</h2>
-          <p className="empty">
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Extend temporary residence — {extendTarget.residentName ?? extendTarget.residentId}</Typography.Title>
+          <Typography.Text type='secondary'>
             Only within the 15-day window before the expected end date ({extendTarget.expectedEndDate ?? extendTarget.endDate ?? '—'});
             the new end date must be later and no more than 2 years after it.
-          </p>
-          <form className="form-grid" onSubmit={onExtend}>
+          </Typography.Text>
+          <form onSubmit={onExtend} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="New end date">
-              <input type="date" value={extendEndDate} onChange={(e) => setExtendEndDate(e.target.value)} required />
+              <Input type="date" value={extendEndDate} onChange={(e) => setExtendEndDate(e.target.value)} required />
             </Field>
-            <button className="btn" type="submit">Confirm extension</button>
-            <button className="btn secondary" type="button" onClick={() => setExtendTarget(null)}>Cancel</button>
+            <Button htmlType='submit' type='primary'>Confirm extension</Button>
+            <Button onClick={() => setExtendTarget(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
-      <div className="panel">
-        <div className="toolbar">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
           <Field label="Filter by resident">
-            <select value={filterResidentId} onChange={(e) => void applyResidentFilter(Number(e.target.value))}>
+            <AppSelect value={filterResidentId} onChange={(e) => void applyResidentFilter(Number(e.target.value))}>
               <option value={0}>All residents</option>
               {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter by household">
-            <select value={filterHouseholdId} onChange={(e) => void applyHouseholdFilter(Number(e.target.value))}>
+            <AppSelect value={filterHouseholdId} onChange={(e) => void applyHouseholdFilter(Number(e.target.value))}>
               <option value={0}>All households</option>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
         </div>
         <ResourceTable
@@ -242,23 +287,30 @@ export default function PopulationChangePage() {
           rows={items}
           extraActions={(row) => (
             <>
-              <button type="button" className="btn small secondary" onClick={() => void onView(row)}>View</button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View</Button>
               {row.changeType === 'TEMPORARY_RESIDENCE' && (
-                <button
-                  type="button" className="btn small"
+                <Button
                   onClick={() => { setExtendTarget(row); setExtendEndDate(''); }}
-                >
+                  htmlType='button'
+                  size='small'
+                  type='primary'>
                   Extend stay
-                </button>
+                </Button>
               )}
             </>
           )}
         />
-      </div>
+      </Card>
 
       {selectedDetail && (
-        <div className="panel">
-          <h2>Detail — {selectedDetail.changeType}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Detail — {selectedDetail.changeType}</Typography.Title>
           <p>
             Resident: {selectedDetail.residentName ?? selectedDetail.residentId} · Household:{' '}
             {selectedDetail.householdCode ?? selectedDetail.householdId} · Apartment:{' '}
@@ -267,7 +319,7 @@ export default function PopulationChangePage() {
             Destination: {selectedDetail.destinationAddress ?? '—'} · Source: {selectedDetail.sourceAddress ?? '—'} ·
             Recorded by: {selectedDetail.createdBy ?? '—'}
           </p>
-        </div>
+        </Card>
       )}
     </div>
   );

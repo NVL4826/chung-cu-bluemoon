@@ -4,8 +4,10 @@ import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
 import type { Household, UtilityBill } from '../types/domain';
 import { UTILITY_TYPES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography } from 'antd';
 
 export default function UtilityBillPage() {
   const [items, setItems] = useState<UtilityBill[]>([]);
@@ -55,31 +57,55 @@ export default function UtilityBillPage() {
 
   return (
     <div>
-      <h1 className="page-title">Utility Bills</h1>
-      {error && <div className="error-box">{error}</div>}
-      <div className="panel">
-        <h2>{editingId === null ? 'Create bill' : 'Edit bill'}</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Utility Bills</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Create bill' : 'Edit bill'}</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Household">
-            <select value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+            <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Month (yyyy-MM)">
-            <input placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} required />
+            <Input placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} required />
           </Field>
           <Field label="Type">
-            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as UtilityBillRequest['type'] })}>
+            <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as UtilityBillRequest['type'] })}>
               {UTILITY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Amount">
-            <input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} required />
+            <Input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} required />
           </Field>
-          <button className="btn" type="submit">{editingId === null ? 'Create' : 'Save changes'}</button>
+          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
         </form>
-      </div>
-      <div className="panel">
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           columns={[
             { key: 'householdId', label: 'Household ID' },
@@ -103,15 +129,16 @@ export default function UtilityBillPage() {
             }
           }}
           extraActions={(row) => !row.isPaid ? (
-            <button
-              type="button" className="btn small"
+            <Button
               onClick={() => utilityBillService.markPaid(row.id).then(reload).catch((err) => setError(errorMessage(err)))}
-            >
+              htmlType='button'
+              size='small'
+              type='primary'>
               Mark paid
-            </button>
+            </Button>
           ) : null}
         />
-      </div>
+      </Card>
     </div>
   );
 }

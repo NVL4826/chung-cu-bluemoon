@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import VehiclePage from '../pages/VehiclePage';
 import { parkingSlotService, vehicleService } from '../services/vehicle.service';
 import { householdService } from '../services/household.service';
@@ -75,7 +76,7 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
     expect(vehicleService.search).toHaveBeenCalled();
     expect(vehicleService.list).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText('Filter status'), 'PENDING_VERIFICATION');
+    await pickByLabel(user, 'Filter status', 'Pending verification');
     await user.type(screen.getByLabelText('Apartment number'), '101');
     await user.click(screen.getByRole('button', { name: 'Search vehicles' }));
 
@@ -110,7 +111,7 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
     );
 
     await user.click((await screen.findAllByRole('button', { name: 'Verify' }))[0]);
-    await user.selectOptions(screen.getByLabelText('Verification decision'), 'rejected');
+    await pickByLabel(user, 'Verification decision', 'Rejected');
     await user.type(screen.getByLabelText('Verification reason'), 'Plate mismatch');
     await user.click(screen.getByRole('button', { name: 'Confirm verification' }));
 
@@ -168,7 +169,7 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
     );
 
     await user.click(await screen.findByRole('button', { name: 'Assign parking slot' }));
-    await user.selectOptions(await screen.findByLabelText('Parking slot'), '6');
+    await pickByLabel(user, 'Parking slot', 'A02');
     await user.click(screen.getByRole('button', { name: 'Confirm assign slot' }));
 
     await waitFor(() => expect(vehicleService.assignSlot).toHaveBeenCalledWith(3, 6));

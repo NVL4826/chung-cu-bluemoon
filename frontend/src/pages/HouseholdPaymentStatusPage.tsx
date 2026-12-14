@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { feeBatchService, householdPaymentStatusService } from '../services/paymentStatus.service';
 import { errorMessage } from '../services/api';
+
 import type {
   FeeBatch,
   HouseholdAggregateStatus,
@@ -9,9 +10,11 @@ import type {
   HouseholdPaymentStatusRow,
   UnfinishedQrTransaction,
 } from '../types/domain';
+
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Input, Typography, Table, Checkbox } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 export function householdStatusLabel(status: HouseholdAggregateStatus): string {
@@ -129,46 +132,68 @@ export default function HouseholdPaymentStatusPage() {
 
   return (
     <div>
-      <h1 className="page-title">Household payment status by fee batch</h1>
-      {error && <div className="error-box">{error}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Household payment status by fee batch</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
 
-      <div className="panel">
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Fee batch">
-            <select value={batchId} onChange={(e) => setBatchId(Number(e.target.value))}>
+            <AppSelect value={batchId} onChange={(e) => setBatchId(Number(e.target.value))}>
               {batches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}{b.period ? ` (${b.period})` : ''} — {b.status}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Household (apartment / head of household)">
-            <input
+            <Input
               placeholder="101 or Nguyen Van A"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
             />
           </Field>
           <Field label="Aggregate status">
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <AppSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">All</option>
               <option value="NOT_PAID">Nothing paid</option>
               <option value="PARTIALLY_PAID">Partially paid</option>
               <option value="PAID">Paid in full</option>
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="button" onClick={() => void loadStatus()}>Search</button>
+          <Button onClick={() => void loadStatus()} htmlType='button' type='primary'>Search</Button>
         </div>
-        <div className="form-grid">
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Cutoff date (ngày chốt)">
-            <input type="date" value={cutoffDate} onChange={(e) => setCutoffDate(e.target.value)} />
+            <Input type="date" value={cutoffDate} onChange={(e) => setCutoffDate(e.target.value)} />
           </Field>
-          <label className="field">
-            <input type="checkbox" checked={overdueScope} onChange={(e) => setOverdueScope(e.target.checked)} />{' '}
+          <Checkbox checked={overdueScope} onChange={(e) => setOverdueScope(e.target.checked)}>
             Judge overdue as at cutoff date
-          </label>
-          <button className="btn" type="button" onClick={() => void loadCounts()}>Load household counts</button>
+          </Checkbox>
+          <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>Load household counts</Button>
         </div>
         {counts && (
           <p>
@@ -180,7 +205,7 @@ export default function HouseholdPaymentStatusPage() {
             {counts.unpaidNotOverdue ?? '—'}
           </p>
         )}
-        {viewedAt && <p className="empty">Data as at {viewedAt}</p>}
+        {viewedAt && <Typography.Text type='secondary'>Data as at {viewedAt}</Typography.Text>}
 
         <ResourceTable
           columns={[
@@ -194,123 +219,170 @@ export default function HouseholdPaymentStatusPage() {
           ]}
           rows={rows}
           extraActions={(row) => (
-            <button type="button" className="btn small" onClick={() => void loadDetail(row.householdId)}>
+            <Button
+              onClick={() => void loadDetail(row.householdId)}
+              htmlType='button'
+              size='small'
+              type='primary'>
               View
-            </button>
+            </Button>
           )}
         />
-      </div>
+      </Card>
 
       {detail && (
-        <div className="panel">
-          <h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>
             {detail.apartmentNumber} — {detail.headName}
-          </h2>
+          </Typography.Title>
           <p>
             Required: {vnd(detail.requiredVnd)} · Paid: {vnd(detail.paidVnd)} · Outstanding:{' '}
             {vnd(detail.outstandingVnd)} · {householdStatusLabel(detail.status)} · Invoice:{' '}
             {invoiceStatusLabel(detail.invoiceStatus)}
           </p>
 
-          <h3>Fee items</h3>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Fee type</th>
-                <th>Required</th>
-                <th>Due date</th>
-                <th>Status</th>
-                <th>Latest effective payment</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.items.map((item) => (
-                <tr key={item.feeCollectionId}>
-                  <td>{item.feeTypeName}</td>
-                  <td>{vnd(item.requiredVnd)}</td>
-                  <td>{item.dueDate ?? '—'}</td>
-                  <td>
-                    {item.status === 'REPLACED'
-                      ? 'Replaced'
-                      : item.status === 'PAID'
-                        ? 'Paid'
-                        : 'Unpaid'}
-                    {item.unfinishedQrTransactions.length > 0 && (
-                      <span> · QR transaction unfinished</span>
-                    )}
-                  </td>
-                  <td>
-                    {item.latestEffectivePayment
-                      ? `${item.latestEffectivePayment.method === 'QR' ? 'QR' : 'Cash'} · ${formatDateTime(item.latestEffectivePayment.recordedAt)} · ${
-                          item.latestEffectivePayment.method === 'QR'
-                            ? item.latestEffectivePayment.gatewayTxCode ?? '—'
-                            : item.latestEffectivePayment.recordedBy ?? '—'
-                        }`
-                      : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Fee items</Typography.Title>
+          <Table
+            columns={[{
+              title: 'Fee type',
+              key: 'c0',
+              render: (_, item) => <>{item.feeTypeName}</>
+            }, {
+              title: 'Required',
+              key: 'c1',
+              render: (_, item) => <>{vnd(item.requiredVnd)}</>
+            }, {
+              title: 'Due date',
+              key: 'c2',
+              render: (_, item) => <>{item.dueDate ?? '—'}</>
+            }, {
+              title: 'Status',
+              key: 'c3',
+
+              render: (_, item) => <>
+                {item.status === 'REPLACED'
+                  ? 'Replaced'
+                  : item.status === 'PAID'
+                    ? 'Paid'
+                    : 'Unpaid'}
+                {item.unfinishedQrTransactions.length > 0 && (
+                  <span> · QR transaction unfinished</span>
+                )}
+              </>
+            }, {
+              title: 'Latest effective payment',
+              key: 'c4',
+
+              render: (_, item) => <>
+                {item.latestEffectivePayment
+                  ? `${item.latestEffectivePayment.method === 'QR' ? 'QR' : 'Cash'} · ${formatDateTime(item.latestEffectivePayment.recordedAt)} · ${
+                      item.latestEffectivePayment.method === 'QR'
+                        ? item.latestEffectivePayment.gatewayTxCode ?? '—'
+                        : item.latestEffectivePayment.recordedBy ?? '—'
+                    }`
+                  : '—'}
+              </>
+            }]}
+            dataSource={detail.items}
+            rowKey={(item, _idx) => item.feeCollectionId}
+            pagination={false}
+            size='small'
+            scroll={{
+              x: 'max-content'
+            }}></Table>
 
           {detail.unfinishedQrTransactions.length > 0 && (
             <>
-              <h3>Unfinished QR transactions</h3>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Gateway transaction code</th>
-                    <th>Created at</th>
-                    <th>Payment deadline (10 minutes)</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.unfinishedQrTransactions.map((qr) => (
-                    <tr key={qr.qrTransactionId}>
-                      <td>{qr.gatewayTxCode ?? '—'}</td>
-                      <td>{formatDateTime(qr.createdAt)}</td>
-                      <td>{formatDateTime(qr.expiresAt)}</td>
-                      <td>{vnd(qr.amountVnd)}</td>
-                      <td>{qrStatusLabel(qr.status)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Typography.Title
+                level={3}
+                style={{
+                  marginTop: 0
+                }}>Unfinished QR transactions</Typography.Title>
+              <Table
+                columns={[{
+                  title: 'Gateway transaction code',
+                  key: 'c0',
+                  render: (_, qr) => <>{qr.gatewayTxCode ?? '—'}</>
+                }, {
+                  title: 'Created at',
+                  key: 'c1',
+                  render: (_, qr) => <>{formatDateTime(qr.createdAt)}</>
+                }, {
+                  title: 'Payment deadline (10 minutes)',
+                  key: 'c2',
+                  render: (_, qr) => <>{formatDateTime(qr.expiresAt)}</>
+                }, {
+                  title: 'Amount',
+                  key: 'c3',
+                  render: (_, qr) => <>{vnd(qr.amountVnd)}</>
+                }, {
+                  title: 'Status',
+                  key: 'c4',
+                  render: (_, qr) => <>{qrStatusLabel(qr.status)}</>
+                }]}
+                dataSource={detail.unfinishedQrTransactions}
+                rowKey={(qr, _idx) => qr.qrTransactionId}
+                pagination={false}
+                size='small'
+                scroll={{
+                  x: 'max-content'
+                }}></Table>
             </>
           )}
 
-          <h3>Cancelled payment history</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Cancelled payment history</Typography.Title>
           {detail.cancelledPayments.length === 0 ? (
-            <p className="empty">No cancelled payments.</p>
+            <Typography.Text type='secondary'>No cancelled payments.</Typography.Text>
           ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Fee type</th>
-                  <th>Method</th>
-                  <th>Recorded at</th>
-                  <th>Cancellation reason</th>
-                  <th>Cancelled by</th>
-                  <th>Cancelled at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.cancelledPayments.map((p) => (
-                  <tr key={`${p.paymentId}-${p.feeCollectionId}`}>
-                    <td>{p.feeTypeName}</td>
-                    <td>{p.method === 'QR' ? 'QR' : 'Cash'}</td>
-                    <td>{formatDateTime(p.recordedAt)}</td>
-                    <td>{p.cancelReason ?? '—'}</td>
-                    <td>{p.cancelledBy ?? '—'}</td>
-                    <td>{formatDateTime(p.cancelledAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Table
+              columns={[{
+                title: 'Fee type',
+                key: 'c0',
+                render: (_, p) => <>{p.feeTypeName}</>
+              }, {
+                title: 'Method',
+                key: 'c1',
+                render: (_, p) => <>{p.method === 'QR' ? 'QR' : 'Cash'}</>
+              }, {
+                title: 'Recorded at',
+                key: 'c2',
+                render: (_, p) => <>{formatDateTime(p.recordedAt)}</>
+              }, {
+                title: 'Cancellation reason',
+                key: 'c3',
+                render: (_, p) => <>{p.cancelReason ?? '—'}</>
+              }, {
+                title: 'Cancelled by',
+                key: 'c4',
+                render: (_, p) => <>{p.cancelledBy ?? '—'}</>
+              }, {
+                title: 'Cancelled at',
+                key: 'c5',
+                render: (_, p) => <>{formatDateTime(p.cancelledAt)}</>
+              }]}
+              dataSource={detail.cancelledPayments}
+              rowKey={(p, _idx) => `${p.paymentId}-${p.feeCollectionId}`}
+              pagination={false}
+              size='small'
+              scroll={{
+                x: 'max-content'
+              }}></Table>
           )}
-        </div>
+        </Card>
       )}
     </div>
   );

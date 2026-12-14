@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { nv01StatisticsService } from '../services/nv01Statistics.service';
 import { errorMessage } from '../services/api';
+
 import type {
   ApartmentStatsCriterion,
   ApartmentStatsView,
@@ -8,7 +9,10 @@ import type {
   ResidentStatsScope,
   ResidentStatsView,
 } from '../types/domain';
+
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
+import { Alert, Button, Card, Table, Typography } from 'antd';
 
 export function residentValueLabel(criterion: ResidentStatsCriterion, value: string): string {
   if (criterion === 'AGE') {
@@ -115,13 +119,29 @@ export default function Nv01StatisticsPage() {
 
   return (
     <div>
-      <h1 className="page-title">Population Statistics</h1>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Population Statistics</Typography.Title>
 
-      <div className="panel">
-        <h2>Population by characteristic</h2>
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Population by characteristic</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Criterion">
-            <select
+            <AppSelect
               value={residentCriterion}
               onChange={(e) => setResidentCriterion(e.target.value as ResidentStatsCriterion)}
             >
@@ -130,10 +150,10 @@ export default function Nv01StatisticsPage() {
               </option>
               <option value="GENDER">Gender</option>
               <option value="RESIDENCY_STATUS">Residency status</option>
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Scope">
-            <select
+            <AppSelect
               value={residentScope}
               onChange={(e) => {
                 const scope = e.target.value as ResidentStatsScope;
@@ -146,49 +166,64 @@ export default function Nv01StatisticsPage() {
               <option value="RESIDING">Currently residing</option>
               <option value="ENDED">Residency ended</option>
               <option value="ALL">All</option>
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="button" onClick={() => void loadResidents()}>Run statistics</button>
+          <Button onClick={() => void loadResidents()} htmlType='button' type='primary'>Run statistics</Button>
         </div>
-        {residentError && <div className="error-box">{residentError}</div>}
+        {residentError && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={residentError}></Alert>}
         {residentView && (
           <>
-            <p className="empty">
+            <Typography.Text type='secondary'>
               Criterion: {residentView.criterion} · Scope: {residentView.scope} · Data as at {residentView.viewedAt}
-            </p>
-            {residentView.total === 0 && <p className="empty">No data in the selected scope.</p>}
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Value</th>
-                  <th>Residents</th>
-                  <th>Share</th>
-                </tr>
-              </thead>
-              <tbody>
-                {residentView.rows.map((row) => (
-                  <tr key={row.value}>
-                    <td>{residentValueLabel(residentView.criterion, row.value)}</td>
-                    <td>{row.count}</td>
-                    <td>{percent(row.percentage)}</td>
-                  </tr>
-                ))}
-                <tr>
-                  <td><strong>Total</strong></td>
-                  <td><strong>{residentView.total}</strong></td>
-                  <td>{residentView.total === 0 ? '' : '100.0%'}</td>
-                </tr>
-              </tbody>
-            </table>
+            </Typography.Text>
+            {residentView.total === 0 && <Typography.Text type='secondary'>No data in the selected scope.</Typography.Text>}
+            <Table
+              size="small"
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+              dataSource={residentView.rows}
+              rowKey={(row) => row.value}
+              columns={[
+                { title: 'Value', key: 'value', render: (_: unknown, row) => residentValueLabel(residentView.criterion, row.value) },
+                { title: 'Residents', key: 'count', render: (_: unknown, row) => row.count },
+                { title: 'Share', key: 'share', render: (_: unknown, row) => percent(row.percentage) },
+              ]}
+              summary={() => (
+                <Table.Summary>
+                  <Table.Summary.Row>
+                    <Table.Summary.Cell index={0}><strong>Total</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={1}><strong>{residentView.total}</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={2}>{residentView.total === 0 ? '' : '100.0%'}</Table.Summary.Cell>
+                  </Table.Summary.Row>
+                </Table.Summary>
+              )}
+            />
           </>
         )}
-      </div>
+      </Card>
 
-      <div className="panel">
-        <h2>Apartments by characteristic</h2>
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Apartments by characteristic</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Criterion">
-            <select
+            <AppSelect
               value={apartmentCriterion}
               onChange={(e) => setApartmentCriterion(e.target.value as ApartmentStatsCriterion)}
             >
@@ -196,45 +231,49 @@ export default function Nv01StatisticsPage() {
               <option value="FLOOR">Floor</option>
               <option value="TYPE">Apartment type</option>
               <option value="AREA">Area</option>
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="button" onClick={() => void loadApartments()}>Run statistics</button>
+          <Button onClick={() => void loadApartments()} htmlType='button' type='primary'>Run statistics</Button>
         </div>
-        {apartmentError && <div className="error-box">{apartmentError}</div>}
+        {apartmentError && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={apartmentError}></Alert>}
         {apartmentView && apartmentView.empty && (
-          <p className="empty">No apartment data yet. Add apartments first.</p>
+          <Typography.Text type='secondary'>No apartment data yet. Add apartments first.</Typography.Text>
         )}
         {apartmentView && !apartmentView.empty && (
           <>
-            <p className="empty">
+            <Typography.Text type='secondary'>
               Criterion: {apartmentView.criterion} · Data as at {apartmentView.viewedAt}
-            </p>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Value</th>
-                  <th>Apartments</th>
-                  <th>Share</th>
-                </tr>
-              </thead>
-              <tbody>
-                {apartmentView.rows.map((row) => (
-                  <tr key={row.value}>
-                    <td>{apartmentValueLabel(apartmentView.criterion, row.value)}</td>
-                    <td>{row.count}</td>
-                    <td>{percent(row.percentage)}</td>
-                  </tr>
-                ))}
-                <tr>
-                  <td><strong>Total</strong></td>
-                  <td><strong>{apartmentView.total}</strong></td>
-                  <td>100.0%</td>
-                </tr>
-              </tbody>
-            </table>
+            </Typography.Text>
+            <Table
+              size="small"
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+              dataSource={apartmentView.rows}
+              rowKey={(row) => row.value}
+              columns={[
+                { title: 'Value', key: 'value', render: (_: unknown, row) => apartmentValueLabel(apartmentView.criterion, row.value) },
+                { title: 'Apartments', key: 'count', render: (_: unknown, row) => row.count },
+                { title: 'Share', key: 'share', render: (_: unknown, row) => percent(row.percentage) },
+              ]}
+              summary={() => (
+                <Table.Summary>
+                  <Table.Summary.Row>
+                    <Table.Summary.Cell index={0}><strong>Total</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={1}><strong>{apartmentView.total}</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={2}>100.0%</Table.Summary.Cell>
+                  </Table.Summary.Row>
+                </Table.Summary>
+              )}
+            />
           </>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

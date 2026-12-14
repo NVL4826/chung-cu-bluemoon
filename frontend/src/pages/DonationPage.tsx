@@ -3,8 +3,10 @@ import { donationCampaignService, donationService, type DonationRequest } from '
 import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
 import type { Donation, DonationCampaign, Household } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
 
 export default function DonationPage() {
   const [items, setItems] = useState<Donation[]>([]);
@@ -146,85 +148,131 @@ export default function DonationPage() {
 
   return (
     <div>
-      <h1 className="page-title">Donations</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
-      <div className="panel">
-        <h2>{editingId === null ? 'Record donation' : 'Edit donation'}</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Donations</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Record donation' : 'Edit donation'}</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Household">
-            <select value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+            <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Campaign">
-            <select value={form.donationCampaignId} onChange={(e) => setForm({ ...form, donationCampaignId: Number(e.target.value) })} required>
+            <AppSelect value={form.donationCampaignId} onChange={(e) => setForm({ ...form, donationCampaignId: Number(e.target.value) })} required>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Amount">
-            <input type="number" step="1" min="0" value={form.amount} onChange={(e) => { setForm({ ...form, amount: Number(e.target.value) }); setAmountConfirmed(false); }} required />
+            <Input type="number" step="1" min="0" value={form.amount} onChange={(e) => { setForm({ ...form, amount: Number(e.target.value) }); setAmountConfirmed(false); }} required />
           </Field>
-          <label className="field">
-            <input
-              type="checkbox"
-              checked={amountConfirmed}
-              onChange={(e) => setAmountConfirmed(e.target.checked)}
-            />{' '}
+          <Checkbox
+            checked={amountConfirmed}
+            onChange={(e) => setAmountConfirmed(e.target.checked)}
+          >
             I confirm the donation amount of {Number(form.amount || 0).toLocaleString('vi-VN')} VND
-          </label>
+          </Checkbox>
           <Field label="Date">
-            <input type="date" value={form.donationDate ?? ''} onChange={(e) => setForm({ ...form, donationDate: e.target.value })} />
+            <Input type="date" value={form.donationDate ?? ''} onChange={(e) => setForm({ ...form, donationDate: e.target.value })} />
           </Field>
-          <button className="btn" type="submit" disabled={!amountConfirmed}>{editingId === null ? 'Create' : 'Save changes'}</button>
+          <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
         </form>
-      </div>
-      <div className="panel">
-        <h2>Register household for a campaign</h2>
-        <form className="form-grid" onSubmit={onRegister}>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Register household for a campaign</Typography.Title>
+        <form onSubmit={onRegister} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Register campaign">
-            <select value={registerForm.campaignId} onChange={(e) => setRegisterForm({ ...registerForm, campaignId: Number(e.target.value) })} required>
+            <AppSelect value={registerForm.campaignId} onChange={(e) => setRegisterForm({ ...registerForm, campaignId: Number(e.target.value) })} required>
               {openCampaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Register household">
-            <select value={registerForm.householdId} onChange={(e) => setRegisterForm({ ...registerForm, householdId: Number(e.target.value) })} required>
+            <AppSelect value={registerForm.householdId} onChange={(e) => setRegisterForm({ ...registerForm, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Registered amount">
-            <input
+            <Input
               type="number" step="1" min="0" value={registerForm.amountVnd}
               onChange={(e) => { setRegisterForm({ ...registerForm, amountVnd: e.target.value }); setRegisterAmountConfirmed(false); }}
               required
             />
           </Field>
-          <label className="field">
-            <input
-              type="checkbox"
-              checked={registerAmountConfirmed}
-              onChange={(e) => setRegisterAmountConfirmed(e.target.checked)}
-            />{' '}
+          <Checkbox
+            checked={registerAmountConfirmed}
+            onChange={(e) => setRegisterAmountConfirmed(e.target.checked)}
+          >
             I confirm the registered amount of {Number(registerForm.amountVnd || 0).toLocaleString('vi-VN')} VND
-          </label>
-          <button className="btn" type="submit" disabled={!registerAmountConfirmed}>Register household</button>
+          </Checkbox>
+          <Button disabled={!registerAmountConfirmed} htmlType='submit' type='primary'>Register household</Button>
         </form>
-      </div>
-      <div className="panel">
-        <h2>Registered but unpaid</h2>
-        <div className="form-grid">
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Registered but unpaid</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Unpaid campaign">
-            <select value={unpaidCampaignId} onChange={(e) => setUnpaidCampaignId(Number(e.target.value))}>
+            <AppSelect value={unpaidCampaignId} onChange={(e) => setUnpaidCampaignId(Number(e.target.value))}>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Unpaid apartment number">
-            <input value={unpaidFilters.apartmentNumber} onChange={(e) => setUnpaidFilters({ ...unpaidFilters, apartmentNumber: e.target.value })} />
+            <Input value={unpaidFilters.apartmentNumber} onChange={(e) => setUnpaidFilters({ ...unpaidFilters, apartmentNumber: e.target.value })} />
           </Field>
           <Field label="Unpaid head name">
-            <input value={unpaidFilters.headName} onChange={(e) => setUnpaidFilters({ ...unpaidFilters, headName: e.target.value })} />
+            <Input value={unpaidFilters.headName} onChange={(e) => setUnpaidFilters({ ...unpaidFilters, headName: e.target.value })} />
           </Field>
-          <button className="btn" type="button" onClick={() => void loadUnpaid()}>Load registered unpaid</button>
+          <Button onClick={() => void loadUnpaid()} htmlType='button' type='primary'>Load registered unpaid</Button>
         </div>
         <ResourceTable
           columns={[
@@ -237,13 +285,23 @@ export default function DonationPage() {
           rows={unpaidItems}
           extraActions={(row) => (
             <>
-              <button type="button" className="btn small" onClick={() => void payDonation(row.id)}>Record cash payment</button>
-              <button type="button" className="btn small danger" onClick={() => void cancelRegistration(row.id)}>Cancel registration</button>
+              <Button
+                onClick={() => void payDonation(row.id)}
+                htmlType='button'
+                size='small'
+                type='primary'>Record cash payment</Button>
+              <Button
+                onClick={() => void cancelRegistration(row.id)}
+                htmlType='button'
+                size='small'
+                danger>Cancel registration</Button>
             </>
           )}
         />
-      </div>
-      <div className="panel">
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           columns={[
             { key: 'householdCode', label: 'Household' },
@@ -272,12 +330,20 @@ export default function DonationPage() {
           }}
           extraActions={(row) => row.registrationStatus === 'REGISTERED' ? (
             <>
-              <button type="button" className="btn small" onClick={() => void payDonation(row.id)}>Record cash payment</button>
-              <button type="button" className="btn small danger" onClick={() => void cancelRegistration(row.id)}>Cancel registration</button>
+              <Button
+                onClick={() => void payDonation(row.id)}
+                htmlType='button'
+                size='small'
+                type='primary'>Record cash payment</Button>
+              <Button
+                onClick={() => void cancelRegistration(row.id)}
+                htmlType='button'
+                size='small'
+                danger>Cancel registration</Button>
             </>
           ) : null}
         />
-      </div>
+      </Card>
     </div>
   );
 }

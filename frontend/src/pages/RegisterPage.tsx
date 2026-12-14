@@ -1,33 +1,41 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { Alert, Button, Card, Flex, Form, Input, Typography } from 'antd';
 import { authService } from '../services/auth.service';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../services/api';
-import Field from '../components/Field';
+
+interface RegisterValues {
+  username: string;
+  password: string;
+  email: string;
+  name: string;
+  phoneNumber: string;
+  birthYear: string;
+  apartmentNumber: string;
+}
 
 export default function RegisterPage() {
-  const [form, setForm] = useState({ username: '', password: '', email: '', name: '', phoneNumber: '', birthYear: '', apartmentNumber: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onFinish(values: RegisterValues) {
     setBusy(true);
     setError(null);
     try {
       const response = await authService.register({
-        username: form.username,
-        password: form.password,
-        email: form.email,
-        name: form.name,
-        phoneNumber: form.phoneNumber,
-        birthYear: Number(form.birthYear),
-        apartmentNumber: form.apartmentNumber,
+        username: values.username,
+        password: values.password,
+        email: values.email,
+        name: values.name,
+        phoneNumber: values.phoneNumber,
+        birthYear: Number(values.birthYear),
+        apartmentNumber: values.apartmentNumber,
       });
       if (response.token) {
-        login(form.username, response.token);
+        login(values.username, response.token);
         navigate('/dashboard');
       } else {
         navigate('/login');
@@ -39,38 +47,44 @@ export default function RegisterPage() {
     }
   }
 
+  const required = (label: string) => [{ required: true, message: label }];
+
   return (
-    <div className="auth-wrap">
-      <form className="auth-card" onSubmit={onSubmit}>
-        <h1>Create account</h1>
-        {error && <div className="error-box">{error}</div>}
-        <Field label="Username">
-          <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
-        </Field>
-        <Field label="Password">
-          <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-        </Field>
-        <Field label="Email">
-          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-        </Field>
-        <Field label="Full name">
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-        </Field>
-        <Field label="Phone number">
-          <input value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} required />
-        </Field>
-        <Field label="Birth year">
-          <input type="number" min="1900" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} required />
-        </Field>
-        <Field label="Apartment number">
-          <input value={form.apartmentNumber} onChange={(e) => setForm({ ...form, apartmentNumber: e.target.value })} required />
-        </Field>
-        <button className="btn" type="submit" disabled={busy}>Register</button>
-        <div className="links">
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Card style={{ width: 'min(420px, 92vw)' }}>
+        <Typography.Title level={1} style={{ marginTop: 0 }}>Create account</Typography.Title>
+        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} message={error} />}
+        <Form layout="vertical" onFinish={(values) => void onFinish(values)}>
+          <Form.Item label="Username" name="username" rules={required('Username')}>
+            <Input autoComplete="username" />
+          </Form.Item>
+          <Form.Item label="Password" name="password" rules={required('Password')}>
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item label="Email" name="email" rules={required('Email')}>
+            <Input type="email" autoComplete="email" />
+          </Form.Item>
+          <Form.Item label="Full name" name="name" rules={required('Full name')}>
+            <Input autoComplete="name" />
+          </Form.Item>
+          <Form.Item label="Phone number" name="phoneNumber" rules={required('Phone number')}>
+            <Input autoComplete="tel" />
+          </Form.Item>
+          <Form.Item label="Birth year" name="birthYear" rules={required('Birth year')}>
+            <Input type="number" min="1900" />
+          </Form.Item>
+          <Form.Item label="Apartment number" name="apartmentNumber" rules={required('Apartment number')}>
+            <Input />
+          </Form.Item>
+          <Form.Item>
+            <Button block type="primary" htmlType="submit" loading={busy}>Register</Button>
+          </Form.Item>
+        </Form>
+        <Flex justify="space-between">
           <span>Already registered?</span>
           <Link to="/login">Sign in</Link>
-        </div>
-      </form>
+        </Flex>
+      </Card>
     </div>
   );
 }

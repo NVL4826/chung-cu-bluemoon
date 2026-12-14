@@ -4,9 +4,10 @@ import { feeTypeService } from '../services/fee.service';
 import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
 import type { FeeBatch, FeeBatchPreview, FeeType, Household } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Input, Typography } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 interface OnBehalfRowForm {
@@ -163,39 +164,78 @@ export default function FeeBatchPage() {
 
   return (
     <div>
-      <h1 className="page-title">Fee Batches</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Fee Batches</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>{editingId === null ? 'New fee batch draft' : 'Edit fee batch draft'}</h2>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'New fee batch draft' : 'Edit fee batch draft'}</Typography.Title>
         <form onSubmit={onSubmit}>
-          <div className="form-grid">
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Name">
-              <input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </Field>
             <Field label="Description">
-              <input value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              <Input value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </Field>
             <Field label="Period">
-              <input type="month" value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} required />
+              <Input type="month" value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} required />
             </Field>
             <Field label="Due date">
-              <input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+              <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
             </Field>
           </div>
 
-          <h3>Fee types</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Fee types</Typography.Title>
           {typeRows.map((row, rowIndex) => {
             const feeType = feeTypes.find((t) => t.id === row.feeTypeId);
             const options = feeTypes.filter(
               (t) => t.id === row.feeTypeId || !typeRows.some((r, i) => i !== rowIndex && r.feeTypeId === t.id),
             );
             return (
-              <div key={rowIndex} className="panel">
-                <div className="form-grid">
+              <Card key={rowIndex} style={{
+                marginBottom: 18
+              }}>
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                  gap: 12,
+                  alignItems: 'end'
+                }}>
                   <Field label="Fee type">
-                    <select
+                    <AppSelect
                       value={row.feeTypeId}
                       onChange={(e) => updateRow(rowIndex, { feeTypeId: Number(e.target.value) })}
                       required
@@ -204,39 +244,45 @@ export default function FeeBatchPage() {
                       {options.map((t) => (
                         <option key={t.id} value={t.id}>{t.name}{t.active ? '' : ' (stopped)'}</option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </Field>
                   {feeType?.calculationType === 'PER_AREA' && (
                     <Field label="Unit price (VND)">
-                      <input type="number" min="0" step="1" value={row.unitPriceVnd}
+                      <Input type="number" min="0" step="1" value={row.unitPriceVnd}
                         onChange={(e) => updateRow(rowIndex, { unitPriceVnd: e.target.value })} />
                     </Field>
                   )}
                   {feeType?.calculationType === 'PER_VEHICLE' && (
                     <>
                       <Field label="Motorbike price (VND)">
-                        <input type="number" min="0" step="1" value={row.motorbikePriceVnd}
+                        <Input type="number" min="0" step="1" value={row.motorbikePriceVnd}
                           onChange={(e) => updateRow(rowIndex, { motorbikePriceVnd: e.target.value })} />
                       </Field>
                       <Field label="Car price (VND)">
-                        <input type="number" min="0" step="1" value={row.carPriceVnd}
+                        <Input type="number" min="0" step="1" value={row.carPriceVnd}
                           onChange={(e) => updateRow(rowIndex, { carPriceVnd: e.target.value })} />
                       </Field>
                     </>
                   )}
-                  <button
-                    type="button" className="btn small danger"
+                  <Button
                     onClick={() => setTypeRows((rows) => rows.filter((_, i) => i !== rowIndex))}
-                  >
+                    htmlType='button'
+                    size='small'
+                    danger>
                     Remove fee type
-                  </button>
+                  </Button>
                 </div>
                 {feeType?.calculationType === 'COLLECTION_ON_BEHALF' && (
                   <div>
                     {row.onBehalfAmounts.map((amount, amountIndex) => (
-                      <div key={amountIndex} className="form-grid">
+                      <div key={amountIndex} style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                        gap: 12,
+                        alignItems: 'end'
+                      }}>
                         <Field label="Household">
-                          <select
+                          <AppSelect
                             value={amount.householdId}
                             onChange={(e) => updateOnBehalf(rowIndex, amountIndex, { householdId: Number(e.target.value) })}
                             required
@@ -247,60 +293,74 @@ export default function FeeBatchPage() {
                                 {h.householdCode}{h.apartmentNumber ? ` (${h.apartmentNumber})` : ''}
                               </option>
                             ))}
-                          </select>
+                          </AppSelect>
                         </Field>
                         <Field label="Amount (VND)">
-                          <input type="number" min="0" step="1" value={amount.amountVnd}
+                          <Input type="number" min="0" step="1" value={amount.amountVnd}
                             onChange={(e) => updateOnBehalf(rowIndex, amountIndex, { amountVnd: e.target.value })} required />
                         </Field>
-                        <button
-                          type="button" className="btn small danger"
+                        <Button
                           onClick={() => setTypeRows((rows) => rows.map((r, i) => (i !== rowIndex ? r : {
                             ...r,
                             onBehalfAmounts: r.onBehalfAmounts.filter((_, j) => j !== amountIndex),
                           })))}
-                        >
+                          htmlType='button'
+                          size='small'
+                          danger>
                           Remove household amount
-                        </button>
+                        </Button>
                       </div>
                     ))}
-                    <button
-                      type="button" className="btn small secondary"
+                    <Button
                       onClick={() => updateRow(rowIndex, {
                         onBehalfAmounts: [...row.onBehalfAmounts, { householdId: 0, amountVnd: '' }],
-                      })}
+                      })} htmlType='button'
+                      size='small'
                     >
                       Add household amount
-                    </button>
+                    </Button>
                   </div>
                 )}
-              </div>
+              </Card>
             );
           })}
-          <div className="toolbar">
-            <button
-              type="button" className="btn secondary"
+          <div style={{
+            display: 'flex',
+            gap: 10,
+            alignItems: 'center',
+            marginBottom: 12,
+            flexWrap: 'wrap'
+          }}>
+            <Button
               onClick={() => setTypeRows((rows) => [...rows, emptyTypeRow])}
-            >
+              htmlType='button'>
               Add fee type
-            </button>
-            <button className="btn" type="submit">
+            </Button>
+            <Button htmlType='submit' type='primary'>
               {editingId === null ? 'Create fee batch' : 'Save changes'}
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
+      </Card>
 
-      <div className="panel">
-        <div className="toolbar">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
           <Field label="Status">
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <AppSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">All statuses</option>
               <option value="DRAFT">Draft</option>
               <option value="ISSUED">Issued</option>
               <option value="CLOSED">Closed</option>
               <option value="DRAFT_CANCELLED">Draft cancelled</option>
-            </select>
+            </AppSelect>
           </Field>
         </div>
         <ResourceTable
@@ -325,38 +385,68 @@ export default function FeeBatchPage() {
             <>
               {row.status === 'DRAFT' && (
                 <>
-                  <button type="button" className="btn small" onClick={() => startEdit(row)}>Edit</button>
-                  <button type="button" className="btn small secondary" onClick={() => void loadPreview(row.id)}>Preview</button>
-                  <button type="button" className="btn small" onClick={() => void runAction(feeBatchService.issue, row.id, 'Fee batch issued.')}>Issue</button>
-                  <button type="button" className="btn small danger" onClick={() => void runAction(feeBatchService.cancelDraft, row.id, 'Fee batch draft cancelled.')}>Cancel draft</button>
+                  <Button
+                    onClick={() => startEdit(row)}
+                    htmlType='button'
+                    size='small'
+                    type='primary'>Edit</Button>
+                  <Button onClick={() => void loadPreview(row.id)} htmlType='button' size='small'>Preview</Button>
+                  <Button
+                    onClick={() => void runAction(feeBatchService.issue, row.id, 'Fee batch issued.')}
+                    htmlType='button'
+                    size='small'
+                    type='primary'>Issue</Button>
+                  <Button
+                    onClick={() => void runAction(feeBatchService.cancelDraft, row.id, 'Fee batch draft cancelled.')}
+                    htmlType='button'
+                    size='small'
+                    danger>Cancel draft</Button>
                 </>
               )}
               {row.status === 'ISSUED' && (
                 <>
-                  <button type="button" className="btn small" onClick={() => void runAction(feeBatchService.close, row.id, 'Fee batch closed.')}>Close</button>
-                  <button type="button" className="btn small secondary" onClick={() => void runAction(feeBatchService.replace, row.id, 'Replacement draft created.')}>Replace</button>
+                  <Button
+                    onClick={() => void runAction(feeBatchService.close, row.id, 'Fee batch closed.')}
+                    htmlType='button'
+                    size='small'
+                    type='primary'>Close</Button>
+                  <Button onClick={() => void runAction(feeBatchService.replace, row.id, 'Replacement draft created.')} htmlType='button' size='small'>Replace</Button>
                 </>
               )}
               {row.status === 'CLOSED' && (
-                <button type="button" className="btn small secondary" onClick={() => void runAction(feeBatchService.replace, row.id, 'Replacement draft created.')}>Replace</button>
+                <Button onClick={() => void runAction(feeBatchService.replace, row.id, 'Replacement draft created.')} htmlType='button' size='small'>Replace</Button>
               )}
             </>
           )}
         />
-      </div>
+      </Card>
 
       {preview && (
-        <div className="panel">
-          <h2>Issue preview</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Issue preview</Typography.Title>
           <p>
             Total: {vnd(preview.totalAmountVnd)} · Households: {preview.householdCount}
           </p>
           {preview.conflicts.length > 0 && (
-            <div className="error-box">
-              {preview.conflicts.map((conflict) => <p key={conflict}>{conflict}</p>)}
-            </div>
+            <Alert
+              type='error'
+              showIcon
+              style={{
+                marginBottom: 14
+              }}
+              message={preview.conflicts.map((conflict) => <p key={conflict}>{conflict}</p>)}></Alert>
           )}
-          <h3>Fee items to generate</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Fee items to generate</Typography.Title>
           <ResourceTable
             columns={[
               { key: 'householdCode', label: 'Household' },
@@ -367,7 +457,11 @@ export default function FeeBatchPage() {
             ]}
             rows={preview.rows}
           />
-          <h3>Skipped</h3>
+          <Typography.Title
+            level={3}
+            style={{
+              marginTop: 0
+            }}>Skipped</Typography.Title>
           <ResourceTable
             columns={[
               { key: 'householdCode', label: 'Household' },
@@ -377,13 +471,13 @@ export default function FeeBatchPage() {
             ]}
             rows={preview.skipped}
           />
-          <button
-            type="button" className="btn"
-            onClick={() => void runAction(feeBatchService.issue, preview.feeBatchId, 'Fee batch issued.')}
+          <Button
+            onClick={() => void runAction(feeBatchService.issue, preview.feeBatchId, 'Fee batch issued.')} htmlType='button'
+            type='primary'
           >
             Issue this batch
-          </button>
-        </div>
+          </Button>
+        </Card>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import NotificationsPage from '../pages/NotificationsPage';
 import { notificationService } from '../services/notification.service';
 import { TOKEN_KEY } from '../services/api';
@@ -76,8 +77,8 @@ describe('NotificationsPage (UC051-053)', () => {
 
     await user.type(screen.getByLabelText('Notification title'), 'Elevator check');
     await user.type(screen.getByLabelText('Notification content'), 'Elevator B inspected Friday.');
-    await user.selectOptions(screen.getByLabelText('Audience'), 'HOUSEHOLD');
-    await user.selectOptions(screen.getByLabelText('Target household'), '3');
+    await pickByLabel(user, 'Audience', 'HOUSEHOLD');
+    await pickByLabel(user, 'Target household', 'HH03 - A103');
 
     await user.click(screen.getByRole('button', { name: 'Preview notification' }));
     expect(await screen.findByText(/Elevator B inspected Friday/)).toBeTruthy();

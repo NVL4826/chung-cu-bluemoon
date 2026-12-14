@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import FeeBatchPage from '../pages/FeeBatchPage';
 import { feeBatchService } from '../services/feeBatch.service';
 import { feeTypeService } from '../services/fee.service';
@@ -72,7 +73,7 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     await user.type(screen.getByLabelText('Name'), 'Dot 01/2027');
     await user.type(screen.getByLabelText('Period'), '2027-01');
     await user.type(screen.getByLabelText('Due date'), '2027-01-20');
-    await user.selectOptions(screen.getByLabelText('Fee type'), '1');
+    await pickByLabel(user, 'Fee type', 'Phi dien tich');
     await user.type(screen.getByLabelText('Unit price (VND)'), '5000');
     await user.click(screen.getByRole('button', { name: 'Create fee batch' }));
 
@@ -124,9 +125,9 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     await screen.findByText('Dot 12/2026');
     await user.type(screen.getByLabelText('Name'), 'Dot thu ho');
     await user.type(screen.getByLabelText('Period'), '2027-02');
-    await user.selectOptions(screen.getByLabelText('Fee type'), '4');
+    await pickByLabel(user, 'Fee type', 'Thu ho');
     await user.click(screen.getByRole('button', { name: 'Add household amount' }));
-    await user.selectOptions(screen.getByLabelText('Household'), '7');
+    await pickByLabel(user, 'Household', 'HH07 (101)');
     await user.type(screen.getByLabelText('Amount (VND)'), '300000');
     await user.click(screen.getByRole('button', { name: 'Create fee batch' }));
 

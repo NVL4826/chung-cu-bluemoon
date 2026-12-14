@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
+
 import {
   parkingSlotService, vehicleService,
   type ResidentVehicleRegisterRequest, type VehicleRequest,
 } from '../services/vehicle.service';
+
 import { householdService } from '../services/household.service';
 import { errorMessage, isConflict } from '../services/api';
 import type { Household, ParkingSlot, Vehicle } from '../types/domain';
 import { VEHICLE_TYPES } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Input, Typography } from 'antd';
 type VehicleActionMode = 'verify' | 'stop' | 'cancel';
 type ResidentActionMode = 'cancel' | 'stop';
 
@@ -339,109 +342,170 @@ export default function VehiclePage() {
   if (residentMode) {
     return (
       <div>
-        <h1 className="page-title">My household vehicles</h1>
-        {error && <div className="error-box">{error}</div>}
-        {success && <div className="success-box">{success}</div>}
+        <Typography.Title
+          level={1}
+          style={{
+            marginTop: 0,
+            marginBottom: 16
+          }}>My household vehicles</Typography.Title>
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={error}></Alert>}
+        {success && <Alert
+          type='success'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={success}></Alert>}
         {plateWarning && (
-          <div className="error-box" role="alert">
-            <p>{plateWarning}</p>
-            <button type="button" className="btn" onClick={onConfirmPlateWarning}>
-              Continue with this plate
-            </button>{' '}
-            <button type="button" className="btn secondary" onClick={() => { setPlateWarning(null); setResidentPending(null); }}>
-              Cancel
-            </button>
-          </div>
+          <Alert
+            role="alert"
+            type='error'
+            showIcon
+            style={{
+              marginBottom: 14
+            }}
+            message={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
+                Continue with this plate
+              </Button>{' '}<Button
+                onClick={() => { setPlateWarning(null); setResidentPending(null); }}
+                htmlType='button'>
+                Cancel
+              </Button></>}></Alert>
         )}
-        <div className="panel">
-          <h2>{residentEditingId === null ? 'Register my vehicle' : 'Edit my pending vehicle'}</h2>
-          <form className="form-grid" onSubmit={onResidentSubmit}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>{residentEditingId === null ? 'Register my vehicle' : 'Edit my pending vehicle'}</Typography.Title>
+          <form onSubmit={onResidentSubmit} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Household ID">
-              <input
+              <Input
                 type="number" value={residentForm.householdId || ''}
                 onChange={(e) => setResidentForm({ ...residentForm, householdId: Number(e.target.value) })}
                 required
               />
             </Field>
             <Field label="License plate">
-              <input
+              <Input
                 value={residentForm.licensePlate}
                 onChange={(e) => setResidentForm({ ...residentForm, licensePlate: e.target.value })}
                 required
               />
             </Field>
             <Field label="Type">
-              <select
+              <AppSelect
                 value={residentForm.type}
                 onChange={(e) => setResidentForm({ ...residentForm, type: e.target.value as VehicleRequest['type'] })}
               >
                 {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </AppSelect>
             </Field>
-            <button className="btn" type="submit">
+            <Button htmlType='submit' type='primary'>
               {residentEditingId === null ? 'Register my vehicle' : 'Save my vehicle'}
-            </button>
+            </Button>
             {residentEditingId !== null && (
-              <button
-                className="btn secondary" type="button"
+              <Button
                 onClick={() => { setResidentEditingId(null); setResidentEditingVersion(undefined); }}
-              >
+                htmlType='button'>
                 Cancel edit
-              </button>
+              </Button>
             )}
           </form>
-        </div>
+        </Card>
 
         {residentAction && (
-          <div className="panel">
-            <h2>
+          <Card style={{
+            marginBottom: 18
+          }}>
+            <Typography.Title
+              level={2}
+              style={{
+                marginTop: 0
+              }}>
               {residentAction.mode === 'cancel' && `Cancel registration — ${residentAction.vehicle.licensePlate}`}
               {residentAction.mode === 'stop' && `Stop sending — ${residentAction.vehicle.licensePlate}`}
-            </h2>
-            <form className="form-grid" onSubmit={submitResidentAction}>
+            </Typography.Title>
+            <form onSubmit={submitResidentAction} style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+              alignItems: 'end'
+            }}>
               {residentAction.mode === 'cancel' ? (
                 <Field label="Cancellation reason">
-                  <input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
+                  <Input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
                 </Field>
               ) : (
                 <Field label="Stop reason">
-                  <input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
+                  <Input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
                 </Field>
               )}
-              <button className="btn" type="submit">
+              <Button htmlType='submit' type='primary'>
                 {residentAction.mode === 'cancel' ? 'Confirm cancellation' : 'Confirm stop sending'}
-              </button>
-              <button className="btn secondary" type="button" onClick={() => setResidentAction(null)}>Cancel</button>
+              </Button>
+              <Button onClick={() => setResidentAction(null)} htmlType='button'>Cancel</Button>
             </form>
-          </div>
+          </Card>
         )}
 
         {residentAssignTarget && (
-          <div className="panel">
-            <h2>Assign parking slot — {residentAssignTarget.vehicle.licensePlate}</h2>
-            <p className="empty">
+          <Card style={{
+            marginBottom: 18
+          }}>
+            <Typography.Title
+              level={2}
+              style={{
+                marginTop: 0
+              }}>Assign parking slot — {residentAssignTarget.vehicle.licensePlate}</Typography.Title>
+            <Typography.Text type='secondary'>
               Parking slot list is managed by the board; enter the slot ID given to your household.
-            </p>
-            <form className="form-grid" onSubmit={onResidentAssignSlot}>
+            </Typography.Text>
+            <form onSubmit={onResidentAssignSlot} style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+              alignItems: 'end'
+            }}>
               <Field label="Parking slot ID">
-                <input
+                <Input
                   type="number" value={residentAssignTarget.slotId}
                   onChange={(e) => setResidentAssignTarget({ ...residentAssignTarget, slotId: e.target.value })}
                   required
                 />
               </Field>
-              <button className="btn" type="submit">Confirm assign slot</button>
-              <button className="btn secondary" type="button" onClick={() => setResidentAssignTarget(null)}>Cancel</button>
+              <Button htmlType='submit' type='primary'>Confirm assign slot</Button>
+              <Button onClick={() => setResidentAssignTarget(null)} htmlType='button'>Cancel</Button>
             </form>
-          </div>
+          </Card>
         )}
 
-        <div className="panel">
-          <div className="form-grid">
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Search by plate">
-              <input value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder="Plate keyword" />
+              <Input value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder="Plate keyword" />
             </Field>
-            <button className="btn" type="button" onClick={() => void reload()}>Search</button>
+            <Button onClick={() => void reload()} htmlType='button' type='primary'>Search</Button>
           </div>
           <ResourceTable
             columns={[
@@ -456,179 +520,247 @@ export default function VehiclePage() {
               <>
                 {row.status === 'PENDING_VERIFICATION' && (
                   <>
-                    <button type="button" className="btn small" onClick={() => startResidentEdit(row)}>
+                    <Button
+                      onClick={() => startResidentEdit(row)}
+                      htmlType='button'
+                      size='small'
+                      type='primary'>
                       Edit my vehicle
-                    </button>
-                    <button
-                      type="button" className="btn small danger"
+                    </Button>
+                    <Button
                       onClick={() => setResidentAction({ mode: 'cancel', vehicle: row, reason: '' })}
-                    >
+                      htmlType='button'
+                      size='small'
+                      danger>
                       Cancel my registration
-                    </button>
+                    </Button>
                   </>
                 )}
                 {row.status === 'SENDING' && (
                   <>
-                    <button
-                      type="button" className="btn small danger"
+                    <Button
                       onClick={() => setResidentAction({ mode: 'stop', vehicle: row, reason: '' })}
-                    >
+                      htmlType='button'
+                      size='small'
+                      danger>
                       Stop sending
-                    </button>
+                    </Button>
                     {row.parkingSlotId ? (
-                      <button type="button" className="btn small secondary" onClick={() => void onResidentUnassignSlot(row)}>
+                      <Button onClick={() => void onResidentUnassignSlot(row)} htmlType='button' size='small'>
                         Release parking slot
-                      </button>
+                      </Button>
                     ) : (
-                      <button
-                        type="button" className="btn small secondary"
-                        onClick={() => setResidentAssignTarget({ vehicle: row, slotId: '' })}
+                      <Button
+                        onClick={() => setResidentAssignTarget({ vehicle: row, slotId: '' })} htmlType='button'
+                        size='small'
                       >
                         Assign parking slot
-                      </button>
+                      </Button>
                     )}
                   </>
                 )}
               </>
             )}
           />
-        </div>
+        </Card>
       </div>
     );
   }
 
   return (
     <div>
-      <h1 className="page-title">Vehicles</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Vehicles</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
       {plateWarning && (
-        <div className="error-box" role="alert">
-          <p>{plateWarning}</p>
-          <button type="button" className="btn" onClick={onConfirmPlateWarning}>
-            Continue with this plate
-          </button>{' '}
-          <button type="button" className="btn secondary" onClick={() => { setPlateWarning(null); setPendingPlateConfirm(null); }}>
-            Cancel
-          </button>
-        </div>
+        <Alert
+          role="alert"
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          message={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
+              Continue with this plate
+            </Button>{' '}<Button
+              onClick={() => { setPlateWarning(null); setPendingPlateConfirm(null); }}
+              htmlType='button'>
+              Cancel
+            </Button></>}></Alert>
       )}
-      <div className="panel">
-        <h2>{editingId === null ? 'Register vehicle' : 'Edit vehicle'}</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Register vehicle' : 'Edit vehicle'}</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Household">
-            <select value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+            <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="License plate">
-            <input value={form.licensePlate} onChange={(e) => setForm({ ...form, licensePlate: e.target.value })} required />
+            <Input value={form.licensePlate} onChange={(e) => setForm({ ...form, licensePlate: e.target.value })} required />
           </Field>
           <Field label="Type">
-            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as VehicleRequest['type'] })}>
+            <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as VehicleRequest['type'] })}>
               {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Registered date">
-            <input type="date" value={form.registeredDate ?? ''} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
+            <Input type="date" value={form.registeredDate ?? ''} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
           </Field>
           <Field label="Parking slot (optional)">
-            <select value={form.parkingSlotId ?? ''} onChange={(e) => setForm({ ...form, parkingSlotId: e.target.value ? Number(e.target.value) : null })}>
+            <AppSelect value={form.parkingSlotId ?? ''} onChange={(e) => setForm({ ...form, parkingSlotId: e.target.value ? Number(e.target.value) : null })}>
               <option value="">No slot</option>
               {slots.map((s) => <option key={s.id} value={s.id}>{s.code}{s.description ? ` - ${s.description}` : ''}</option>)}
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="submit">{editingId === null ? 'Create' : 'Save changes'}</button>
+          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
         </form>
-      </div>
+      </Card>
 
       {vehicleAction && (
-        <div className="panel">
-          <h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>
             {vehicleAction.mode === 'verify' && `Verify vehicle — ${vehicleAction.vehicle.licensePlate}`}
             {vehicleAction.mode === 'stop' && `Stop sending — ${vehicleAction.vehicle.licensePlate}`}
             {vehicleAction.mode === 'cancel' && `Cancel registration — ${vehicleAction.vehicle.licensePlate}`}
-          </h2>
-          <form className="form-grid" onSubmit={submitVehicleAction}>
+          </Typography.Title>
+          <form onSubmit={submitVehicleAction} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             {vehicleAction.mode === 'verify' && (
               <Field label="Verification decision">
-                <select
+                <AppSelect
                   value={vehicleAction.decision}
                   onChange={(e) => setVehicleAction({ ...vehicleAction, decision: e.target.value as 'approved' | 'rejected' })}
                 >
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
-                </select>
+                </AppSelect>
               </Field>
             )}
             {vehicleAction.mode === 'verify' && (
               <Field label="Verification reason">
-                <input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} />
+                <Input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} />
               </Field>
             )}
             {vehicleAction.mode === 'stop' && (
               <Field label="Stop reason">
-                <input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} />
+                <Input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} />
               </Field>
             )}
             {vehicleAction.mode === 'cancel' && (
               <Field label="Cancellation reason">
-                <input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} required />
+                <Input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} required />
               </Field>
             )}
-            <button className="btn" type="submit">
+            <Button htmlType='submit' type='primary'>
               {vehicleAction.mode === 'verify' && 'Confirm verification'}
               {vehicleAction.mode === 'stop' && 'Confirm stop sending'}
               {vehicleAction.mode === 'cancel' && 'Confirm cancellation'}
-            </button>
-            <button className="btn secondary" type="button" onClick={() => setVehicleAction(null)}>Cancel</button>
+            </Button>
+            <Button onClick={() => setVehicleAction(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
       {assignTarget && (
-        <div className="panel">
-          <h2>Assign parking slot — {assignTarget.vehicle.licensePlate}</h2>
-          <form className="form-grid" onSubmit={onAssignSlot}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Assign parking slot — {assignTarget.vehicle.licensePlate}</Typography.Title>
+          <form onSubmit={onAssignSlot} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Parking slot">
-              <select value={assignTarget.slotId} onChange={(e) => setAssignTarget({ ...assignTarget, slotId: Number(e.target.value) })} required>
+              <AppSelect value={assignTarget.slotId} onChange={(e) => setAssignTarget({ ...assignTarget, slotId: Number(e.target.value) })} required>
                 <option value={0}>Select free slot</option>
                 {slots.map((s) => <option key={s.id} value={s.id}>{s.code}</option>)}
-              </select>
+              </AppSelect>
             </Field>
-            <button className="btn" type="submit">Confirm assign slot</button>
-            <button className="btn secondary" type="button" onClick={() => setAssignTarget(null)}>Cancel</button>
+            <Button htmlType='submit' type='primary'>Confirm assign slot</Button>
+            <Button onClick={() => setAssignTarget(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
-      <div className="panel">
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Filter status">
-            <select value={filterForm.status} onChange={(e) => setFilterForm({ ...filterForm, status: e.target.value })}>
+            <AppSelect value={filterForm.status} onChange={(e) => setFilterForm({ ...filterForm, status: e.target.value })}>
               <option value="">All statuses</option>
               <option value="PENDING_VERIFICATION">Pending verification</option>
               <option value="SENDING">Sending</option>
               <option value="STOPPED">Stopped</option>
               <option value="CANCELLED">Cancelled</option>
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter type">
-            <select value={filterForm.type} onChange={(e) => setFilterForm({ ...filterForm, type: e.target.value })}>
+            <AppSelect value={filterForm.type} onChange={(e) => setFilterForm({ ...filterForm, type: e.target.value })}>
               <option value="">All types</option>
               {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Filter by plate">
-            <input value={filterForm.plate} onChange={(e) => setFilterForm({ ...filterForm, plate: e.target.value })} />
+            <Input value={filterForm.plate} onChange={(e) => setFilterForm({ ...filterForm, plate: e.target.value })} />
           </Field>
           <Field label="Apartment number">
-            <input value={filterForm.apartmentNumber} onChange={(e) => setFilterForm({ ...filterForm, apartmentNumber: e.target.value })} />
+            <Input value={filterForm.apartmentNumber} onChange={(e) => setFilterForm({ ...filterForm, apartmentNumber: e.target.value })} />
           </Field>
           <Field label="Head name">
-            <input value={filterForm.headName} onChange={(e) => setFilterForm({ ...filterForm, headName: e.target.value })} />
+            <Input value={filterForm.headName} onChange={(e) => setFilterForm({ ...filterForm, headName: e.target.value })} />
           </Field>
-          <button className="btn" type="button" onClick={applyFilters}>Search vehicles</button>
+          <Button onClick={applyFilters} htmlType='button' type='primary'>Search vehicles</Button>
         </div>
         <ResourceTable
           columns={[
@@ -646,48 +778,55 @@ export default function VehiclePage() {
           extraActions={(row) => (
             <>
               {(!row.status || row.status === 'PENDING_VERIFICATION' || row.status === 'SENDING') && (
-                <button type="button" className="btn small" onClick={() => startEdit(row)}>Edit</button>
+                <Button
+                  onClick={() => startEdit(row)}
+                  htmlType='button'
+                  size='small'
+                  type='primary'>Edit</Button>
               )}
               {row.status === 'PENDING_VERIFICATION' && (
-                <button
-                  type="button" className="btn small"
+                <Button
                   onClick={() => setVehicleAction({ mode: 'verify', vehicle: row, decision: 'approved', reason: '' })}
-                >
+                  htmlType='button'
+                  size='small'
+                  type='primary'>
                   Verify
-                </button>
+                </Button>
               )}
               {row.status === 'SENDING' && (
                 <>
-                  <button
-                    type="button" className="btn small danger"
+                  <Button
                     onClick={() => setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' })}
-                  >
+                    htmlType='button'
+                    size='small'
+                    danger>
                     Stop sending
-                  </button>
-                  <button
-                    type="button" className="btn small danger"
+                  </Button>
+                  <Button
                     onClick={() => setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' })}
-                  >
+                    htmlType='button'
+                    size='small'
+                    danger>
                     Cancel registration
-                  </button>
+                  </Button>
                   {row.parkingSlotId ? (
-                    <button type="button" className="btn small secondary" onClick={() => void onUnassignSlot(row)}>
+                    <Button onClick={() => void onUnassignSlot(row)} htmlType='button' size='small'>
                       Release parking slot
-                    </button>
+                    </Button>
                   ) : (
-                    <button
-                      type="button" className="btn small secondary"
-                      onClick={() => setAssignTarget({ vehicle: row, slotId: 0 })}
+                    <Button
+                      onClick={() => setAssignTarget({ vehicle: row, slotId: 0 })} htmlType='button'
+                      size='small'
                     >
                       Assign parking slot
-                    </button>
+                    </Button>
                   )}
                 </>
               )}
             </>
           )}
         />
-      </div>
+      </Card>
     </div>
   );
 }

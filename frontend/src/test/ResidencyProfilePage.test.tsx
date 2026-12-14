@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import ResidencyProfilePage from '../pages/ResidencyProfilePage';
 import { residencyProfileService } from '../services/residencyProfile.service';
 import { apartmentService } from '../services/apartment.service';
@@ -72,8 +73,8 @@ describe('ResidencyProfilePage (FE-3, UC015)', () => {
 
   async function fillScope(user: ReturnType<typeof userEvent.setup>) {
     render(<ResidencyProfilePage />);
-    await user.selectOptions(await screen.findByLabelText('Scope'), 'APARTMENT');
-    await user.selectOptions(screen.getByLabelText('Apartment'), '10');
+    await pickByLabel(user, 'Scope', 'One apartment');
+    await pickByLabel(user, 'Apartment', '101');
     await user.type(screen.getByLabelText('From date'), '2026-01-01');
     await user.type(screen.getByLabelText('To date'), '2026-12-14');
     await user.type(screen.getByLabelText('Agency name'), 'CA Phuong 1');

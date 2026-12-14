@@ -4,9 +4,10 @@ import { apartmentService } from '../services/apartment.service';
 import { errorMessage } from '../services/api';
 import type { Apartment, Gender, Household, HouseholdDetail, Resident } from '../types/domain';
 import { GENDERS } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-
+import { Alert, Button, Card, Input, Typography } from 'antd';
 type HeadSource = 'new' | 'existing';
 
 export default function HouseholdPage() {
@@ -193,133 +194,204 @@ export default function HouseholdPage() {
 
   return (
     <div>
-      <h1 className="page-title">Households</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Households</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>Create household</h2>
-        <form className="form-grid" onSubmit={onCreate}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Create household</Typography.Title>
+        <form onSubmit={onCreate} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Household code (blank = auto)">
-            <input value={createForm.householdCode} onChange={(e) => setCreateForm({ ...createForm, householdCode: e.target.value })} />
+            <Input value={createForm.householdCode} onChange={(e) => setCreateForm({ ...createForm, householdCode: e.target.value })} />
           </Field>
           <Field label="Apartment">
-            <select value={createForm.apartmentId} onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value) })} required>
+            <AppSelect value={createForm.apartmentId} onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value) })} required>
               {emptyApartments.map((a) => (
                 <option key={a.id} value={a.id}>{a.apartmentNumber}{a.areaM2 ? ` (${a.areaM2} m²)` : ''}</option>
               ))}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Head source">
-            <select
+            <AppSelect
               value={createForm.headSource}
               onChange={(e) => setCreateForm({ ...createForm, headSource: e.target.value as HeadSource })}
             >
               <option value="new">New head profile</option>
               <option value="existing">Former resident profile</option>
-            </select>
+            </AppSelect>
           </Field>
           {createForm.headSource === 'new' ? (
             <>
               <Field label="Head full name">
-                <input value={createForm.headFullName} onChange={(e) => setCreateForm({ ...createForm, headFullName: e.target.value })} required />
+                <Input value={createForm.headFullName} onChange={(e) => setCreateForm({ ...createForm, headFullName: e.target.value })} required />
               </Field>
               <Field label="Head date of birth">
-                <input type="date" value={createForm.headDateOfBirth} onChange={(e) => setCreateForm({ ...createForm, headDateOfBirth: e.target.value })} required />
+                <Input type="date" value={createForm.headDateOfBirth} onChange={(e) => setCreateForm({ ...createForm, headDateOfBirth: e.target.value })} required />
               </Field>
               <Field label="Head gender">
-                <select value={createForm.headGender} onChange={(e) => setCreateForm({ ...createForm, headGender: e.target.value as Gender })}>
+                <AppSelect value={createForm.headGender} onChange={(e) => setCreateForm({ ...createForm, headGender: e.target.value as Gender })}>
                   {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
-                </select>
+                </AppSelect>
               </Field>
               <Field label="Head phone">
-                <input value={createForm.headPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, headPhoneNumber: e.target.value })} />
+                <Input value={createForm.headPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, headPhoneNumber: e.target.value })} />
               </Field>
               <Field label="Head email">
-                <input value={createForm.headEmail} onChange={(e) => setCreateForm({ ...createForm, headEmail: e.target.value })} />
+                <Input value={createForm.headEmail} onChange={(e) => setCreateForm({ ...createForm, headEmail: e.target.value })} />
               </Field>
             </>
           ) : (
             <Field label="Former resident">
-              <select value={createForm.headResidentId} onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
+              <AppSelect value={createForm.headResidentId} onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
                 {formerResidents.map((r) => (
                   <option key={r.id} value={r.id}>{r.fullName}{r.apartmentNumber ? ` (${r.apartmentNumber})` : ''}</option>
                 ))}
-              </select>
+              </AppSelect>
             </Field>
           )}
           <Field label="Move-in date">
-            <input type="date" value={createForm.moveInDate} onChange={(e) => setCreateForm({ ...createForm, moveInDate: e.target.value })} required />
+            <Input type="date" value={createForm.moveInDate} onChange={(e) => setCreateForm({ ...createForm, moveInDate: e.target.value })} required />
           </Field>
           <Field label="Move-in reason">
-            <input value={createForm.moveInReason} onChange={(e) => setCreateForm({ ...createForm, moveInReason: e.target.value })} required />
+            <Input value={createForm.moveInReason} onChange={(e) => setCreateForm({ ...createForm, moveInReason: e.target.value })} required />
           </Field>
           <Field label="Contact phone">
-            <input value={createForm.contactPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, contactPhoneNumber: e.target.value })} />
+            <Input value={createForm.contactPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, contactPhoneNumber: e.target.value })} />
           </Field>
           <Field label="Contact email">
-            <input value={createForm.contactEmail} onChange={(e) => setCreateForm({ ...createForm, contactEmail: e.target.value })} />
+            <Input value={createForm.contactEmail} onChange={(e) => setCreateForm({ ...createForm, contactEmail: e.target.value })} />
           </Field>
-          <button className="btn" type="submit">Create household</button>
+          <Button htmlType='submit' type='primary'>Create household</Button>
         </form>
-      </div>
+      </Card>
 
       {contactEdit && (
-        <div className="panel">
-          <h2>Edit household contact — {contactEdit.householdCode}</h2>
-          <form className="form-grid" onSubmit={onSaveContact}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Edit household contact — {contactEdit.householdCode}</Typography.Title>
+          <form onSubmit={onSaveContact} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Contact phone number">
-              <input value={contactForm.phoneNumber} onChange={(e) => setContactForm({ ...contactForm, phoneNumber: e.target.value })} />
+              <Input value={contactForm.phoneNumber} onChange={(e) => setContactForm({ ...contactForm, phoneNumber: e.target.value })} />
             </Field>
             <Field label="Contact email">
-              <input value={contactForm.email} onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} />
+              <Input value={contactForm.email} onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} />
             </Field>
-            <button className="btn" type="submit">Save contact</button>
-            <button className="btn secondary" type="button" onClick={() => setContactEdit(null)}>Cancel</button>
+            <Button htmlType='submit' type='primary'>Save contact</Button>
+            <Button onClick={() => setContactEdit(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
       {headChange && (
-        <div className="panel">
-          <h2>Change head of household — {headChange.household.householdCode}</h2>
-          <form className="form-grid" onSubmit={onChangeHead}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Change head of household — {headChange.household.householdCode}</Typography.Title>
+          <form onSubmit={onChangeHead} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="New head resident">
-              <select value={headChange.residentId} onChange={(e) => setHeadChange({ ...headChange, residentId: Number(e.target.value) })} required>
+              <AppSelect value={headChange.residentId} onChange={(e) => setHeadChange({ ...headChange, residentId: Number(e.target.value) })} required>
                 {householdMembers.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-              </select>
+              </AppSelect>
             </Field>
-            <button className="btn" type="submit">Confirm change head</button>
-            <button className="btn secondary" type="button" onClick={() => setHeadChange(null)}>Cancel</button>
+            <Button htmlType='submit' type='primary'>Confirm change head</Button>
+            <Button onClick={() => setHeadChange(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
       {endForm && (
-        <div className="panel">
-          <h2>End household — {endForm.household.householdCode}</h2>
-          <form className="form-grid" onSubmit={onEndHousehold}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>End household — {endForm.household.householdCode}</Typography.Title>
+          <form onSubmit={onEndHousehold} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="End date">
-              <input type="date" value={endForm.endDate} onChange={(e) => setEndForm({ ...endForm, endDate: e.target.value })} />
+              <Input type="date" value={endForm.endDate} onChange={(e) => setEndForm({ ...endForm, endDate: e.target.value })} />
             </Field>
             <Field label="End reason">
-              <input
+              <Input
                 maxLength={500} value={endForm.reason}
                 onChange={(e) => setEndForm({ ...endForm, reason: e.target.value })} required
               />
             </Field>
-            <button className="btn danger" type="submit">Confirm end household</button>
-            <button className="btn secondary" type="button" onClick={() => setEndForm(null)}>Cancel</button>
+            <Button htmlType='submit' danger>Confirm end household</Button>
+            <Button onClick={() => setEndForm(null)} htmlType='button'>Cancel</Button>
           </form>
-        </div>
+        </Card>
       )}
 
-      <div className="panel">
-        <div className="toolbar">
-          <input placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-          <button className="btn" type="button" onClick={() => { setAppliedKeyword(keyword); setPage(0); }}>Search</button>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
+          <Input placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <Button onClick={() => { setAppliedKeyword(keyword); setPage(0); }} htmlType='button' type='primary'>Search</Button>
           {appliedKeyword && (
-            <button className="btn secondary" type="button" onClick={() => { setKeyword(''); setAppliedKeyword(''); }}>Clear</button>
+            <Button
+              onClick={() => { setKeyword(''); setAppliedKeyword(''); }}
+              htmlType='button'>Clear</Button>
           )}
         </div>
         <ResourceTable
@@ -336,36 +408,53 @@ export default function HouseholdPage() {
           onDelete={onDelete}
           extraActions={(row) => (
             <>
-              <button
-                type="button" className="btn small secondary"
+              <Button
                 onClick={() => {
                   setContactEdit(row);
                   setContactForm({ phoneNumber: row.phoneNumber ?? '', email: row.contactEmail ?? '' });
-                }}
+                }} htmlType='button'
+                size='small'
               >
                 Edit
-              </button>
-              <button type="button" className="btn small secondary" onClick={() => void onSelect(row)}>Details</button>
-              <button type="button" className="btn small" onClick={() => void openHeadChange(row)}>Change head</button>
-              <button
-                type="button" className="btn small danger"
+              </Button>
+              <Button onClick={() => void onSelect(row)} htmlType='button' size='small'>Details</Button>
+              <Button
+                onClick={() => void openHeadChange(row)}
+                htmlType='button'
+                size='small'
+                type='primary'>Change head</Button>
+              <Button
                 onClick={() => setEndForm({ household: row, endDate: '', reason: '' })}
-              >
+                htmlType='button'
+                size='small'
+                danger>
                 End household
-              </button>
+              </Button>
             </>
           )}
         />
-        <div className="pager">
-          <button className="btn small secondary" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginTop: 12,
+          fontSize: 14
+        }}>
+          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>Previous</Button>
           <span>Page {page + 1} · {total} total</span>
-          <button className="btn small secondary" type="button" disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)}>Next</button>
+          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>Next</Button>
         </div>
-      </div>
+      </Card>
 
       {selected && (
-        <div className="panel">
-          <h2>Detail — {selected.householdCode}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Detail — {selected.householdCode}</Typography.Title>
           <p>
             Apartment: {selected.apartmentNumber} · Status: {selected.status ?? '—'} · Ended date:{' '}
             {selected.endedDate ?? '—'} · Head: {selected.headName ?? '—'}
@@ -388,7 +477,7 @@ export default function HouseholdPage() {
             ]}
             rows={selected.members.content}
           />
-        </div>
+        </Card>
       )}
     </div>
   );

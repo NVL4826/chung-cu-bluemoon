@@ -3,7 +3,9 @@ import { residentDonationService } from '../services/residentDonation.service';
 import { donationCampaignService } from '../services/donation.service';
 import { errorMessage, isConflict } from '../services/api';
 import type { DonationCampaign, DonationRegistrationView } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
+import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
 
 /**
  * UC043 kênh cư dân: hộ mình đăng ký/sửa/huỷ đóng góp tự nguyện theo đợt, giữ bước xác
@@ -101,83 +103,121 @@ export default function ResidentDonationPage() {
 
   return (
     <div>
-      <h1 className="page-title">My household donations</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>My household donations</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <div className="form-grid">
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Donation campaign">
-            <select
+            <AppSelect
               value={campaignId}
               onChange={(e) => { setCampaignId(Number(e.target.value)); setStatus(null); }}
             >
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
-          <button className="btn" type="button" onClick={() => void loadStatus()}>
+          <Button onClick={() => void loadStatus()} htmlType='button' type='primary'>
             Load registration status
-          </button>
+          </Button>
         </div>
         {status && (
-          <p className="empty">
+          <Typography.Text type='secondary'>
             Campaign: {status.campaignName} · Household #{status.householdId} · Status: {status.status}
             {status.amount != null ? ` · Amount: ${Number(status.amount).toLocaleString('vi-VN')} VND` : ''}
-          </p>
+          </Typography.Text>
         )}
-      </div>
+      </Card>
 
       {status?.status === 'NOT_REGISTERED' && (
-        <div className="panel">
-          <h2>Register for this campaign</h2>
-          <form className="form-grid" onSubmit={onRegister}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Register for this campaign</Typography.Title>
+          <form onSubmit={onRegister} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Your donation amount">
-              <input
+              <Input
                 type="number" step="1" min="0" value={amount}
                 onChange={(e) => { setAmount(e.target.value); setAmountConfirmed(false); }}
                 required
               />
             </Field>
-            <label className="field">
-              <input
-                type="checkbox" checked={amountConfirmed}
-                onChange={(e) => setAmountConfirmed(e.target.checked)}
-              />{' '}
+            <Checkbox checked={amountConfirmed} onChange={(e) => setAmountConfirmed(e.target.checked)}>
               {confirmLabel}
-            </label>
-            <button className="btn" type="submit" disabled={!amountConfirmed}>Register donation</button>
+            </Checkbox>
+            <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>Register donation</Button>
           </form>
-        </div>
+        </Card>
       )}
 
       {registered && (
-        <div className="panel">
-          <h2>Update or cancel your registration</h2>
-          <form className="form-grid" onSubmit={onUpdateAmount}>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Update or cancel your registration</Typography.Title>
+          <form onSubmit={onUpdateAmount} style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}>
             <Field label="Your donation amount">
-              <input
+              <Input
                 type="number" step="1" min="0" value={amount}
                 onChange={(e) => { setAmount(e.target.value); setAmountConfirmed(false); }}
                 required
               />
             </Field>
-            <label className="field">
-              <input
-                type="checkbox" checked={amountConfirmed}
-                onChange={(e) => setAmountConfirmed(e.target.checked)}
-              />{' '}
+            <Checkbox checked={amountConfirmed} onChange={(e) => setAmountConfirmed(e.target.checked)}>
               {confirmLabel}
-            </label>
-            <button className="btn" type="submit" disabled={!amountConfirmed}>Update amount</button>
-            <button className="btn danger" type="button" onClick={() => void onCancel()}>
+            </Checkbox>
+            <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>Update amount</Button>
+            <Button onClick={() => void onCancel()} htmlType='button' danger>
               Cancel registration
-            </button>
+            </Button>
           </form>
-        </div>
+        </Card>
       )}
 
       {status?.status === 'PAID' && (
-        <p className="empty">Your household has already paid for this campaign.</p>
+        <Typography.Text type='secondary'>Your household has already paid for this campaign.</Typography.Text>
       )}
     </div>
   );

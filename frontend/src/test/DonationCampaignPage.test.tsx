@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import DonationCampaignPage from '../pages/DonationCampaignPage';
 import { donationCampaignService, donationTypeService } from '../services/donation.service';
 
@@ -36,7 +37,7 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
     await user.type(await screen.findByLabelText('Name'), 'Tet campaign');
     await user.type(screen.getByLabelText('Description'), 'For residents');
     await user.type(screen.getByLabelText('Start date'), '2026-01-01');
-    await user.selectOptions(screen.getByLabelText('Donation type'), '4');
+    await pickByLabel(user, 'Donation type', 'School books');
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(donationCampaignService.create).toHaveBeenCalledWith(
@@ -55,7 +56,8 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
     render(<DonationCampaignPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
-    expect(screen.getByLabelText('Donation type')).toHaveValue('4');
+    // AntD Select hiển thị label của option đã chọn (combobox input không chứa value)
+    expect(screen.getByLabelText('Donation type').closest('.ant-select')?.textContent).toContain('School books');
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(donationCampaignService.update).toHaveBeenCalledWith(

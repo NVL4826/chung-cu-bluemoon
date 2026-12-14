@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { pickByLabel } from './selectHelper';
 import ComplaintsPage from '../pages/ComplaintsPage';
 import { complaintService } from '../services/complaint.service';
 import { TOKEN_KEY } from '../services/api';
@@ -82,7 +83,7 @@ describe('ComplaintsPage (UC054-056)', () => {
     expect(await screen.findByText('Noisy corridor')).toBeTruthy();
     expect(complaintService.listForAdmin).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText('Complaint type'), 'SUGGESTION');
+    await pickByLabel(user, 'Complaint type', 'SUGGESTION');
     await user.type(screen.getByLabelText('Complaint title'), 'More bike racks');
     await user.type(screen.getByLabelText('Complaint content'), 'Please add racks near gate B.');
     await user.click(screen.getByRole('button', { name: 'Submit complaint' }));

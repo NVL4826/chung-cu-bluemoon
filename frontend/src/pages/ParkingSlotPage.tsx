@@ -4,6 +4,7 @@ import { errorMessage } from '../services/api';
 import type { ParkingSlot } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
 
 function slotStatus(slot: ParkingSlot): string {
   if (slot.occupancyStatus) return slot.occupancyStatus;
@@ -86,42 +87,75 @@ export default function ParkingSlotPage() {
 
   return (
     <div>
-      <h1 className="page-title">Parking Slots</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Parking Slots</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>{editingId === null ? 'Create parking slot' : 'Edit parking slot'}</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Create parking slot' : 'Edit parking slot'}</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Code">
-            <input value={form.code} maxLength={20} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
+            <Input value={form.code} maxLength={20} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
           </Field>
           <Field label="Area">
-            <input value={form.area} maxLength={200} onChange={(e) => setForm({ ...form, area: e.target.value })} />
+            <Input value={form.area} maxLength={200} onChange={(e) => setForm({ ...form, area: e.target.value })} />
           </Field>
           <Field label="Description">
-            <input value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <Input value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>
-          <button className="btn" type="submit">{editingId === null ? 'Create slot' : 'Save changes'}</button>
+          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create slot' : 'Save changes'}</Button>
           {editingId !== null && (
-            <button
-              className="btn secondary" type="button"
+            <Button
               onClick={() => { setEditingId(null); setForm({ code: '', area: '', description: '' }); }}
-            >
+              htmlType='button'>
               Cancel
-            </button>
+            </Button>
           )}
         </form>
-      </div>
+      </Card>
 
-      <div className="panel">
-        <div className="toolbar">
-          <input placeholder="Slot code contains" value={codeFilter} onChange={(e) => setCodeFilter(e.target.value)} />
-          <label className="checkbox-row">
-            <input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} />
-            Free slots only
-          </label>
-          <button className="btn" type="button" onClick={() => void reload()}>Search</button>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
+          <Input placeholder="Slot code contains" value={codeFilter} onChange={(e) => setCodeFilter(e.target.value)} />
+          <Checkbox checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)}>Free slots only
+                      </Checkbox>
+          <Button onClick={() => void reload()} htmlType='button' type='primary'>Search</Button>
         </div>
         <ResourceTable
           columns={[
@@ -138,18 +172,28 @@ export default function ParkingSlotPage() {
           }}
           extraActions={(row) => (
             <>
-              <button type="button" className="btn small secondary" onClick={() => void onViewVehicle(row.id)}>View vehicle</button>
+              <Button onClick={() => void onViewVehicle(row.id)} htmlType='button' size='small'>View vehicle</Button>
               {!row.stopped && (
-                <button type="button" className="btn small danger" onClick={() => void onStopUsing(row.id)}>Stop using</button>
+                <Button
+                  onClick={() => void onStopUsing(row.id)}
+                  htmlType='button'
+                  size='small'
+                  danger>Stop using</Button>
               )}
             </>
           )}
         />
-      </div>
+      </Card>
 
       {slotVehicle && (
-        <div className="panel">
-          <h2>Vehicle at slot {slotVehicle.slot.code}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Vehicle at slot {slotVehicle.slot.code}</Typography.Title>
           {slotVehicle.vehicle ? (
             <p>
               Plate: {slotVehicle.vehicle.licensePlate} · Type: {slotVehicle.vehicle.type} · Status:{' '}
@@ -157,9 +201,9 @@ export default function ParkingSlotPage() {
               Head of household: {slotVehicle.vehicle.householdHeadName ?? '—'}
             </p>
           ) : (
-            <p className="empty">No vehicle is currently parked here.</p>
+            <Typography.Text type='secondary'>No vehicle is currently parked here.</Typography.Text>
           )}
-        </div>
+        </Card>
       )}
     </div>
   );

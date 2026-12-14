@@ -4,6 +4,7 @@ import { errorMessage } from '../services/api';
 import type { DonationType } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
 
 export default function DonationTypePage() {
   const [items, setItems] = useState<DonationType[]>([]);
@@ -81,38 +82,71 @@ export default function DonationTypePage() {
 
   return (
     <div>
-      <h1 className="page-title">Donation Types</h1>
-      {error && <div className="error-box">{error}</div>}
-      {success && <div className="success-box">{success}</div>}
+      <Typography.Title
+        level={1}
+        style={{
+          marginTop: 0,
+          marginBottom: 16
+        }}>Donation Types</Typography.Title>
+      {error && <Alert
+        type='error'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={error}></Alert>}
+      {success && <Alert
+        type='success'
+        showIcon
+        style={{
+          marginBottom: 14
+        }}
+        message={success}></Alert>}
 
-      <div className="panel">
-        <h2>{editingId === null ? 'Create donation type' : 'Edit donation type'}</h2>
-        <form className="form-grid" onSubmit={onSubmit}>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>{editingId === null ? 'Create donation type' : 'Edit donation type'}</Typography.Title>
+        <form onSubmit={onSubmit} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
           <Field label="Name">
-            <input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </Field>
           <Field label="Description">
-            <input value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <Input value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>
-          <button className="btn" type="submit">{editingId === null ? 'Create' : 'Save changes'}</button>
+          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
           {editingId !== null && (
-            <button
-              className="btn secondary" type="button"
+            <Button
               onClick={() => { setEditingId(null); setEditingVersion(undefined); setForm({ name: '', description: '' }); }}
-            >
+              htmlType='button'>
               Cancel
-            </button>
+            </Button>
           )}
         </form>
-      </div>
+      </Card>
 
-      <div className="panel">
-        <div className="toolbar">
-          <input placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-          <label className="checkbox-row">
-            <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} />
-            Active only
-          </label>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <div style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          marginBottom: 12,
+          flexWrap: 'wrap'
+        }}>
+          <Input placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <Checkbox checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)}>Active only
+                      </Checkbox>
         </div>
         <ResourceTable
           columns={[
@@ -129,18 +163,28 @@ export default function DonationTypePage() {
           }}
           extraActions={(row) => (
             <>
-              <button type="button" className="btn small secondary" onClick={() => void onDetail(row.id)}>Details</button>
+              <Button onClick={() => void onDetail(row.id)} htmlType='button' size='small'>Details</Button>
               {row.active ? (
-                <button type="button" className="btn small danger" onClick={() => void onStopApplying(row.id)}>Stop applying</button>
+                <Button
+                  onClick={() => void onStopApplying(row.id)}
+                  htmlType='button'
+                  size='small'
+                  danger>Stop applying</Button>
               ) : null}
             </>
           )}
         />
-      </div>
+      </Card>
 
       {detail && (
-        <div className="panel">
-          <h2>Detail — {detail.donationType.name}</h2>
+        <Card style={{
+          marginBottom: 18
+        }}>
+          <Typography.Title
+            level={2}
+            style={{
+              marginTop: 0
+            }}>Detail — {detail.donationType.name}</Typography.Title>
           <p>
             {detail.donationType.description ?? '—'} · Applying:{' '}
             {detail.donationType.active ? 'Yes' : 'No'}
@@ -154,7 +198,7 @@ export default function DonationTypePage() {
             ]}
             rows={detail.campaigns}
           />
-        </div>
+        </Card>
       )}
     </div>
   );
