@@ -120,12 +120,25 @@ public class FeeBatchService {
 
     public FeeBatchResponse createDraft(CreateFeeBatchRequest request) {
         List<FeeType> resolved = resolveTypes(request.types(), true);
+        Integer replacesBatchId = null;
+        if (request.replacesBatchId() != null) {
+            // UC033: đợt gốc phải đã phát hành/đã đóng và cùng kỳ với đợt mới.
+            FeeBatch original = load(request.replacesBatchId());
+            if (original.getStatus() != FeeBatchStatus.ISSUED && original.getStatus() != FeeBatchStatus.CLOSED) {
+                throw new InvalidRequestException("Only an issued or closed fee batch can be replaced");
+            }
+            if (!java.util.Objects.equals(original.getPeriod(), request.period())) {
+                throw new InvalidRequestException("Replacement batch must be in the same period as the original batch");
+            }
+            replacesBatchId = original.getId();
+        }
         FeeBatch batch = FeeBatch.builder()
                 .name(normalizeName(request.name()))
                 .description(normalizeDescription(request.description()))
                 .period(request.period())
                 .dueDate(request.dueDate())
                 .status(FeeBatchStatus.DRAFT)
+                .replacesBatchId(replacesBatchId)
                 .createdBy(CurrentUser.currentUsername())
                 .build();
         FeeBatch saved = batches.save(batch);
@@ -402,7 +415,7 @@ public class FeeBatchService {
                     skipped.add(new FeeBatchPreviewResponse.SkippedRow(household.getId(),
                             household.getHouseholdCode(), household.getApartmentNumber(),
                             type.getFeeType().getId(), type.getFeeType().getName(),
-                            "Household has ended; no fee item is generated"));
+                            "Hộ đã kết thúc; không sinh Khoản thu"));
                     continue;
                 }
                 long amount = amountFor(household, type);
@@ -416,7 +429,7 @@ public class FeeBatchService {
                 }
                 if (type.getCalculationType() != FeeCalculationType.PER_AREA && amount > MAX_ITEM_AMOUNT_VND) {
                     throw new InvalidRequestException(
-                            "Fee item exceeds the 100,000,000 VND cap for household "
+                            "Khoản thu vượt trần 100.000.000 ₫ cho hộ "
                                     + household.getHouseholdCode() + " / " + type.getFeeType().getName());
                 }
                 var existing = collections.findAllByHouseholdIdAndFeeTypeIdAndYearMonthAndVoidedIsFalse(
@@ -430,7 +443,7 @@ public class FeeBatchService {
                     skipped.add(new FeeBatchPreviewResponse.SkippedRow(household.getId(),
                             household.getHouseholdCode(), household.getApartmentNumber(),
                             type.getFeeType().getId(), type.getFeeType().getName(),
-                            "Already paid in the replaced batch; kept there and not regenerated"));
+                            "Đã nộp ở đợt gốc bị thay thế; giữ nguyên ở đợt cũ, không lập lại"));
                     continue;
                 }
                 // C3 (UC034): khoản chưa nộp của đợt gốc sẽ bị vô hiệu cùng lúc phát hành đợt thay thế
@@ -442,12 +455,12 @@ public class FeeBatchService {
                     skipped.add(new FeeBatchPreviewResponse.SkippedRow(household.getId(),
                             household.getHouseholdCode(), household.getApartmentNumber(),
                             type.getFeeType().getId(), type.getFeeType().getName(),
-                            "Unpaid item of the replaced batch will be voided when this batch is issued"));
+                            "Khoản chưa nộp của đợt gốc sẽ bị vô hiệu khi phát hành đợt này"));
                     continue;
                 }
                 if (!existing.isEmpty()) {
-                    conflicts.add("Household " + household.getHouseholdCode() + " already has fee type "
-                            + type.getFeeType().getName() + " in period " + batch.getPeriod());
+                    conflicts.add("Hộ " + household.getHouseholdCode() + " đã có Khoản thu loại "
+                            + type.getFeeType().getName() + " trong kỳ " + batch.getPeriod());
                     continue;
                 }
                 rows.add(new FeeBatchPreviewResponse.Row(household.getId(), household.getHouseholdCode(),
@@ -463,9 +476,9 @@ public class FeeBatchService {
 
     private String zeroAmountReason(FeeBatchType type) {
         return switch (type.getCalculationType()) {
-            case PER_AREA -> "Amount rounds to 0 VND (area x unit price)";
-            case PER_VEHICLE -> "No sending vehicle in this household";
-            case COLLECTION_ON_BEHALF -> "No on-behalf amount configured for this household";
+            case PER_AREA -> "Số tiền làm tròn về 0 ₫ (diện tích × đơn giá)";
+            case PER_VEHICLE -> "Hộ không có phương tiện đang gửi";
+            case COLLECTION_ON_BEHALF -> "Chưa cấu hình số tiền thu hộ cho hộ này";
         };
     }
 
@@ -539,14 +552,24 @@ public class FeeBatchService {
 
     private String basisOf(Household household, FeeBatchType type, long amount) {
         return switch (type.getCalculationType()) {
-            case PER_AREA -> household.getAreaM2() + " m2 x " + type.getUnitPriceVnd() + " VND = " + amount + " VND";
+            case PER_AREA -> formatVnd(household.getAreaM2()) + " m² × " + formatVnd(type.getUnitPriceVnd()) + "/m²/kỳ = " + formatVnd(amount);
             case PER_VEHICLE -> "Vehicles: " + sendingVehicles(household).stream()
-                    .map(v -> "#" + v.getId() + " " + v.getLicensePlate() + " " + v.getType()
-                            + " " + vehiclePrice(type, v.getType()) + " VND")
+                    .map(v -> v.getLicensePlate() + " (" + vehicleTypeLabel(v.getType()) + ") "
+                            + formatVnd(vehiclePrice(type, v.getType())))
                     .collect(Collectors.joining("; "))
                     + " = " + amount + " VND";
-            case COLLECTION_ON_BEHALF -> "On-behalf amount: " + amount + " VND";
+            case COLLECTION_ON_BEHALF -> "Số tiền thu hộ đã nhập: " + formatVnd(amount);
         };
+    }
+
+
+    private static String vehicleTypeLabel(com.bluemoon.apartment.domain.vocabulary.VehicleType type) {
+        return type == com.bluemoon.apartment.domain.vocabulary.VehicleType.MOTORBIKE ? "xe máy" : "ô tô";
+    }
+
+    private static String formatVnd(Number value) {
+        if (value == null) return "0 ₫";
+        return java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("vi-VN")).format(value) + " ₫";
     }
 
     private List<Household> activeHouseholds() {

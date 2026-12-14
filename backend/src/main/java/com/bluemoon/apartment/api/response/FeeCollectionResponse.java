@@ -24,5 +24,6 @@ public record FeeCollectionResponse(
         Boolean replaced,
         LocalDate dueDate,
         String snapshotApartmentNumber,
-        String snapshotHeadName) {
+        String snapshotHeadName,
+        String basisDescription) {
 }

@@ -16,10 +16,17 @@ public record CreateFeeBatchRequest(
         LocalDate dueDate,
         @NotEmpty(message = "Fee batch must contain at least one fee type") @Valid List<FeeBatchTypeRequest> types,
         // C2: phiên bản đợt thu mong đợi khi cập nhật nháp (tạo mới để null).
-        Integer version) {
+        Integer version,
+        // UC033: đợt gốc bị thay thế khi lập đợt thay thế ngay lúc tạo (tùy chọn).
+        Integer replacesBatchId) {
 
     public CreateFeeBatchRequest(String name, String description, YearMonth period, LocalDate dueDate,
                                  List<FeeBatchTypeRequest> types) {
-        this(name, description, period, dueDate, types, null);
+        this(name, description, period, dueDate, types, null, null);
+    }
+
+    public CreateFeeBatchRequest(String name, String description, YearMonth period, LocalDate dueDate,
+                                 List<FeeBatchTypeRequest> types, Integer version) {
+        this(name, description, period, dueDate, types, version, null);
     }
 }

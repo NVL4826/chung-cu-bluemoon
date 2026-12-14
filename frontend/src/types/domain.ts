@@ -509,6 +509,7 @@ export interface FeeCollection {
   dueDate?: string | null;
   snapshotApartmentNumber?: string;
   snapshotHeadName?: string;
+  basisDescription?: string | null;
 }
 
 export type FeeBatchStatus = 'DRAFT' | 'ISSUED' | 'CLOSED' | 'DRAFT_CANCELLED';
@@ -517,6 +518,35 @@ export interface OnBehalfAmount {
   householdId: number;
   householdCode?: string;
   amountVnd: number;
+}
+
+export interface FeeTypeDetail {
+  feeType: FeeType;
+  batches: {
+    id: number;
+    period?: string | null;
+    status?: string | null;
+    dueDate?: string | null;
+    createdAt?: string | null;
+  }[];
+}
+
+export interface FeeBatchHouseholdBrief {
+  householdId: number;
+  snapshotApartmentNumber?: string | null;
+  snapshotHeadName?: string | null;
+  itemCount: number;
+  totalDueVnd: number;
+}
+
+export interface FeeBatchHouseholdCollectionsView {
+  feeBatchId: number;
+  feeBatchName?: string | null;
+  householdId: number;
+  snapshotApartmentNumber?: string | null;
+  snapshotHeadName?: string | null;
+  items: FeeCollection[];
+  totalDueInBatchVnd: number;
 }
 
 export interface FeeBatchType {

@@ -85,7 +85,8 @@ public final class ResponseMappers {
                         && feeCollection.getFeeBatch().getReplacedByBatchId() != null,
                 feeCollection.getDueDate(),
                 feeCollection.getSnapshotApartmentNumber(),
-                feeCollection.getSnapshotHeadName());
+                feeCollection.getSnapshotHeadName(),
+                feeCollection.getBasisDescription());
     }
 
     public static PopulationChangeResponse toPopulationChangeResponse(PopulationChange change) {

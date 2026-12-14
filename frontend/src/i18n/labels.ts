@@ -84,3 +84,18 @@ export function todayIso(): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+/** Kỳ thu YYYY-MM -> MM/YYYY (hiển thị; giá trị gửi API giữ nguyên). */
+export function formatPeriod(period: string | null | undefined): string {
+  if (!period) return '';
+  const match = /^(\d{4})-(\d{2})$/.exec(period);
+  return match ? `${match[2]}/${match[1]}` : period;
+}
+
+/** Ngày ISO -> dd/mm/yyyy (locale vi) hoặc giữ ISO (locale khác). */
+export function formatDateDmy(value: string | null | undefined, locale?: string): string {
+  if (!value) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return value;
+  return locale === 'en' ? value.slice(0, 10) : `${match[3]}/${match[2]}/${match[1]}`;
+}

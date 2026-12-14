@@ -53,14 +53,14 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
       feeBatchId: 3,
       rows: [{
         householdId: 7, householdCode: 'HH07', apartmentNumber: '101', feeTypeId: 2,
-        feeTypeName: 'Phi xe', amountVnd: 80000, basis: '1 motorbike x 80000',
+        feeTypeName: 'Phi xe', amountVnd: 80000, basis: '29A-11111 (xe máy) 80.000 ₫ = 80.000 ₫',
       }],
-      conflicts: ['Household HH09 already has fee type Phi xe in period 2026-12'],
+      conflicts: ['Hộ HH09 đã có Khoản thu loại Phi xe trong kỳ 2026-12'],
       totalAmountVnd: 80000,
       householdCount: 1,
       skipped: [{
         householdId: 8, householdCode: 'HH08', apartmentNumber: '102', feeTypeId: 2,
-        feeTypeName: 'Phi xe', reason: 'No sending vehicle in this household',
+        feeTypeName: 'Phi xe', reason: 'Hộ không có phương tiện đang gửi',
       }],
     });
   });
@@ -73,11 +73,11 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     // UX-4: form tạo đợt nằm trong Drawer; Period/Due date là DatePicker theo locale EN.
     await user.click(screen.getByRole('button', { name: /New fee batch/ }));
     await user.type(await screen.findByLabelText('Name'), 'Dot 01/2027');
-    await user.type(await screen.findByLabelText('Period'), '01/2027{enter}');
+    await user.type(await screen.findByLabelText('Period (MM/YYYY)'), '01/2027{enter}');
     await user.type(await screen.findByLabelText('Due date'), '01/20/2027{enter}');
     await pickByLabel(user, 'Fee type', 'Phi dien tich');
-    await user.type(screen.getByLabelText('Unit price (VND)'), '5000');
-    await user.click(screen.getByRole('button', { name: 'Create fee batch' }));
+    await user.type(screen.getByLabelText('Unit price (VND/m²/period)'), '5000');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(feeBatchService.createDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -93,15 +93,13 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     const user = userEvent.setup();
     render(<FeeBatchPage />);
 
-    // UX-4: Preview nằm trong Dropdown thao tác phụ của dòng.
-    await user.click(await screen.findByRole('button', { name: /More actions/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Preview' }));
+    await user.click(await screen.findByRole('button', { name: /Preview & issue/ }));
 
     // Chi tiết đợt xem theo Tabs: mục bị bỏ qua ở tab Skipped.
     await user.click(await screen.findByRole('tab', { name: /Skipped/ }));
-    expect(await screen.findByText('No sending vehicle in this household')).toBeTruthy();
-    expect(screen.getByText(/already has fee type Phi xe/)).toBeTruthy();
-    expect(screen.getByText('1 motorbike x 80000')).toBeTruthy();
+    expect(await screen.findByText('Hộ không có phương tiện đang gửi')).toBeTruthy();
+    expect(screen.getByText(/đã có Khoản thu loại Phi xe/)).toBeTruthy();
+    expect(screen.getByText(/29A-11111/)).toBeTruthy();
     expect(screen.getByText(/HH08/)).toBeTruthy();
   });
 
@@ -131,12 +129,10 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     await screen.findByText('Dot 12/2026');
     await user.click(screen.getByRole('button', { name: /New fee batch/ }));
     await user.type(await screen.findByLabelText('Name'), 'Dot thu ho');
-    await user.type(await screen.findByLabelText('Period'), '02/2027{enter}');
+    await user.type(await screen.findByLabelText('Period (MM/YYYY)'), '02/2027{enter}');
     await pickByLabel(user, 'Fee type', 'Thu ho');
-    await user.click(screen.getByRole('button', { name: 'Add household amount' }));
-    await pickByLabel(user, 'Household', 'HH07 (101)');
-    await user.type(screen.getByLabelText('Amount (VND)'), '300000');
-    await user.click(screen.getByRole('button', { name: 'Create fee batch' }));
+    await user.type(await screen.findByLabelText(/Amount \(VND\) — HH07/), '300000');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(feeBatchService.createDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -162,16 +158,26 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     await waitFor(() => expect(feeBatchService.close).toHaveBeenCalledWith(3));
 
     await user.click(await screen.findByRole('button', { name: /More actions/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Replace' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Create replacement batch' }));
+    expect(await screen.findByText(/linked to this batch/)).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: /Create replacement batch/ }));
     await waitFor(() => expect(feeBatchService.replace).toHaveBeenCalledWith(3));
   });
 
-  it('issues a draft batch from its row action', async () => {
+  it('issues a draft batch after preview confirmation', async () => {
+    vi.mocked(feeBatchService.preview).mockResolvedValue({
+      feeBatchId: 3,
+      rows: [{ householdId: 7, householdCode: 'HH07', apartmentNumber: '101', feeTypeId: 2, feeTypeName: 'Phi xe', amountVnd: 80000, basis: '29A-11111 (xe máy) 80.000 ₫ = 80.000 ₫' }],
+      conflicts: [],
+      totalAmountVnd: 80000,
+      householdCount: 1,
+      skipped: [],
+    });
     const user = userEvent.setup();
     render(<FeeBatchPage />);
 
-    await user.click(await screen.findByRole('button', { name: /More actions/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Issue' }));
+    await user.click(await screen.findByRole('button', { name: /Preview & issue/ }));
+    await user.click(await screen.findByRole('button', { name: 'Issue this batch' }));
     await user.click(await screen.findByRole('button', { name: 'Confirm issue' }));
 
     await waitFor(() => expect(feeBatchService.issue).toHaveBeenCalledWith(3));

@@ -21,10 +21,11 @@ export interface CreateFeeBatchRequest {
   dueDate?: string;
   types: FeeBatchTypeRequest[];
   version?: number;
+  replacesBatchId?: number;
 }
 
 export const feeBatchService = {
-  list: (params?: { status?: FeeBatchStatus | string }) =>
+  list: (params?: { status?: FeeBatchStatus | string; period?: string; dueFrom?: string; dueTo?: string }) =>
     unwrap<FeeBatch[]>(api.get('/fee-batches', { params })),
   getById: (id: number) => unwrap<FeeBatch>(api.get(`/fee-batches/${id}`)),
   createDraft: (data: CreateFeeBatchRequest) =>

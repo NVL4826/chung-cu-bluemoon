@@ -313,9 +313,9 @@ class SrsPlanWaveC3Test {
         // hộ đã kết thúc và loại xe không có xe đều xuất hiện ở skipped kèm lý do.
         var preview = f.service.preview(draft.id());
         assertTrue(preview.skipped().stream().anyMatch(s -> s.householdId() == 3
-                && s.reason().contains("ended")));
+                && s.reason().contains("đã kết thúc")));
         assertTrue(preview.skipped().stream().anyMatch(s -> s.feeTypeId() == 11
-                && s.reason().contains("No sending vehicle")));
+                && s.reason().contains("không có phương tiện")));
     }
 
     // ---------- UC044: tiền mặt tạo PaymentRecord + huỷ ghi nhận + danh sách chưa nộp ----------

@@ -408,7 +408,8 @@ class SrsNv05Test {
         var preview = service.preview(7);
         assertEquals(1, preview.rows().size());
         assertEquals(70_000L, preview.rows().get(0).amountVnd());
-        assertTrue(preview.rows().get(0).basis().contains("#" + sending.getId() + " "),
+        assertTrue(preview.rows().get(0).basis().contains(sending.getLicensePlate())
+                && preview.rows().get(0).basis().contains("70.000 ₫"),
                 preview.rows().get(0).basis());
         assertEquals(70_000L, preview.totalAmountVnd());
     }
