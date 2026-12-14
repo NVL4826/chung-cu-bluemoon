@@ -27,9 +27,8 @@ export default function ProfilePage() {
   const loadProfile = useCallback(async () => {
     if (!username) return;
     // Phiên hạn chế (phải đổi mật khẩu lần đầu): backend chỉ cho đổi mật khẩu/hồ sơ,
-    // gọi tải hồ sơ chắc chắn 403 — bỏ qua và báo rõ thay thế.
+    // gọi tải hồ sơ chắc chắn 403 — bỏ qua; banner phía dưới giao diện sẽ báo rõ cho người dùng.
     if (mustChangePassword) {
-      setLoadNote('You must change your password before continuing; profile details will load afterwards.');
       return;
     }
     try {
@@ -95,6 +94,13 @@ export default function ProfilePage() {
   return (
     <div>
       <h1 className="page-title">My profile</h1>
+      {mustChangePassword && (
+        <div className="error-box" role="alert">
+          <strong>You must change your password before continuing.</strong>{' '}
+          Use the <strong>Change password</strong> form below — after a successful change,
+          the rest of the system (Dashboard, households, fees…) unlocks automatically.
+        </div>
+      )}
       {error && <div className="error-box">{error}</div>}
       {success && <div className="success-box">{success}</div>}
       {loadNote && <p className="empty">{loadNote}</p>}
@@ -124,7 +130,7 @@ export default function ProfilePage() {
           </Field>
           <button className="btn" type="submit">Save profile</button>
         </form>
-        <p className="empty">Changing or clearing the email requires the current password (UC022).</p>
+        <p className="empty">Changing or clearing the email requires the current password.</p>
       </div>
 
       <div className="panel">

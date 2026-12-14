@@ -37,7 +37,7 @@ describe('Layout role-based menu (FE-6)', () => {
     expect(screen.getByRole('link', { name: 'Vehicles' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Complaints' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Profile' })).toBeTruthy();
-    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'NV07 Statistics', 'Parking Slots']) {
+    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'Fee & Parking Statistics', 'Parking Slots']) {
       expect(screen.queryByRole('link', { name: label })).toBeNull();
     }
   });
@@ -60,7 +60,7 @@ describe('Layout role-based menu (FE-6)', () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
     renderLayout();
 
-    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'NV07 Statistics', 'Parking Slots', 'Complaints', 'Notifications', 'Profile']) {
+    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'Fee & Parking Statistics', 'Parking Slots', 'Complaints', 'Notifications', 'Profile']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy();
     }
   });

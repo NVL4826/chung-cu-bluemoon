@@ -115,7 +115,7 @@ export default function Nv01StatisticsPage() {
 
   return (
     <div>
-      <h1 className="page-title">NV01 Statistics</h1>
+      <h1 className="page-title">Population Statistics</h1>
 
       <div className="panel">
         <h2>Population by characteristic</h2>
@@ -202,7 +202,7 @@ export default function Nv01StatisticsPage() {
         </div>
         {apartmentError && <div className="error-box">{apartmentError}</div>}
         {apartmentView && apartmentView.empty && (
-          <p className="empty">No apartment data yet. Add apartments first (UC012).</p>
+          <p className="empty">No apartment data yet. Add apartments first.</p>
         )}
         {apartmentView && !apartmentView.empty && (
           <>

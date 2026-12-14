@@ -160,7 +160,7 @@ export default function Nv07StatisticsPage() {
 
   return (
     <div>
-      <h1 className="page-title">NV07 Statistics</h1>
+      <h1 className="page-title">Fee & Parking Statistics</h1>
       {error && <div className="error-box">{error}</div>}
 
       <div className="panel">
