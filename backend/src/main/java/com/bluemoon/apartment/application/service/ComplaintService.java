@@ -101,10 +101,19 @@ public class ComplaintService {
     /** UC055 kênh cư dân: thêm lọc tiêu đề chứa chuỗi và khoảng thời gian gửi trong phạm vi hộ hiện tại. */
     @Transactional(readOnly = true)
     public List<ComplaintResponse> listForResident(String title, LocalDateTime from, LocalDateTime to) {
+        return listForResident(title, from, to, null, null);
+    }
+
+    /** UC055: kênh cư dân lọc đủ loại/trạng thái như BQT, chỉ thu hẹp phạm vi dữ liệu theo hộ. */
+    @Transactional(readOnly = true)
+    public List<ComplaintResponse> listForResident(String title, LocalDateTime from, LocalDateTime to,
+                                                   String type, String status) {
         requireValidRange(from, to);
         Household household = accountScope.requireHousehold();
         return complaints.findAllByHouseholdIdOrderBySubmittedAtDesc(household.getId()).stream()
                 .filter(c -> TextSearch.containsIgnoreCase(c.getTitle(), title))
+                .filter(c -> type == null || type.isBlank() || c.getType() != null && c.getType().name().equalsIgnoreCase(type))
+                .filter(c -> status == null || status.isBlank() || c.getStatus() != null && c.getStatus().name().equalsIgnoreCase(status))
                 .filter(c -> from == null || (c.getSubmittedAt() != null && !c.getSubmittedAt().isBefore(from)))
                 .filter(c -> to == null || (c.getSubmittedAt() != null && !c.getSubmittedAt().isAfter(to)))
                 .map(this::toResponse)

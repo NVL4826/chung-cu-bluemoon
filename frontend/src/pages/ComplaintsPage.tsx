@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { complaintService } from '../services/complaint.service';
+import { authService } from '../services/auth.service';
 import { errorMessage } from '../services/api';
 import type { Complaint, ComplaintType } from '../types/domain';
 import { COMPLAINT_STATUSES, COMPLAINT_TYPES } from '../types/domain';
@@ -10,7 +11,7 @@ import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
-import { Alert, Button, Card, Drawer, Flex, Form, Input, Modal, Select, Typography } from 'antd';
+import { Alert, Button, Card, Descriptions, Drawer, Flex, Form, Input, Modal, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
 function toIso(value: string): string | undefined {
@@ -18,17 +19,27 @@ function toIso(value: string): string | undefined {
   return value.length === 16 ? `${value}:00` : value;
 }
 
+function formatDateTime(value: string | null | undefined): string {
+  return value ? value.replace('T', ' ').slice(0, 16) : '—';
+}
+
+const EMPTY_MINE = { title: '', from: '', to: '', type: '', status: '' };
+const EMPTY_ADMIN = { status: '', type: '', title: '', from: '', to: '', apartmentNumber: '', headName: '' };
+
 export default function ComplaintsPage() {
   const { t } = useLocale();
+  const C = t.pages.complaints;
   const complaintTypeLabel = (v: string): string =>
-    (v === 'COMPLAINT' ? t.pages.complaints.typeComplaint : v === 'SUGGESTION' ? t.pages.complaints.typeSuggestion : v);
+    (v === 'COMPLAINT' ? C.typeComplaint : v === 'SUGGESTION' ? C.typeSuggestion : `${t.common.unknown} (${v})`);
   const complaintStatusLabel = (v: string): string => {
     const map: Record<string, string> = {
-      NOT_RECEIVED: t.pages.complaints.statusNotReceived, RECEIVED: t.pages.complaints.statusReceived, PROCESSED: t.pages.complaints.statusProcessed,
+      NOT_RECEIVED: C.statusNotReceived, RECEIVED: C.statusReceived, PROCESSED: C.statusProcessed,
     };
-    return map[v] ?? v;
+    return map[v] ?? `${t.common.unknown} (${v})`;
   };
-  // FE-6: vai trò từ AuthContext — ADMIN quản trị, còn lại là kênh cư dân.
+  const householdLabelOf = (row: Complaint): string =>
+    row.householdLabel?.trim() ? row.householdLabel : C.householdUnknown;
+
   const { isAdmin: adminMode } = useAuth();
   const [items, setItems] = useState<Complaint[]>([]);
   const [detail, setDetail] = useState<Complaint | null>(null);
@@ -36,42 +47,53 @@ export default function ComplaintsPage() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const [submitForm] = Form.useForm();
-  const [mineFilters, setMineFilters] = useState({ title: '', from: '', to: '' });
-  const [adminFilters, setAdminFilters] = useState({
-    status: '', type: '', title: '', from: '', to: '', apartmentNumber: '', headName: '',
-  });
-  const [processing, setProcessing] = useState<{ complaint: Complaint; response: string } | null>(null);
+  const [mineFilters, setMineFilters] = useState(EMPTY_MINE);
+  const [appliedMine, setAppliedMine] = useState(EMPTY_MINE);
+  const [adminFilters, setAdminFilters] = useState(EMPTY_ADMIN);
+  const [appliedAdmin, setAppliedAdmin] = useState(EMPTY_ADMIN);
+  const [rangeError, setRangeError] = useState<string | null>(null);
+  const [processing, setProcessing] = useState<{ complaint: Complaint; detail: Complaint | null } | null>(null);
+  const [processingResponse, setProcessingResponse] = useState('');
+  const [responseChecked, setResponseChecked] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [submitChecked, setSubmitChecked] = useState(false);
+  const [sendingHousehold, setSendingHousehold] = useState('');
 
-  const reloadMine = useCallback(async () => {
+  const reloadMine = useCallback(async (applied = appliedMine) => {
     setError(null);
+    setDetail(null);
     try {
       setItems(await complaintService.listMine({
-        ...(mineFilters.title.trim() ? { title: mineFilters.title.trim() } : {}),
-        ...(toIso(mineFilters.from) ? { from: toIso(mineFilters.from) } : {}),
-        ...(toIso(mineFilters.to) ? { to: toIso(mineFilters.to) } : {}),
+        ...(applied.title.trim() ? { title: applied.title.trim() } : {}),
+        ...(applied.type ? { type: applied.type } : {}),
+        ...(applied.status ? { status: applied.status } : {}),
+        ...(toIso(applied.from) ? { from: toIso(applied.from) } : {}),
+        ...(toIso(applied.to) ? { to: toIso(applied.to) } : {}),
       }));
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [mineFilters]);
+  }, [appliedMine]);
 
   const reloadAdmin = useCallback(async () => {
     setError(null);
+    setDetail(null);
     try {
       setItems(await complaintService.listForAdmin({
-        ...(adminFilters.status ? { status: adminFilters.status } : {}),
-        ...(adminFilters.type ? { type: adminFilters.type } : {}),
-        ...(adminFilters.title.trim() ? { title: adminFilters.title.trim() } : {}),
-        ...(toIso(adminFilters.from) ? { from: toIso(adminFilters.from) } : {}),
-        ...(toIso(adminFilters.to) ? { to: toIso(adminFilters.to) } : {}),
-        ...(adminFilters.apartmentNumber.trim() ? { apartmentNumber: adminFilters.apartmentNumber.trim() } : {}),
-        ...(adminFilters.headName.trim() ? { headName: adminFilters.headName.trim() } : {}),
+        ...(appliedAdmin.status ? { status: appliedAdmin.status } : {}),
+        ...(appliedAdmin.type ? { type: appliedAdmin.type } : {}),
+        ...(appliedAdmin.title.trim() ? { title: appliedAdmin.title.trim() } : {}),
+        ...(toIso(appliedAdmin.from) ? { from: toIso(appliedAdmin.from) } : {}),
+        ...(toIso(appliedAdmin.to) ? { to: toIso(appliedAdmin.to) } : {}),
+        ...(appliedAdmin.apartmentNumber.trim() ? { apartmentNumber: appliedAdmin.apartmentNumber.trim() } : {}),
+        ...(appliedAdmin.headName.trim() ? { headName: appliedAdmin.headName.trim() } : {}),
       }));
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [adminFilters]);
+  }, [appliedAdmin]);
 
   useEffect(() => {
     if (adminMode) {
@@ -81,45 +103,129 @@ export default function ComplaintsPage() {
     }
   }, [adminMode, reloadAdmin, reloadMine]);
 
+  // Hộ gửi suy từ tài khoản (chỉ đối chiếu, không cho chọn hộ khác) — UC054 bước 2.
+  useEffect(() => {
+    if (adminMode || !formOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        if (typeof authService.getMe !== 'function') return;
+        const me = await authService.getMe();
+        if (!cancelled) {
+          setSendingHousehold([me.apartmentNumber ?? '', me.residentFullName ?? me.name ?? ''].filter(Boolean).join(' · ') || C.householdUnknown);
+        }
+      } catch {
+        if (!cancelled) setSendingHousehold(C.householdUnknown);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [adminMode, formOpen, C.householdUnknown]);
+
+  function validateRange(from: string, to: string): boolean {
+    if (from && to && to < from) {
+      setRangeError(C.rangeInvalidError);
+      return false;
+    }
+    setRangeError(null);
+    return true;
+  }
+
+  function applyMineFilters() {
+    if (!validateRange(mineFilters.from, mineFilters.to)) return;
+    setAppliedMine(mineFilters);
+  }
+
+  function applyAdminFilters() {
+    if (!validateRange(adminFilters.from, adminFilters.to)) return;
+    setAppliedAdmin(adminFilters);
+  }
+
+  async function checkSubmit() {
+    try {
+      const values = await submitForm.validateFields();
+      if (!values.content?.trim() || !values.title?.trim()) return;
+      setSubmitChecked(true);
+    } catch {
+      setSubmitChecked(false);
+    }
+  }
+
   async function onSubmit(values: { type: ComplaintType; title: string; content: string }) {
     setError(null);
     setSuccess(null);
+    setBusyAction('submit');
     try {
       await complaintService.submit({
         type: values.type, title: values.title.trim(), content: values.content.trim(),
       });
-      setSuccess(t.pages.complaints.submitted);
+      setSuccess(C.submitted);
       submitForm.resetFields();
+      setSubmitChecked(false);
       setFormOpen(false);
-      await reloadMine();
+      setMineFilters(EMPTY_MINE);
+      setAppliedMine(EMPTY_MINE);
+      await reloadMine(EMPTY_MINE);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function onReceive(complaint: Complaint) {
     setError(null);
     setSuccess(null);
+    setBusyAction(`receive-${complaint.id}`);
     try {
       await complaintService.receive(complaint.id);
-      setSuccess(t.pages.complaints.received);
+      setSuccess(C.received);
       await reloadAdmin();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
-  async function onProcess(values: { response: string }) {
-    if (!processing) return;
-    setError(null);
-    setSuccess(null);
+  async function openProcessing(complaint: Complaint) {
+    setModalError(null);
+    setProcessingResponse('');
+    setResponseChecked(false);
+    setProcessing({ complaint, detail: complaint });
     try {
-      await complaintService.process(processing.complaint.id, { response: values.response.trim() });
-      setSuccess(t.pages.complaints.processed);
+      const loaded = await complaintService.getForAdmin(complaint.id);
+      setProcessing((current) => (current && current.complaint.id === complaint.id ? { ...current, detail: loaded } : current));
+    } catch (err) {
+      setModalError(errorMessage(err));
+    }
+  }
+
+  function checkResponse() {
+    setModalError(null);
+    if (!processingResponse.trim()) {
+      setModalError(C.processingResponse);
+      setResponseChecked(false);
+      return;
+    }
+    setResponseChecked(true);
+  }
+
+  async function onProcess() {
+    if (!processing) return;
+    setModalError(null);
+    setSuccess(null);
+    setBusyAction('process');
+    try {
+      await complaintService.process(processing.complaint.id, { response: processingResponse.trim() });
+      setSuccess(C.processed);
       setProcessing(null);
+      setProcessingResponse('');
+      setResponseChecked(false);
       await reloadAdmin();
     } catch (err) {
-      setError(errorMessage(err));
+      setModalError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
@@ -128,138 +234,183 @@ export default function ComplaintsPage() {
     try {
       setDetail(adminMode ? await complaintService.getForAdmin(complaint.id) : await complaintService.getMine(complaint.id));
     } catch (err) {
+      setDetail(null);
       setError(errorMessage(err));
+      if (adminMode) await reloadAdmin();
+      else await reloadMine();
     }
   }
 
   const columns = [
-    { key: 'title', label: t.pages.complaints.titleCol },
+    { key: 'title', label: C.titleCol },
     { key: 'type', label: t.common.type, render: (r: Complaint) => complaintTypeLabel(r.type) },
-    { key: 'householdLabel', label: t.common.household, render: (r: Complaint) => r.householdLabel ?? '' },
+    { key: 'householdLabel', label: t.common.household, render: (r: Complaint) => householdLabelOf(r) },
     { key: 'status', label: t.common.status, render: (r: Complaint) => complaintStatusLabel(r.status) },
-    { key: 'submittedAt', label: t.pages.complaints.submittedAt },
-    { key: 'submittedBy', label: t.pages.complaints.submittedBy },
+    { key: 'submittedAt', label: C.submittedAt, render: (r: Complaint) => formatDateTime(r.submittedAt) },
+    { key: 'submittedBy', label: C.submittedBy, render: (r: Complaint) => r.submittedBy ?? '' },
   ];
+
+  const detailDescriptions = detail && (
+    <Descriptions bordered column={1} size="small">
+      <Descriptions.Item label={t.common.type}>{complaintTypeLabel(detail.type)}</Descriptions.Item>
+      <Descriptions.Item label={t.common.status}>{complaintStatusLabel(detail.status)}</Descriptions.Item>
+      <Descriptions.Item label={t.common.household}>{householdLabelOf(detail)}</Descriptions.Item>
+      <Descriptions.Item label={C.submittedAt}>{formatDateTime(detail.submittedAt)}</Descriptions.Item>
+      <Descriptions.Item label={C.receivedAtWord}>{formatDateTime(detail.receivedAt)}{detail.receivedBy ? ` · ${detail.receivedBy}` : ''}</Descriptions.Item>
+      <Descriptions.Item label={C.processedAtWord}>{formatDateTime(detail.processedAt)}{detail.processedBy ? ` · ${detail.processedBy}` : ''}</Descriptions.Item>
+      <Descriptions.Item label={C.complaintContent}>{detail.content}</Descriptions.Item>
+      {detail.response && <Descriptions.Item label={C.response}>{detail.response}</Descriptions.Item>}
+    </Descriptions>
+  );
+
+  const filterCard = (isAdminView: boolean) => (
+    <Card style={{ marginBottom: 18 }}>
+      <Flex gap={12} align="flex-end" wrap="wrap">
+        <div style={{ minWidth: 160 }}>
+          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{C.filterType}</Typography.Text>
+          <AppSelect
+            aria-label={C.filterType}
+            value={isAdminView ? adminFilters.type : mineFilters.type}
+            onChange={(e) => (isAdminView
+              ? setAdminFilters({ ...adminFilters, type: e.target.value })
+              : setMineFilters({ ...mineFilters, type: e.target.value }))}
+          >
+            <option value="">{C.allTypes}</option>
+            {COMPLAINT_TYPES.map((ct) => <option key={ct} value={ct}>{complaintTypeLabel(ct)}</option>)}
+          </AppSelect>
+        </div>
+        <div style={{ minWidth: 170 }}>
+          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{C.filterStatus}</Typography.Text>
+          <AppSelect
+            aria-label={C.filterStatus}
+            value={isAdminView ? adminFilters.status : mineFilters.status}
+            onChange={(e) => (isAdminView
+              ? setAdminFilters({ ...adminFilters, status: e.target.value })
+              : setMineFilters({ ...mineFilters, status: e.target.value }))}
+          >
+            <option value="">{C.allStatuses}</option>
+            {COMPLAINT_STATUSES.map((st) => <option key={st} value={st}>{complaintStatusLabel(st)}</option>)}
+          </AppSelect>
+        </div>
+        <Field label={C.filterTitle}>
+          <Input
+            value={isAdminView ? adminFilters.title : mineFilters.title}
+            onChange={(e) => (isAdminView
+              ? setAdminFilters({ ...adminFilters, title: e.target.value })
+              : setMineFilters({ ...mineFilters, title: e.target.value }))}
+          />
+        </Field>
+        <Field label={C.from}>
+          <AppDatePicker picker="datetime" value={isAdminView ? adminFilters.from : mineFilters.from} onChange={(e) => (isAdminView
+            ? setAdminFilters({ ...adminFilters, from: e.target.value })
+            : setMineFilters({ ...mineFilters, from: e.target.value }))} />
+        </Field>
+        <Field label={C.to}>
+          <AppDatePicker picker="datetime" value={isAdminView ? adminFilters.to : mineFilters.to} onChange={(e) => (isAdminView
+            ? setAdminFilters({ ...adminFilters, to: e.target.value })
+            : setMineFilters({ ...mineFilters, to: e.target.value }))} />
+        </Field>
+        {isAdminView && (
+          <>
+            <Field label={C.apartmentNumber}>
+              <Input value={adminFilters.apartmentNumber} onChange={(e) => setAdminFilters({ ...adminFilters, apartmentNumber: e.target.value })} />
+            </Field>
+            <Field label={C.headName}>
+              <Input value={adminFilters.headName} onChange={(e) => setAdminFilters({ ...adminFilters, headName: e.target.value })} />
+            </Field>
+          </>
+        )}
+        <Button onClick={isAdminView ? applyAdminFilters : applyMineFilters} htmlType="button" type="primary">
+          {isAdminView ? C.searchComplaints : C.searchMine}
+        </Button>
+      </Flex>
+      {rangeError && <Alert type="error" showIcon style={{ marginTop: 12 }} title={rangeError} />}
+    </Card>
+  );
 
   if (!adminMode) {
     return (
       <div>
         <PageHeader
-          title={t.pages.complaints.myTitle}
+          title={C.myTitle}
           extra={
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setFormOpen(true)}>
-              {t.pages.complaints.newComplaint}
+              {C.newComplaint}
             </Button>
           }
         />
-        {error && !formOpen && <Alert
-          type='error'
-          showIcon
-          style={{
-            marginBottom: 14
-          }}
-          title={error}></Alert>}
-        {success && <Alert
-          type='success'
-          showIcon
-          style={{
-            marginBottom: 14
-          }}
-          title={success}></Alert>}
+        {error && !formOpen && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+        {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
         <Drawer
-          title={t.pages.complaints.submitTitle}
+          title={C.submitTitle}
           placement="right"
+          size={640}
           open={formOpen}
-          onClose={() => setFormOpen(false)}
+          onClose={() => { setFormOpen(false); setSubmitChecked(false); }}
           destroyOnHidden
           footer={
             <Flex justify="space-between">
-              <Button onClick={() => setFormOpen(false)} htmlType='button'>{t.common.cancel}</Button>
-              <Button type='primary' onClick={() => submitForm.submit()}>{t.pages.complaints.submitComplaint}</Button>
+              <Button onClick={() => { setFormOpen(false); setSubmitChecked(false); }} htmlType="button">{t.common.cancel}</Button>
+              {!submitChecked ? (
+                <Button type="primary" onClick={() => void checkSubmit()}>{C.checkComplaint}</Button>
+              ) : (
+                <Flex gap={8}>
+                  <Button type="primary" loading={busyAction === 'submit'} disabled={busyAction === 'submit'} onClick={() => submitForm.submit()}>{C.submitComplaint}</Button>
+                  <Button onClick={() => setSubmitChecked(false)} htmlType="button">{t.common.back}</Button>
+                </Flex>
+              )}
             </Flex>
           }
         >
-          {error && <Alert
-            type='error'
-            showIcon
-            style={{
-              marginBottom: 14
-            }}
-            title={error}></Alert>}
+          {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+          <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+            {C.sendingHousehold}: {sendingHousehold || C.householdUnknown}
+          </Typography.Text>
           <Form
             form={submitForm}
             name="submitComplaint"
             layout="vertical"
             initialValues={{ type: 'COMPLAINT' }}
             onFinish={(v) => void onSubmit(v)}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-              gap: 12,
-              alignItems: 'end'
-            }}
+            onValuesChange={() => setSubmitChecked(false)}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
           >
-            <Form.Item label={t.pages.complaints.complaintType} name="type" rules={[{ required: true, message: t.pages.complaints.complaintType }]} style={{ marginBottom: 0 }}>
-              <Select options={COMPLAINT_TYPES.map((ct) => ({ value: ct, label: complaintTypeLabel(ct) }))} />
+            <Form.Item label={C.complaintType} name="type" rules={[{ required: true, message: C.complaintType }]}>
+              <AppSelect>
+                {COMPLAINT_TYPES.map((ct) => <option key={ct} value={ct}>{complaintTypeLabel(ct)}</option>)}
+              </AppSelect>
             </Form.Item>
-            <Form.Item label={t.pages.complaints.complaintTitle} name="title" rules={[{ required: true, message: t.pages.complaints.complaintTitle }]} style={{ marginBottom: 0 }}>
+            <Form.Item label={C.complaintTitle} name="title" rules={[{ required: true, message: C.complaintTitle }]}>
               <Input maxLength={200} />
             </Form.Item>
-            <Form.Item label={t.pages.complaints.complaintContent} name="content" rules={[{ required: true, message: t.pages.complaints.complaintContent }]} style={{ marginBottom: 0 }}>
-              <Input maxLength={5000} />
+            <Form.Item label={C.complaintContent} name="content" rules={[{ required: true, message: C.complaintContent }]}>
+              <Input.TextArea rows={8} maxLength={5000} />
             </Form.Item>
           </Form>
+          {submitChecked && (
+            <Alert type="info" showIcon style={{ marginTop: 16 }} title={C.checkComplaintHint} />
+          )}
         </Drawer>
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label={t.pages.complaints.filterTitle}>
-              <Input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
-            </Field>
-            <Field label={t.pages.complaints.from}>
-              <AppDatePicker picker="datetime" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
-            </Field>
-            <Field label={t.pages.complaints.to}>
-              <AppDatePicker picker="datetime" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
-            </Field>
-            <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>{t.pages.complaints.searchMine}</Button>
-          </div>
-        </Card>
-        <Card style={{
-          marginBottom: 18
-        }}>
+        {filterCard(false)}
+        <Card style={{ marginBottom: 18 }}>
           <ResourceTable
             columns={columns}
             rows={items}
             extraActions={(row) => (
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>{t.pages.complaints.viewComplaint}</Button>
+              <Button onClick={() => void onView(row)} htmlType="button" size="small">{C.viewComplaint}</Button>
             )}
           />
         </Card>
-        {detail && (
-          <Card style={{
-            marginBottom: 18
-          }}>
-            <Typography.Title
-              level={2}
-              style={{
-                marginTop: 0
-              }}>{detail.title}</Typography.Title>
-            <Typography.Text type='secondary'>
-              {complaintTypeLabel(detail.type)} · {complaintStatusLabel(detail.status)} · {t.common.household}: {detail.householdLabel ?? ''}
-              {detail.receivedBy ? ` · ${t.pages.complaints.receivedBy.replace('{name}', detail.receivedBy)}` : ''}
-              {detail.processedBy ? ` · ${t.pages.complaints.processedBy.replace('{name}', detail.processedBy)}` : ''}
-            </Typography.Text>
-            <p>{detail.content}</p>
-            {detail.response && <p>{t.pages.complaints.response}: {detail.response}</p>}
-          </Card>
-        )}
+        <Drawer
+          title={detail?.title ?? ''}
+          placement="right"
+          size={640}
+          open={detail !== null}
+          onClose={() => setDetail(null)}
+          destroyOnHidden
+        >
+          {detailDescriptions}
+        </Drawer>
       </div>
     );
   }
@@ -267,133 +418,85 @@ export default function ComplaintsPage() {
   return (
     <div>
       <PageHeader title={t.menu.complaints} />
-      {error && <Alert
-        type='error'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={error}></Alert>}
-      {success && <Alert
-        type='success'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={success}></Alert>}
+      {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
       {processing && (
         <Modal
           open
-          title={t.pages.complaints.processTitle.replace('{title}', processing.complaint.title)}
+          title={C.processTitle.replace('{title}', processing.complaint.title)}
           onCancel={() => setProcessing(null)}
           footer={null}
           destroyOnHidden
+          width={720}
         >
-          <Form
-            name="processComplaint"
-            layout="vertical"
-            onFinish={(v) => void onProcess(v)}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-              gap: 12,
-              alignItems: 'end'
-            }}
-          >
-            <Form.Item label={t.pages.complaints.processingResponse} name="response" rules={[{ required: true, message: t.pages.complaints.processingResponse }]} style={{ marginBottom: 0 }}>
-              <Input maxLength={5000} />
-            </Form.Item>
-            <Button htmlType='submit' type='primary'>{t.pages.complaints.confirmProcessing}</Button>
-            <Button onClick={() => setProcessing(null)} htmlType='button'>{t.common.cancel}</Button>
-          </Form>
+          {modalError && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={modalError} />}
+          {processing.detail && (
+            <Descriptions bordered column={1} size="small" style={{ marginBottom: 16 }}>
+              <Descriptions.Item label={t.common.type}>{complaintTypeLabel(processing.detail.type)}</Descriptions.Item>
+              <Descriptions.Item label={t.common.household}>{householdLabelOf(processing.detail)}</Descriptions.Item>
+              <Descriptions.Item label={C.submittedAt}>{formatDateTime(processing.detail.submittedAt)}</Descriptions.Item>
+              <Descriptions.Item label={t.common.status}>{complaintStatusLabel(processing.detail.status)}</Descriptions.Item>
+              <Descriptions.Item label={C.complaintContent}>{processing.detail.content}</Descriptions.Item>
+            </Descriptions>
+          )}
+          <Field label={C.processingResponse} error={!processingResponse.trim() && responseChecked === false && modalError === C.processingResponse ? C.processingResponse : undefined}>
+            <Input.TextArea
+              rows={6}
+              maxLength={5000}
+              value={processingResponse}
+              onChange={(e) => { setProcessingResponse(e.target.value); setResponseChecked(false); setModalError(null); }}
+            />
+          </Field>
+          {responseChecked && <Alert type="success" showIcon style={{ marginBottom: 12 }} title={C.responseReady} />}
+          <Flex gap={8} style={{ marginTop: 12 }}>
+            {!responseChecked ? (
+              <Button type="primary" onClick={checkResponse}>{C.checkResponse}</Button>
+            ) : (
+              <Button type="primary" loading={busyAction === 'process'} disabled={busyAction === 'process'} onClick={() => void onProcess()}>{C.saveResponse}</Button>
+            )}
+            <Button onClick={() => setProcessing(null)} htmlType="button">{t.common.cancel}</Button>
+          </Flex>
         </Modal>
       )}
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label={t.pages.complaints.filterStatus}>
-            <AppSelect value={adminFilters.status} onChange={(e) => setAdminFilters({ ...adminFilters, status: e.target.value })}>
-              <option value="">{t.pages.complaints.allStatuses}</option>
-              {COMPLAINT_STATUSES.map((s) => <option key={s} value={s}>{complaintStatusLabel(s)}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label={t.pages.complaints.filterType}>
-            <AppSelect value={adminFilters.type} onChange={(e) => setAdminFilters({ ...adminFilters, type: e.target.value })}>
-              <option value="">{t.pages.complaints.allTypes}</option>
-              {COMPLAINT_TYPES.map((ct) => <option key={ct} value={ct}>{complaintTypeLabel(ct)}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label={t.pages.complaints.filterTitle}>
-            <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
-          </Field>
-          <Field label={t.pages.complaints.from}>
-            <AppDatePicker picker="datetime" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
-          </Field>
-          <Field label={t.pages.complaints.to}>
-            <AppDatePicker picker="datetime" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
-          </Field>
-          <Field label={t.pages.complaints.apartmentNumber}>
-            <Input value={adminFilters.apartmentNumber} onChange={(e) => setAdminFilters({ ...adminFilters, apartmentNumber: e.target.value })} />
-          </Field>
-          <Field label={t.pages.complaints.headName}>
-            <Input value={adminFilters.headName} onChange={(e) => setAdminFilters({ ...adminFilters, headName: e.target.value })} />
-          </Field>
-          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>{t.pages.complaints.searchComplaints}</Button>
-        </div>
-      </Card>
-      <Card style={{
-        marginBottom: 18
-      }}>
+      {filterCard(true)}
+      <Card style={{ marginBottom: 18 }}>
         <ResourceTable
           columns={columns}
           rows={items}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>{t.pages.complaints.viewComplaint}</Button>
+              <Button onClick={() => void onView(row)} htmlType="button" size="small">{C.viewComplaint}</Button>
               {row.status === 'NOT_RECEIVED' && (
                 <Button
                   onClick={() => void onReceive(row)}
-                  htmlType='button'
-                  size='small'
-                  type='primary'>{t.pages.complaints.receiveComplaint}</Button>
+                  htmlType="button"
+                  size="small"
+                  type="primary"
+                  loading={busyAction === `receive-${row.id}`}
+                  disabled={busyAction !== null}
+                >
+                  {C.receiveComplaint}
+                </Button>
               )}
               {row.status === 'RECEIVED' && (
-                <Button
-                  onClick={() => setProcessing({ complaint: row, response: '' })}
-                  htmlType='button'
-                  size='small'
-                  type='primary'>
-                  {t.pages.complaints.processComplaint}
+                <Button onClick={() => void openProcessing(row)} htmlType="button" size="small" type="primary">
+                  {C.processComplaint}
                 </Button>
               )}
             </>
           )}
         />
       </Card>
-      {detail && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>{detail.title}</Typography.Title>
-          <Typography.Text type='secondary'>
-            {complaintTypeLabel(detail.type)} · {complaintStatusLabel(detail.status)} · {t.common.household}: {detail.householdLabel ?? ''}
-            {detail.receivedBy ? ` · ${t.pages.complaints.receivedBy.replace('{name}', detail.receivedBy)}` : ''}
-            {detail.processedBy ? ` · ${t.pages.complaints.processedBy.replace('{name}', detail.processedBy)}` : ''}
-          </Typography.Text>
-          <p>{detail.content}</p>
-          {detail.response && <p>{t.pages.complaints.response}: {detail.response}</p>}
-        </Card>
-      )}
+      <Drawer
+        title={detail?.title ?? ''}
+        placement="right"
+        size={640}
+        open={detail !== null}
+        onClose={() => setDetail(null)}
+        destroyOnHidden
+      >
+        {detailDescriptions}
+      </Drawer>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen , within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickByLabel } from './selectHelper';
 import ComplaintsPage from '../pages/ComplaintsPage';
@@ -66,8 +66,9 @@ describe('ComplaintsPage (UC054-056)', () => {
     expect(complaintService.receive).toHaveBeenCalledWith(1);
 
     await user.click(screen.getByRole('button', { name: 'Process complaint' }));
-    await user.type(screen.getByLabelText('Processing response'), 'Plumber scheduled for tomorrow.');
-    await user.click(screen.getByRole('button', { name: 'Confirm processing' }));
+    await user.type(await screen.findByLabelText('Processing response'), 'Plumber scheduled for tomorrow.');
+    await user.click(screen.getByRole('button', { name: 'Check response' }));
+    await user.click(screen.getByRole('button', { name: 'Save response' }));
     expect(complaintService.process).toHaveBeenCalledWith(2, { response: 'Plumber scheduled for tomorrow.' });
   });
 
@@ -85,10 +86,11 @@ describe('ComplaintsPage (UC054-056)', () => {
 
     // UX-6: gửi khiếu nại mở trong Drawer.
     await user.click(screen.getByRole('button', { name: /New complaint/ }));
-    await pickByLabel(user, 'Complaint type', 'SUGGESTION');
-    await user.type(await screen.findByLabelText('Complaint title'), 'More bike racks');
-    await user.type(screen.getByLabelText('Complaint content'), 'Please add racks near gate B.');
-    await user.click(screen.getByRole('button', { name: 'Submit complaint' }));
+    await pickByLabel(user, 'Type', 'Suggestion');
+    await user.type(await within(await screen.findByRole('dialog')).findByLabelText('Title'), 'More bike racks');
+    await user.type(screen.getByLabelText('Content'), 'Please add racks near gate B.');
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    await user.click(await screen.findByRole('button', { name: 'Send complaint/suggestion' }));
 
     expect(complaintService.submit).toHaveBeenCalledWith({
       type: 'SUGGESTION', title: 'More bike racks', content: 'Please add racks near gate B.',

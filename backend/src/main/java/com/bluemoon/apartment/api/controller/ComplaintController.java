@@ -45,8 +45,10 @@ public class ComplaintController {
     public ResponseEntity<ApiResponse<List<ComplaintResponse>>> listForResident(
             @RequestParam(required = false) String title,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
-        return ResponseEntity.ok(ApiResponse.ok(complaints.listForResident(title, from, to)));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.listForResident(title, from, to, type, status)));
     }
 
     @GetMapping("/my/{id}")

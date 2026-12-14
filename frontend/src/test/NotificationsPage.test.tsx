@@ -79,11 +79,11 @@ describe('NotificationsPage (UC051-053)', () => {
     await user.click(screen.getByRole('tab', { name: /Send notification/ }));
     await user.type(await screen.findByLabelText('Notification title'), 'Elevator check');
     await user.type(screen.getByLabelText('Notification content'), 'Elevator B inspected Friday.');
-    await pickByLabel(user, 'Audience', 'HOUSEHOLD');
-    await pickByLabel(user, 'Target household', 'HH03 - A103');
+    await pickByLabel(user, 'Audience', 'One specific household');
+    await pickByLabel(user, 'Recipient household', 'HH03 · A103');
 
-    await user.click(screen.getByRole('button', { name: 'Preview notification' }));
-    expect(await screen.findByText(/Elevator B inspected Friday/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    expect((await screen.findAllByText(/Elevator B inspected Friday/)).length).toBeGreaterThan(0);
     expect(notificationService.send).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Send notification' }));

@@ -21,6 +21,8 @@ export interface ComplaintMineListParams {
   title?: string;
   from?: string;
   to?: string;
+  type?: ComplaintType | string;
+  status?: ComplaintStatus | string;
 }
 
 /**
