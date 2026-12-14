@@ -42,7 +42,6 @@ export const vehicleService = {
   create: (data: VehicleRequest) => unwrap<Vehicle>(api.post('/vehicles', data)),
   update: (id: number, data: VehicleRequest) => unwrap<Vehicle>(api.put(`/vehicles/${id}`, data)),
   remove: (id: number) => unwrap<void>(api.delete(`/vehicles/${id}`)),
-  toggleStatus: (id: number) => unwrap<Vehicle>(api.patch(`/vehicles/${id}/toggle-status`)),
 };
 
 export const vehicleFeeService = {

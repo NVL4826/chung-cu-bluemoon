@@ -1,5 +1,5 @@
 import api, { fetchAllPages, unwrap } from './api';
-import type { Donation, DonationCampaign, Page } from '../types/domain';
+import type { Donation, DonationCampaign, DonationType, Page } from '../types/domain';
 
 export interface DonationRequest {
   householdId: number;
@@ -14,6 +14,7 @@ export interface DonationCampaignRequest {
   startDate: string;
   endDate?: string;
   targetAmount?: number;
+  donationTypeId: number;
 }
 
 export const donationService = {
@@ -24,6 +25,11 @@ export const donationService = {
   create: (data: DonationRequest) => unwrap<Donation>(api.post('/donations', data)),
   update: (id: number, data: DonationRequest) => unwrap<Donation>(api.put(`/donations/${id}`, data)),
   remove: (id: number) => unwrap<void>(api.delete(`/donations/${id}`)),
+};
+
+export const donationTypeService = {
+  listActive: () =>
+    unwrap<DonationType[]>(api.get('/donation-types', { params: { active: true } })),
 };
 
 export const donationCampaignService = {

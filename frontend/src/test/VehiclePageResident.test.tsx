@@ -12,7 +12,6 @@ vi.mock('../services/vehicle.service', () => ({
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
-    toggleStatus: vi.fn(),
   },
   parkingSlotService: { listFree: vi.fn() },
 }));
@@ -51,11 +50,19 @@ describe('VehiclePage resident mode (UC046)', () => {
     expect(screen.queryByText('Register vehicle')).toBeNull();
   });
 
-  it('admin keeps the management page', async () => {
+  it('admin keeps the management page without the removed Toggle active action (FE-1)', async () => {
+    vi.mocked(vehicleService.list).mockResolvedValue({
+      content: [{
+        id: 2, householdId: 9, licensePlate: '30B-22222', type: 'CAR',
+        registeredDate: '2026-01-02', isActive: true,
+      }],
+    } as never);
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
     render(<VehiclePage />);
 
     expect(await screen.findByText('Register vehicle')).toBeTruthy();
     expect(vehicleService.list).toHaveBeenCalled();
+    expect(await screen.findByText('30B-22222')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Toggle active' })).toBeNull();
   });
 });

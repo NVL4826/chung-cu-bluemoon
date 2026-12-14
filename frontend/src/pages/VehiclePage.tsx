@@ -203,14 +203,6 @@ export default function VehiclePage() {
               setError(errorMessage(err));
             }
           }}
-          extraActions={(row) => (
-            <button
-              type="button" className="btn small secondary"
-              onClick={() => vehicleService.toggleStatus(row.id).then(reload).catch((err) => setError(errorMessage(err)))}
-            >
-              Toggle active
-            </button>
-          )}
         />
       </div>
     </div>

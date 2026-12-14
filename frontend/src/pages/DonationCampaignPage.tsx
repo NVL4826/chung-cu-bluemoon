@@ -1,25 +1,32 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { donationCampaignService, type DonationCampaignRequest } from '../services/donation.service';
+import { donationCampaignService, donationTypeService, type DonationCampaignRequest } from '../services/donation.service';
 import { errorMessage } from '../services/api';
-import type { DonationCampaign } from '../types/domain';
+import type { DonationCampaign, DonationType } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 
 export default function DonationCampaignPage() {
   const [items, setItems] = useState<DonationCampaign[]>([]);
+  const [donationTypes, setDonationTypes] = useState<DonationType[]>([]);
   const [onlyActive, setOnlyActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<DonationCampaignRequest>({
-    name: '', description: '', startDate: '', endDate: '', targetAmount: 0,
+    name: '', description: '', startDate: '', endDate: '', targetAmount: 0, donationTypeId: 0,
   });
 
   const reload = useCallback(async () => {
     setError(null);
     try {
-      setItems(onlyActive
-        ? await donationCampaignService.listActive()
-        : await donationCampaignService.listAll());
+      const [campaigns, types] = await Promise.all([
+        onlyActive ? donationCampaignService.listActive() : donationCampaignService.listAll(),
+        donationTypeService.listActive(),
+      ]);
+      setItems(campaigns);
+      setDonationTypes(types);
+      setForm((current) => (current.donationTypeId === 0 && types[0]
+        ? { ...current, donationTypeId: types[0].id }
+        : current));
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -35,6 +42,7 @@ export default function DonationCampaignPage() {
     try {
       const payload: DonationCampaignRequest = {
         ...form,
+        donationTypeId: Number(form.donationTypeId),
         endDate: form.endDate ? form.endDate : undefined,
         targetAmount: form.targetAmount ? Number(form.targetAmount) : undefined,
       };
@@ -72,6 +80,11 @@ export default function DonationCampaignPage() {
           <Field label="Target amount">
             <input type="number" step="0.01" min="0" value={form.targetAmount} onChange={(e) => setForm({ ...form, targetAmount: Number(e.target.value) })} />
           </Field>
+          <Field label="Donation type">
+            <select value={form.donationTypeId} onChange={(e) => setForm({ ...form, donationTypeId: Number(e.target.value) })} required>
+              {donationTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </Field>
           <button className="btn" type="submit">{editingId === null ? 'Create' : 'Save changes'}</button>
         </form>
       </div>
@@ -99,6 +112,7 @@ export default function DonationCampaignPage() {
             setForm({
               name: row.name, description: row.description, startDate: row.startDate,
               endDate: row.endDate ?? '', targetAmount: row.targetAmount ?? 0,
+              donationTypeId: row.donationTypeId ?? donationTypes[0]?.id ?? 0,
             });
           }}
           onDelete={async (row) => {

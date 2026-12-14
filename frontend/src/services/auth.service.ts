@@ -11,6 +11,10 @@ export interface RegisterRequest {
   password: string;
   email: string;
   name: string;
+  phoneNumber: string;
+  birthYear: number;
+  apartmentNumber: string;
+  captchaToken?: string;
 }
 
 export const authService = {

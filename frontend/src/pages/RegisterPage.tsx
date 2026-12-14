@@ -6,7 +6,7 @@ import { errorMessage } from '../services/api';
 import Field from '../components/Field';
 
 export default function RegisterPage() {
-  const [form, setForm] = useState({ username: '', password: '', email: '', name: '' });
+  const [form, setForm] = useState({ username: '', password: '', email: '', name: '', phoneNumber: '', birthYear: '', apartmentNumber: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { login } = useAuth();
@@ -17,7 +17,15 @@ export default function RegisterPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await authService.register(form);
+      const response = await authService.register({
+        username: form.username,
+        password: form.password,
+        email: form.email,
+        name: form.name,
+        phoneNumber: form.phoneNumber,
+        birthYear: Number(form.birthYear),
+        apartmentNumber: form.apartmentNumber,
+      });
       if (response.token) {
         login(form.username, response.token);
         navigate('/dashboard');
@@ -47,6 +55,15 @@ export default function RegisterPage() {
         </Field>
         <Field label="Full name">
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+        </Field>
+        <Field label="Phone number">
+          <input value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} required />
+        </Field>
+        <Field label="Birth year">
+          <input type="number" min="1900" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} required />
+        </Field>
+        <Field label="Apartment number">
+          <input value={form.apartmentNumber} onChange={(e) => setForm({ ...form, apartmentNumber: e.target.value })} required />
         </Field>
         <button className="btn" type="submit" disabled={busy}>Register</button>
         <div className="links">

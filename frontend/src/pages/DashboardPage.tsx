@@ -4,6 +4,7 @@ import { residentService } from '../services/household.service';
 import { donationCampaignService } from '../services/donation.service';
 import { populationChangeService } from '../services/populationChange.service';
 import { feeCollectionService } from '../services/fee.service';
+import { fetchAllPages } from '../services/api';
 
 interface Stat {
   label: string;
@@ -23,7 +24,8 @@ export default function DashboardPage() {
           householdService.list(0, 5),
           residentService.list(0, 5),
           donationCampaignService.listActive(),
-          populationChangeService.pending(),
+          fetchAllPages((page, size) => populationChangeService.list(page, size))
+            .then((changes) => changes.filter((c) => !c.isApproved)),
           feeCollectionService.statistics(month),
         ]);
         setStats([

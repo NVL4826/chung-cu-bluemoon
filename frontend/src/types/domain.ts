@@ -329,6 +329,16 @@ export interface PopulationChange {
   createdAt?: string;
 }
 
+export interface DonationType {
+  id: number;
+  name: string;
+  description?: string | null;
+  active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  version?: number;
+}
+
 export interface DonationCampaign {
   id: number;
   name: string;
@@ -340,6 +350,12 @@ export interface DonationCampaign {
   remainingAmount?: number;
   totalDonors?: number;
   isActive?: boolean;
+  status?: string;
+  donationTypeId?: number;
+  donationTypeName?: string;
+  closedByTime?: boolean;
+  displayStatus?: string;
+  version?: number;
   createdBy?: string;
   createdAt?: string;
 }

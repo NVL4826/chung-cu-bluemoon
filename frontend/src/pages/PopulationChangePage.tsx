@@ -10,7 +10,6 @@ import ResourceTable from '../components/ResourceTable';
 export default function PopulationChangePage() {
   const [items, setItems] = useState<PopulationChange[]>([]);
   const [residents, setResidents] = useState<Resident[]>([]);
-  const [onlyPending, setOnlyPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [form, setForm] = useState<PopulationChangeRequest>({
@@ -22,7 +21,7 @@ export default function PopulationChangePage() {
     setError(null);
     try {
       const [changes, residents] = await Promise.all([
-        onlyPending ? populationChangeService.pending() : populationChangeService.list(0, 100).then((p) => p.content),
+        populationChangeService.list(0, 100).then((p) => p.content),
         residentService.listAll(),
       ]);
       setItems(changes);
@@ -33,7 +32,7 @@ export default function PopulationChangePage() {
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [onlyPending]);
+  }, []);
 
   useEffect(() => {
     void reload();
@@ -52,16 +51,11 @@ export default function PopulationChangePage() {
         destinationAddress: form.destinationAddress ? form.destinationAddress : undefined,
         sourceAddress: form.sourceAddress ? form.sourceAddress : undefined,
       });
-      setSuccess('Population change created and awaiting approval.');
+      setSuccess('Population change recorded and effective immediately.');
       await reload();
     } catch (err) {
       setError(errorMessage(err));
     }
-  }
-
-  function act(action: (id: number) => Promise<unknown>, id: number) {
-    setError(null);
-    action(id).then(reload).catch((err) => setError(errorMessage(err)));
   }
 
   return (
@@ -101,12 +95,6 @@ export default function PopulationChangePage() {
         </form>
       </div>
       <div className="panel">
-        <div className="toolbar">
-          <label className="checkbox-row">
-            <input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} />
-            Pending only
-          </label>
-        </div>
         <ResourceTable
           columns={[
             { key: 'residentName', label: 'Resident' },
@@ -117,13 +105,6 @@ export default function PopulationChangePage() {
             { key: 'isApproved', label: 'Approved', render: (r) => (r.isApproved ? 'Yes' : 'Pending') },
           ]}
           rows={items}
-          onDelete={async (row) => act(populationChangeService.remove, row.id)}
-          extraActions={(row) => !row.isApproved ? (
-            <>
-              <button type="button" className="btn small" onClick={() => act(populationChangeService.approve, row.id)}>Approve</button>
-              <button type="button" className="btn small danger" onClick={() => act(populationChangeService.reject, row.id)}>Reject</button>
-            </>
-          ) : null}
         />
       </div>
     </div>
