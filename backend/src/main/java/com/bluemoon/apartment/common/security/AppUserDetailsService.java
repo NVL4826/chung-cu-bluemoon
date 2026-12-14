@@ -1,6 +1,7 @@
 package com.bluemoon.apartment.common.security;
 
 import com.bluemoon.apartment.domain.entity.AppUser;
+import com.bluemoon.apartment.domain.vocabulary.AccountStatus;
 import com.bluemoon.apartment.domain.repository.AppUserRepository;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -29,7 +30,9 @@ public class AppUserDetailsService implements UserDetailsService {
                         .map(role -> new SimpleGrantedAuthority("ROLE_" + role.name()))
                         .toList();
 
-        return new org.springframework.security.core.userdetails.User(
-                user.getUsername(), user.getPassword(), authorities);
+        AccountStatus status = user.getStatus() == null ? AccountStatus.ACTIVE : user.getStatus();
+        int version = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        return new AppUserPrincipal(user.getUsername(), user.getPassword(), authorities,
+                status, version, Boolean.TRUE.equals(user.getMustChangePassword()));
     }
 }

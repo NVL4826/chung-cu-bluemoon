@@ -34,6 +34,11 @@ public class TokenProvider {
     }
 
     public String createToken(String username, Set<UserRole> roles) {
+        return createToken(username, roles, 0, false);
+    }
+
+    /** Token gắn phiên bản thu hồi và loại phiên (đầy đủ/hạn chế phải đổi mật khẩu, BR-NV02-09). */
+    public String createToken(String username, Set<UserRole> roles, int tokenVersion, boolean restricted) {
         Instant now = Instant.now();
         Set<String> roleNames = new HashSet<>();
         if (roles != null) {
@@ -44,10 +49,21 @@ public class TokenProvider {
         return Jwts.builder()
                 .subject(username)
                 .claim("roles", roleNames)
+                .claim("ver", tokenVersion)
+                .claim("restricted", restricted)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(expirationMs)))
                 .signWith(signingKey, Jwts.SIG.HS512)
                 .compact();
+    }
+
+    public int versionOf(String token) {
+        Object ver = parseClaims(token).get("ver");
+        return ver instanceof Number n ? n.intValue() : 0;
+    }
+
+    public boolean isRestricted(String token) {
+        return Boolean.TRUE.equals(parseClaims(token).get("restricted", Boolean.class));
     }
 
     public String subjectOf(String token) {

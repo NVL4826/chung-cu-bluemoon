@@ -1,13 +1,22 @@
 package com.bluemoon.apartment.api.controller;
 
+import com.bluemoon.apartment.api.request.AccountReasonRequest;
+import com.bluemoon.apartment.api.request.ActivateAccountRequest;
+import com.bluemoon.apartment.api.request.CreateResidentAccountRequest;
 import com.bluemoon.apartment.api.request.EmailRequest;
 import com.bluemoon.apartment.api.request.UserCreateRequest;
 import com.bluemoon.apartment.api.request.UserUpdateRequest;
+import com.bluemoon.apartment.api.response.AdminResetResponse;
 import com.bluemoon.apartment.api.response.ApiResponse;
+import com.bluemoon.apartment.api.response.ResidentAccountCreatedResponse;
 import com.bluemoon.apartment.api.response.UserResponse;
 import com.bluemoon.apartment.application.mail.MailGateway;
 import com.bluemoon.apartment.application.service.UserService;
+import com.bluemoon.apartment.domain.vocabulary.AccountSource;
+import com.bluemoon.apartment.domain.vocabulary.AccountStatus;
 import com.bluemoon.apartment.domain.vocabulary.UserRole;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -27,6 +36,7 @@ import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/users")
+@PreAuthorize("hasRole('ADMIN')")
 public class UserController {
     private final UserService users;
     private final MailGateway mail;
@@ -37,8 +47,62 @@ public class UserController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<Page<UserResponse>>> listAll(Pageable pageable) {
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> listAll(Pageable pageable,
+                                                                  @RequestParam(required = false) AccountStatus status,
+                                                                  @RequestParam(required = false) AccountSource source) {
+        if (status != null || source != null) {
+            return ResponseEntity.ok(new ApiResponse<>(true, "Users retrieved successfully",
+                    users.listAccounts(status, source, pageable)));
+        }
         return ResponseEntity.ok(new ApiResponse<>(true, "Users retrieved successfully", users.listAll(pageable)));
+    }
+
+    @PostMapping("/resident-accounts")
+    public ResponseEntity<ApiResponse<ResidentAccountCreatedResponse>> createResidentAccount(
+            @Valid @RequestBody CreateResidentAccountRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new ApiResponse<>(true, "Resident account created successfully",
+                        users.createResidentAccount(request)));
+    }
+
+    @PostMapping("/{username}/activate")
+    public ResponseEntity<ApiResponse<UserResponse>> activate(@PathVariable String username,
+                                                              @Valid @RequestBody ActivateAccountRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Account activated successfully",
+                users.activate(username, request)));
+    }
+
+    @PostMapping("/{username}/reject")
+    public ResponseEntity<ApiResponse<UserResponse>> reject(@PathVariable String username,
+                                                            @Valid @RequestBody AccountReasonRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Account rejected successfully",
+                users.reject(username, request.reason())));
+    }
+
+    @PostMapping("/{username}/lock")
+    public ResponseEntity<ApiResponse<UserResponse>> lock(@PathVariable String username,
+                                                          @Valid @RequestBody AccountReasonRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Account locked successfully",
+                users.lock(username, request.reason())));
+    }
+
+    @PostMapping("/{username}/unlock")
+    public ResponseEntity<ApiResponse<UserResponse>> unlock(@PathVariable String username) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Account unlocked successfully", users.unlock(username)));
+    }
+
+    @PostMapping("/{username}/cancel")
+    public ResponseEntity<ApiResponse<UserResponse>> cancel(@PathVariable String username,
+                                                            @RequestBody(required = false) AccountReasonRequest request) {
+        String reason = request == null ? null : request.reason();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Account cancelled successfully",
+                users.cancel(username, reason)));
+    }
+
+    @PostMapping("/{username}/reset-password")
+    public ResponseEntity<ApiResponse<AdminResetResponse>> resetPassword(@PathVariable String username) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Password reset successfully",
+                users.adminResetPassword(username)));
     }
 
     @GetMapping("/{username}")
@@ -54,7 +118,7 @@ public class UserController {
 
     @PutMapping("/{username}")
     public ResponseEntity<ApiResponse<UserResponse>> update(@PathVariable String username,
-                                                            @RequestBody UserUpdateRequest request) {
+                                                            @Valid @RequestBody UserUpdateRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "User updated successfully", users.update(username, request)));
     }
 
@@ -76,7 +140,7 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<UserResponse>> create(@RequestBody UserCreateRequest request) {
+    public ResponseEntity<ApiResponse<UserResponse>> create(@Valid @RequestBody UserCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "User created successfully", users.create(request)));
     }

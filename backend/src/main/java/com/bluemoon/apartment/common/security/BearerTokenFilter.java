@@ -50,6 +50,23 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                 String username = tokens.subjectOf(token);
                 if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                     UserDetails user = userDetailsService.loadUserByUsername(username);
+                    if (user instanceof AppUserPrincipal principal) {
+                        // Thu hồi phía server (UC017/UC020/UC025) + trạng thái tài khoản (BR-NV02-08/09).
+                        if (principal.getStatus() == com.bluemoon.apartment.domain.vocabulary.AccountStatus.LOCKED
+                                || principal.getStatus() == com.bluemoon.apartment.domain.vocabulary.AccountStatus.CANCELLED
+                                || principal.getStatus() == com.bluemoon.apartment.domain.vocabulary.AccountStatus.PENDING_ACTIVATION
+                                || tokens.versionOf(token) != principal.getTokenVersion()) {
+                            SecurityContextHolder.clearContext();
+                            chain.doFilter(request, response);
+                            return;
+                        }
+                        // Phiên hạn chế (phải đổi mật khẩu) chỉ đi được các luồng đổi mật khẩu/hồ sơ/đăng xuất.
+                        if (principal.isMustChangePassword() && !isRestrictedAllowedPath(request.getRequestURI())) {
+                            SecurityContextHolder.clearContext();
+                            chain.doFilter(request, response);
+                            return;
+                        }
+                    }
                     var authentication = new UsernamePasswordAuthenticationToken(
                             user, null, user.getAuthorities());
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -63,5 +80,12 @@ public class BearerTokenFilter extends OncePerRequestFilter {
             log.debug("Bearer token missing or invalid");
         }
         chain.doFilter(request, response);
+    }
+
+    private boolean isRestrictedAllowedPath(String uri) {
+        return uri != null && (uri.endsWith("/auth/change-password")
+                || uri.endsWith("/auth/profile")
+                || uri.endsWith("/auth/logout")
+                || uri.endsWith("/auth/validate"));
     }
 }

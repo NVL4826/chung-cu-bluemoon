@@ -65,8 +65,8 @@ class ControllerSliceTest {
     void setUp() {
         users.save(AppUser.builder().id(UUID.randomUUID().toString()).username("tester")
                 .password("unused").email("tester@example.com").name("Tester")
-                .roles(Set.of(UserRole.USER)).build());
-        bearer = "Bearer " + tokens.createToken("tester", Set.of(UserRole.USER));
+                .roles(Set.of(UserRole.ADMIN)).build());
+        bearer = "Bearer " + tokens.createToken("tester", Set.of(UserRole.ADMIN));
     }
 
     private Household saveHousehold(String code) {
@@ -82,20 +82,15 @@ class ControllerSliceTest {
                         .content("{\"username\":\"newbie\",\"password\":\"secret-password\","
                                 + "\"email\":\"newbie@example.com\",\"name\":\"New Bie\"}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.message").value("User registered successfully"))
-                .andExpect(jsonPath("$.token").exists())
+                .andExpect(jsonPath("$.message").value("Registration submitted; account awaits activation"))
                 .andReturn();
 
-        String token = com.jayway.jsonpath.JsonPath.read(registered.getResponse().getContentAsString(), "$.token");
-        mockMvc.perform(get("/api/v1/auth/validate").param("token", token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").value(true));
-
+        // UC021: tài khoản tự đăng ký chờ kích hoạt nên chưa đăng nhập được (UC016 4a).
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"newbie\",\"password\":\"wrong-password\"}"))
+                        .content("{\"username\":\"newbie\",\"password\":\"secret-password\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+                .andExpect(jsonPath("$.message").value("Account is not activated yet"));
     }
 
     @Test

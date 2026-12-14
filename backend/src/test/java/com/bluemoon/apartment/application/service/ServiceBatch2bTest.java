@@ -13,6 +13,7 @@ import com.bluemoon.apartment.domain.repository.AppUserRepository;
 import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
 import com.bluemoon.apartment.domain.repository.DonationRepository;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
+import com.bluemoon.apartment.domain.repository.ResidentRepository;
 import com.bluemoon.apartment.domain.vocabulary.UserRole;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -191,7 +192,7 @@ class ServiceBatch2bTest {
     void adminUserCreateHonoursRolesButRejectsDuplicates() {
         AppUserRepository users = mock(AppUserRepository.class);
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        UserService service = new UserService(users, encoder);
+        UserService service = new UserService(users, encoder, mock(ResidentRepository.class), mock(ResidencyService.class));
 
         when(users.existsByUsername("boss")).thenReturn(false);
         when(users.existsByEmail("boss@x.c")).thenReturn(false);
@@ -220,7 +221,7 @@ class ServiceBatch2bTest {
     @Test
     void adminUserLookupMissingIs404() {
         AppUserRepository users = mock(AppUserRepository.class);
-        UserService service = new UserService(users, new BCryptPasswordEncoder());
+        UserService service = new UserService(users, new BCryptPasswordEncoder(), mock(ResidentRepository.class), mock(ResidencyService.class));
         when(users.findByUsername("ghost")).thenReturn(Optional.empty());
 
         var ex = assertThrows(EntityNotFoundException.class, () -> service.getByUsername("ghost"));

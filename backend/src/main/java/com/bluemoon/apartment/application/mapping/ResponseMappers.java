@@ -157,7 +157,12 @@ public final class ResponseMappers {
                 user.getRoles(),
                 user.getCreatedAt(),
                 user.getUpdatedAt(),
-                user.getLastLoginAt());
+                user.getLastLoginAt(),
+                user.getStatus(),
+                user.getSource(),
+                user.getMustChangePassword(),
+                user.getPhoneNumber(),
+                user.getResident() == null ? null : user.getResident().getId());
     }
 
     public static HistoryRecordResponse toHistoryRecordResponse(HistoryRecord record) {

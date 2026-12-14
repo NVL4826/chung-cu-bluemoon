@@ -1,6 +1,7 @@
 package com.bluemoon.apartment.domain.repository;
 
 import com.bluemoon.apartment.domain.entity.AppUser;
+import com.bluemoon.apartment.domain.vocabulary.AccountStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -14,6 +15,10 @@ public interface AppUserRepository extends JpaRepository<AppUser, String> {
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);
+
+    boolean existsByResidentIdAndStatusNot(Integer residentId, AccountStatus status);
+
+    long countByStatus(AccountStatus status);
 
     Optional<AppUser> findByResetCode(String resetCode);
 

@@ -1,7 +1,9 @@
 package com.bluemoon.apartment.api.controller;
 
+import com.bluemoon.apartment.api.request.ChangePasswordRequest;
 import com.bluemoon.apartment.api.request.ForgotPasswordRequest;
 import com.bluemoon.apartment.api.request.LoginRequest;
+import com.bluemoon.apartment.api.request.ProfileUpdateRequest;
 import com.bluemoon.apartment.api.request.RegisterRequest;
 import com.bluemoon.apartment.api.request.ResetPasswordRequest;
 import com.bluemoon.apartment.api.response.AuthResponse;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -42,6 +45,24 @@ public class AuthController {
     @PostMapping("/reset-password")
     public ResponseEntity<AuthResponse> resetPassword(@RequestBody ResetPasswordRequest request) {
         return ResponseEntity.ok(authService.resetPassword(request));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<AuthResponse> changePassword(Authentication authentication,
+                                                       @RequestBody ChangePasswordRequest request) {
+        return ResponseEntity.ok(authService.changePassword(authentication.getName(), request));
+    }
+
+    @PostMapping("/profile")
+    public ResponseEntity<com.bluemoon.apartment.api.response.UserResponse> updateProfile(
+            Authentication authentication, @RequestBody ProfileUpdateRequest request) {
+        return ResponseEntity.ok(authService.updateOwnProfile(authentication.getName(), request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(Authentication authentication) {
+        authService.logout(authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/validate")

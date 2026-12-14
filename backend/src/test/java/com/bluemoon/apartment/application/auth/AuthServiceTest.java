@@ -5,6 +5,7 @@ import com.bluemoon.apartment.api.request.LoginRequest;
 import com.bluemoon.apartment.api.request.RegisterRequest;
 import com.bluemoon.apartment.api.request.ResetPasswordRequest;
 import com.bluemoon.apartment.application.mail.MailGateway;
+import com.bluemoon.apartment.application.service.ResidencyService;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.UnauthenticatedException;
 import com.bluemoon.apartment.common.security.TokenProvider;
@@ -46,7 +47,9 @@ class AuthServiceTest {
         mail = mock(MailGateway.class);
         encoder = new BCryptPasswordEncoder();
         tokens = new TokenProvider(SECRET, 3_600_000);
-        auth = new AuthService(users, encoder, tokens, mail);
+        ResidencyService residency = mock(ResidencyService.class);
+        when(residency.isResiding(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        auth = new AuthService(users, encoder, tokens, mail, residency);
     }
 
     private AppUser existingUser() {
@@ -62,16 +65,19 @@ class AuthServiceTest {
         when(users.findByEmail("alice@example.com")).thenReturn(Optional.empty());
 
         var response = auth.register(new RegisterRequest(
-                "alice", "correct-horse", "alice@example.com", "Alice", Set.of(UserRole.ADMIN)));
+                "alice", "correct-horse-12345", "alice@example.com", "Alice", Set.of(UserRole.ADMIN)));
 
-        assertEquals("User registered successfully", response.message());
-        assertEquals("alice", tokens.subjectOf(response.token()));
+        // UC021: chờ kích hoạt, không mở phiên
+        assertEquals("Registration submitted; account awaits activation", response.message());
+        assertNull(response.token());
 
         ArgumentCaptor<AppUser> saved = ArgumentCaptor.forClass(AppUser.class);
         verify(users).save(saved.capture());
         AppUser user = saved.getValue();
-        assertNotEquals("correct-horse", user.getPassword());
-        assertTrue(encoder.matches("correct-horse", user.getPassword()));
+        assertNotEquals("correct-horse-12345", user.getPassword());
+        assertTrue(encoder.matches("correct-horse-12345", user.getPassword()));
+        assertEquals(com.bluemoon.apartment.domain.vocabulary.AccountStatus.PENDING_ACTIVATION, user.getStatus());
+        assertEquals(com.bluemoon.apartment.domain.vocabulary.AccountSource.SELF_REGISTERED, user.getSource());
         assertEquals(Set.of(UserRole.USER), user.getRoles());
         assertNull(user.getResetCode());
         assertNotNull(user.getId());
@@ -79,10 +85,10 @@ class AuthServiceTest {
 
     @Test
     void registerNeverPromotesSpecialOrRequestedRoles() {
-        when(users.findByUsername("boss-test")).thenReturn(Optional.empty());
+        when(users.findByUsername("boss.test")).thenReturn(Optional.empty());
         when(users.findByEmail("a@b.c")).thenReturn(Optional.empty());
 
-        auth.register(new RegisterRequest("boss-test", "correct-horse", "a@b.c", "A", Set.of(UserRole.LEADER)));
+        auth.register(new RegisterRequest("boss.test", "correct-horse-12345", "a@b.c", "A", Set.of(UserRole.LEADER)));
 
         ArgumentCaptor<AppUser> saved = ArgumentCaptor.forClass(AppUser.class);
         verify(users).save(saved.capture());
@@ -96,10 +102,10 @@ class AuthServiceTest {
                 () -> auth.register(new RegisterRequest("alice", "x-password", "other@example.com", "A", null)));
         assertEquals("Username is already taken", byName.getMessage());
 
-        when(users.findByUsername("bob")).thenReturn(Optional.empty());
+        when(users.findByUsername("bobby")).thenReturn(Optional.empty());
         when(users.findByEmail("alice@example.com")).thenReturn(Optional.of(existingUser()));
         DuplicateDataException byEmail = assertThrows(DuplicateDataException.class,
-                () -> auth.register(new RegisterRequest("bob", "x-password", "alice@example.com", "B", null)));
+                () -> auth.register(new RegisterRequest("bobby", "x-password", "alice@example.com", "B", null)));
         assertEquals("Email is already taken", byEmail.getMessage());
     }
 
@@ -140,13 +146,14 @@ class AuthServiceTest {
         assertEquals("Reset code sent to your email", response.message());
         assertNull(response.token());
         assertNotNull(user.getResetCode());
-        assertEquals(8, user.getResetCode().length());
+        assertEquals(64, user.getResetCode().length());
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(mail).send(org.mockito.ArgumentMatchers.eq("alice@example.com"),
                 org.mockito.ArgumentMatchers.eq("Reset your password"), body.capture(),
                 org.mockito.ArgumentMatchers.eq(false));
-        assertTrue(body.getValue().contains(user.getResetCode()));
+        assertTrue(body.getValue().contains("reset code is:"));
+        assertTrue(!body.getValue().contains(user.getResetCode()));
     }
 
     @Test
@@ -169,7 +176,7 @@ class AuthServiceTest {
     @Test
     void resetPasswordConsumesCodeAndHashesNewPassword() {
         AppUser user = existingUser();
-        user.setResetCode("CODE1234");
+        user.setResetCode(AuthService.hashResetCode("CODE1234"));
         when(users.findByUsername("alice")).thenReturn(Optional.of(user));
 
         var response = auth.resetPassword(new ResetPasswordRequest("alice", "CODE1234", "brand-new-password"));
@@ -183,7 +190,7 @@ class AuthServiceTest {
     @Test
     void resetPasswordRejectsWrongOrMissingCode() {
         AppUser user = existingUser();
-        user.setResetCode("CODE1234");
+        user.setResetCode(AuthService.hashResetCode("CODE1234"));
         when(users.findByUsername("alice")).thenReturn(Optional.of(user));
 
         var wrongCode = assertThrows(UnauthenticatedException.class,

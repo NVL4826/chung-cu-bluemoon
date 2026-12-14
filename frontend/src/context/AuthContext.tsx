@@ -40,6 +40,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    // Thu hồi phiên phía server (UC017); lỗi mạng không chặn đăng xuất phía client.
+    authService.logout().catch(() => undefined);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem('auth_username');
     setToken(null);

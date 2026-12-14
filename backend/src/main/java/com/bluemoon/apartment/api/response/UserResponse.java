@@ -13,5 +13,10 @@ public record UserResponse(
         Set<UserRole> roles,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        LocalDateTime lastLoginAt) {
+        LocalDateTime lastLoginAt,
+        com.bluemoon.apartment.domain.vocabulary.AccountStatus status,
+        com.bluemoon.apartment.domain.vocabulary.AccountSource source,
+        Boolean mustChangePassword,
+        String phoneNumber,
+        Integer residentId) {
 }
