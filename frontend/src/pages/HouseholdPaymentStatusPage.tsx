@@ -16,47 +16,48 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Input, Typography, Table, Tabs, Checkbox } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
-export function householdStatusLabel(status: HouseholdAggregateStatus): string {
+export function householdStatusLabel(status: HouseholdAggregateStatus, lb: Record<string, string>): string {
   switch (status) {
     case 'PAID':
-      return 'Paid in full';
+      return lb.paidInFull;
     case 'PARTIALLY_PAID':
-      return 'Partially paid';
+      return lb.partiallyPaid;
     default:
-      return 'Nothing paid';
+      return lb.nothingPaid;
   }
 }
 
-export function invoiceStatusLabel(status: HouseholdInvoiceStatus): string {
+export function invoiceStatusLabel(status: HouseholdInvoiceStatus, lb: Record<string, string>): string {
   switch (status) {
     case 'NOT_CREATED':
-      return 'No invoice yet';
+      return lb.invNotCreated;
     case 'UNPAID':
-      return 'Issued, unpaid';
+      return lb.invUnpaid;
     case 'PARTIALLY_PAID':
-      return 'Issued, partially paid';
+      return lb.invPartiallyPaid;
     case 'PAID':
-      return 'Issued, fully paid';
+      return lb.invPaid;
     default:
-      return 'Cancelled';
+      return lb.invCancelled;
   }
 }
 
-function qrStatusLabel(status: UnfinishedQrTransaction['status']): string {
+function qrStatusLabel(status: UnfinishedQrTransaction['status'], lb: Record<string, string>): string {
   switch (status) {
     case 'PENDING':
-      return 'Pending';
+      return lb.qrPending;
     case 'FAILED':
-      return 'Failed';
+      return lb.qrFailed;
     case 'EXPIRED':
-      return 'Expired';
+      return lb.qrExpired;
     case 'NEEDS_PROCESSING':
-      return 'Needs processing';
+      return lb.qrNeedsProcessing;
     default:
-      return 'Needs refund';
+      return lb.qrNeedsRefund;
   }
 }
 
@@ -65,6 +66,8 @@ function formatDateTime(value: string | null | undefined): string {
 }
 
 export default function HouseholdPaymentStatusPage() {
+  const { t } = useLocale();
+  const P = t.pages.paymentStatus;
   const [batches, setBatches] = useState<FeeBatch[]>([]);
   const [batchId, setBatchId] = useState<number>(0);
   const [keyword, setKeyword] = useState('');
@@ -81,7 +84,7 @@ export default function HouseholdPaymentStatusPage() {
   async function loadCounts() {
     if (!batchId) return;
     if (overdueScope && !cutoffDate) {
-      setError('Cutoff date is required for the overdue scope');
+      setError(P.cutoffRequiredError);
       setCounts(null);
       return;
     }
@@ -135,11 +138,11 @@ export default function HouseholdPaymentStatusPage() {
   return (
     <div>
       <PageHeader
-        title="Household payment status by fee batch"
+        title={P.title}
         extra={
           <div style={{ width: 320 }}>
-            <Field label="Fee batch">
-              <AppSelect value={batchId || undefined} placeholder="Select fee batch" onChange={(e) => setBatchId(Number(e.target.value))}>
+            <Field label={P.feeBatch}>
+              <AppSelect value={batchId || undefined} placeholder={P.selectFeeBatch} onChange={(e) => setBatchId(Number(e.target.value))}>
                 {batches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}{b.period ? ` (${b.period})` : ''} — {b.status}
@@ -165,7 +168,7 @@ export default function HouseholdPaymentStatusPage() {
           defaultActiveKey="status"
           items={[
             {
-              key: 'status', label: 'Payment status',
+              key: 'status', label: P.paymentStatusTab,
               children: (
                 <>
         <div style={{
@@ -181,32 +184,32 @@ export default function HouseholdPaymentStatusPage() {
               onChange={(e) => setKeyword(e.target.value)}
             />
           </Field>
-          <Field label="Aggregate status">
+          <Field label={P.aggregateStatus}>
             <AppSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">All</option>
-              <option value="NOT_PAID">Nothing paid</option>
-              <option value="PARTIALLY_PAID">Partially paid</option>
-              <option value="PAID">Paid in full</option>
+              <option value="">{t.common.all}</option>
+              <option value="NOT_PAID">{P.nothingPaid}</option>
+              <option value="PARTIALLY_PAID">{P.partiallyPaid}</option>
+              <option value="PAID">{P.paidInFull}</option>
             </AppSelect>
           </Field>
-          <Button onClick={() => void loadStatus()} htmlType='button' type='primary' style={{ justifySelf: 'start' }}>Search</Button>
+          <Button onClick={() => void loadStatus()} htmlType='button' type='primary' style={{ justifySelf: 'start' }}>{t.common.search}</Button>
         </div>
-        {viewedAt && <Typography.Text type='secondary'>Data as at {viewedAt}</Typography.Text>}
+        {viewedAt && <Typography.Text type='secondary'>{P.dataAsAt.replace('{when}', viewedAt)}</Typography.Text>}
         {!batchId && (
           <Typography.Text type='secondary'>
-            {batches.length > 0 ? 'Select a fee batch above to see household payment status.' : 'No fee batches yet — create and issue a fee batch first.'}
+            {batches.length > 0 ? P.selectBatchHint : P.noBatchesHint}
           </Typography.Text>
         )}
 
         <ResourceTable
           columns={[
-            { key: 'apartmentNumber', label: 'Apartment' },
-            { key: 'headName', label: 'Head of household' },
-            { key: 'requiredVnd', label: 'Required', render: (r) => vnd(r.requiredVnd) },
-            { key: 'paidVnd', label: 'Paid', render: (r) => vnd(r.paidVnd) },
-            { key: 'outstandingVnd', label: 'Outstanding', render: (r) => vnd(r.outstandingVnd) },
-            { key: 'status', label: 'Aggregate status', render: (r) => householdStatusLabel(r.status) },
-            { key: 'invoiceStatus', label: 'Invoice', render: (r) => invoiceStatusLabel(r.invoiceStatus) },
+            { key: 'apartmentNumber', label: t.common.apartment },
+            { key: 'headName', label: P.headOfHousehold },
+            { key: 'requiredVnd', label: P.required, render: (r) => vnd(r.requiredVnd) },
+            { key: 'paidVnd', label: P.paid, render: (r) => vnd(r.paidVnd) },
+            { key: 'outstandingVnd', label: P.outstanding, render: (r) => vnd(r.outstandingVnd) },
+            { key: 'status', label: P.aggregateStatus, render: (r) => householdStatusLabel(r.status, P) },
+            { key: 'invoiceStatus', label: P.invoice, render: (r) => invoiceStatusLabel(r.invoiceStatus, P) },
           ]}
           rows={rows}
           extraActions={(row) => (
@@ -223,7 +226,7 @@ export default function HouseholdPaymentStatusPage() {
               ),
             },
             {
-              key: 'counts', label: 'Household counts',
+              key: 'counts', label: P.householdCountsTab,
               children: (
                 <>
         <div style={{
@@ -232,21 +235,21 @@ export default function HouseholdPaymentStatusPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Cutoff date (ngày chốt)">
+          <Field label={P.cutoffLabel}>
             <AppDatePicker value={cutoffDate} onChange={(e) => setCutoffDate(e.target.value)} />
           </Field>
           <Checkbox checked={overdueScope} onChange={(e) => setOverdueScope(e.target.checked)}>
-            Judge overdue as at cutoff date
+            {P.judgeOverdue}
           </Checkbox>
-          <Button onClick={() => void loadCounts()} htmlType='button' type='primary' style={{ justifySelf: 'start' }}>Load household counts</Button>
+          <Button onClick={() => void loadCounts()} htmlType='button' type='primary' style={{ justifySelf: 'start' }}>{P.loadCounts}</Button>
         </div>
         {counts && (
           <p>
-            As at {counts.cutoffDate ?? cutoffDate ?? 'today'}: households{' '}
-            {counts.totalHouseholds ?? '—'} · paid in full{' '}
-            {counts.paidAll ?? '—'} · unpaid{' '}
-            {counts.unpaidAll ?? '—'} · unpaid overdue{' '}
-            {counts.unpaidOverdue ?? '—'} · unpaid not yet overdue{' '}
+            {P.asAt} {counts.cutoffDate ?? cutoffDate ?? P.today}: {P.householdsWord}{' '}
+            {counts.totalHouseholds ?? '—'} · {P.paidInFullWord}{' '}
+            {counts.paidAll ?? '—'} · {P.unpaidWord}{' '}
+            {counts.unpaidAll ?? '—'} · {P.unpaidOverdueWord}{' '}
+            {counts.unpaidOverdue ?? '—'} · {P.unpaidNotYetOverdueWord}{' '}
             {counts.unpaidNotOverdue ?? '—'}
           </p>
         )}
@@ -269,50 +272,50 @@ export default function HouseholdPaymentStatusPage() {
             {detail.apartmentNumber} — {detail.headName}
           </Typography.Title>
           <p>
-            Required: {vnd(detail.requiredVnd)} · Paid: {vnd(detail.paidVnd)} · Outstanding:{' '}
-            {vnd(detail.outstandingVnd)} · {householdStatusLabel(detail.status)} · Invoice:{' '}
-            {invoiceStatusLabel(detail.invoiceStatus)}
+            {P.required}: {vnd(detail.requiredVnd)} · {P.paid}: {vnd(detail.paidVnd)} · {P.outstanding}:{' '}
+            {vnd(detail.outstandingVnd)} · {householdStatusLabel(detail.status, P)} · {P.invoice}:{' '}
+            {invoiceStatusLabel(detail.invoiceStatus, P)}
           </p>
 
           <Typography.Title
             level={3}
             style={{
               marginTop: 0
-            }}>Fee items</Typography.Title>
+            }}>{P.feeItems}</Typography.Title>
           <Table
             columns={[{
-              title: 'Fee type',
+              title: P.feeType,
               key: 'c0',
               render: (_, item) => <>{item.feeTypeName}</>
             }, {
-              title: 'Required',
+              title: P.required,
               key: 'c1',
               render: (_, item) => <>{vnd(item.requiredVnd)}</>
             }, {
-              title: 'Due date',
+              title: P.dueDate,
               key: 'c2',
               render: (_, item) => <>{item.dueDate ?? '—'}</>
             }, {
-              title: 'Status',
+              title: t.common.status,
               key: 'c3',
 
               render: (_, item) => <>
                 {item.status === 'REPLACED'
-                  ? 'Replaced'
+                  ? P.replaced
                   : item.status === 'PAID'
-                    ? 'Paid'
-                    : 'Unpaid'}
+                    ? P.paid
+                    : P.unpaid}
                 {item.unfinishedQrTransactions.length > 0 && (
-                  <span> · QR transaction unfinished</span>
+                  <span>{P.qrUnfinishedSuffix}</span>
                 )}
               </>
             }, {
-              title: 'Latest effective payment',
+              title: P.latestEffectivePayment,
               key: 'c4',
 
               render: (_, item) => <>
                 {item.latestEffectivePayment
-                  ? `${item.latestEffectivePayment.method === 'QR' ? 'QR' : 'Cash'} · ${formatDateTime(item.latestEffectivePayment.recordedAt)} · ${
+                  ? `${item.latestEffectivePayment.method === 'QR' ? P.qr : P.cash} · ${formatDateTime(item.latestEffectivePayment.recordedAt)} · ${
                       item.latestEffectivePayment.method === 'QR'
                         ? item.latestEffectivePayment.gatewayTxCode ?? '—'
                         : item.latestEffectivePayment.recordedBy ?? '—'
@@ -334,28 +337,28 @@ export default function HouseholdPaymentStatusPage() {
                 level={3}
                 style={{
                   marginTop: 0
-                }}>Unfinished QR transactions</Typography.Title>
+                }}>{P.unfinishedQr}</Typography.Title>
               <Table
                 columns={[{
-                  title: 'Gateway transaction code',
+                  title: P.gatewayTxCode,
                   key: 'c0',
                   render: (_, qr) => <>{qr.gatewayTxCode ?? '—'}</>
                 }, {
-                  title: 'Created at',
+                  title: P.createdAt,
                   key: 'c1',
                   render: (_, qr) => <>{formatDateTime(qr.createdAt)}</>
                 }, {
-                  title: 'Payment deadline (10 minutes)',
+                  title: P.paymentDeadline,
                   key: 'c2',
                   render: (_, qr) => <>{formatDateTime(qr.expiresAt)}</>
                 }, {
-                  title: 'Amount',
+                  title: t.common.amount,
                   key: 'c3',
                   render: (_, qr) => <>{vnd(qr.amountVnd)}</>
                 }, {
-                  title: 'Status',
+                  title: t.common.status,
                   key: 'c4',
-                  render: (_, qr) => <>{qrStatusLabel(qr.status)}</>
+                  render: (_, qr) => <>{qrStatusLabel(qr.status, P)}</>
                 }]}
                 dataSource={detail.unfinishedQrTransactions}
                 rowKey={(qr, _idx) => qr.qrTransactionId}
@@ -371,33 +374,33 @@ export default function HouseholdPaymentStatusPage() {
             level={3}
             style={{
               marginTop: 0
-            }}>Cancelled payment history</Typography.Title>
+            }}>{P.cancelledPaymentHistory}</Typography.Title>
           {detail.cancelledPayments.length === 0 ? (
-            <Typography.Text type='secondary'>No cancelled payments.</Typography.Text>
+            <Typography.Text type='secondary'>{P.noCancelledPayments}</Typography.Text>
           ) : (
             <Table
               columns={[{
-                title: 'Fee type',
+                title: P.feeType,
                 key: 'c0',
                 render: (_, p) => <>{p.feeTypeName}</>
               }, {
-                title: 'Method',
+                title: t.pages.invoices.method,
                 key: 'c1',
-                render: (_, p) => <>{p.method === 'QR' ? 'QR' : 'Cash'}</>
+                render: (_, p) => <>{p.method === 'QR' ? P.qr : P.cash}</>
               }, {
-                title: 'Recorded at',
+                title: t.pages.invoices.recordedAt,
                 key: 'c2',
                 render: (_, p) => <>{formatDateTime(p.recordedAt)}</>
               }, {
-                title: 'Cancellation reason',
+                title: P.cancellationReason,
                 key: 'c3',
                 render: (_, p) => <>{p.cancelReason ?? '—'}</>
               }, {
-                title: 'Cancelled by',
+                title: P.cancelledBy,
                 key: 'c4',
                 render: (_, p) => <>{p.cancelledBy ?? '—'}</>
               }, {
-                title: 'Cancelled at',
+                title: P.cancelledAt,
                 key: 'c5',
                 render: (_, p) => <>{formatDateTime(p.cancelledAt)}</>
               }]}

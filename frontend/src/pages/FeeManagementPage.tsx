@@ -7,10 +7,19 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Divider, Drawer, Flex, Form, Input, Modal, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
 export default function FeeManagementPage() {
+  const { t } = useLocale();
+  const calcTypeLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      PER_AREA: t.pages.fees.calcAreaCode, PER_VEHICLE: t.pages.fees.calcVehicleCode,
+      COLLECTION_ON_BEHALF: t.pages.fees.calcOnBehalfCode,
+    };
+    return map[v] ?? v;
+  };
   const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
   const [collections, setCollections] = useState<FeeCollection[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -62,10 +71,10 @@ export default function FeeManagementPage() {
   return (
     <div>
       <PageHeader
-        title="Fees"
+        title={t.menu.fees}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTypeId(null); setEditingVersion(undefined); setTypeForm(emptyTypeForm); setFormOpen(true); }}>
-            New fee type
+            {t.pages.fees.newFeeType}
           </Button>
         }
       />
@@ -78,15 +87,15 @@ export default function FeeManagementPage() {
         title={error}></Alert>}
 
       <Drawer
-        title={editingTypeId === null ? 'New fee type' : 'Edit fee type'}
+        title={editingTypeId === null ? t.pages.fees.newFeeType : t.pages.fees.editFeeType}
         placement="right"
         open={formOpen}
         onClose={() => { setEditingTypeId(null); setEditingVersion(undefined); setTypeForm(emptyTypeForm); setFormOpen(false); }}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={() => { setEditingTypeId(null); setEditingVersion(undefined); setTypeForm(emptyTypeForm); setFormOpen(false); }} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void saveType()}>{editingTypeId === null ? 'Create fee type' : 'Save changes'}</Button>
+            <Button onClick={() => { setEditingTypeId(null); setEditingVersion(undefined); setTypeForm(emptyTypeForm); setFormOpen(false); }} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void saveType()}>{editingTypeId === null ? t.pages.fees.createFeeType : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -102,22 +111,22 @@ export default function FeeManagementPage() {
           flexDirection: 'column',
           gap: 16
         }}>
-          <Divider>Fee type</Divider>
-          <Field label="Name">
+          <Divider>{t.pages.fees.feeTypeDivider}</Divider>
+          <Field label={t.common.name}>
             <Input value={typeForm.name} maxLength={100} onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })} required />
           </Field>
-          <Field label="Description (optional)">
+          <Field label={t.pages.fees.descriptionOptional}>
             <Input value={typeForm.description ?? ''} maxLength={500} onChange={(e) => setTypeForm({ ...typeForm, description: e.target.value })} />
           </Field>
-          <Field label="Expected calculation">
+          <Field label={t.pages.fees.expectedCalculation}>
             <AppSelect
               value={typeForm.calculationType}
               onChange={(e) => setTypeForm({ ...typeForm, calculationType: e.target.value as FeeCalculationType })}
               required
             >
-              <option value="PER_AREA">By apartment area</option>
-              <option value="PER_VEHICLE">Fixed per vehicle</option>
-              <option value="COLLECTION_ON_BEHALF">Collected on behalf, per household</option>
+              <option value="PER_AREA">{t.pages.fees.calcPerArea}</option>
+              <option value="PER_VEHICLE">{t.pages.fees.calcPerVehicle}</option>
+              <option value="COLLECTION_ON_BEHALF">{t.pages.fees.calcOnBehalf}</option>
             </AppSelect>
           </Field>
         </Form>
@@ -129,13 +138,13 @@ export default function FeeManagementPage() {
           level={2}
           style={{
             marginTop: 0
-          }}>Fee types</Typography.Title>
+          }}>{t.pages.fees.feeTypes}</Typography.Title>
         <ResourceTable
           columns={[
-            { key: 'name', label: 'Name' },
-            { key: 'description', label: 'Description', render: (r) => r.description ?? '' },
-            { key: 'calculationType', label: 'Expected calculation' },
-            { key: 'active', label: 'Applying', render: (r) => (r.active ? 'Yes' : 'No') },
+            { key: 'name', label: t.common.name },
+            { key: 'description', label: t.common.description, render: (r) => r.description ?? '' },
+            { key: 'calculationType', label: t.pages.fees.expectedCalculation, render: (r) => calcTypeLabel(r.calculationType) },
+            { key: 'active', label: t.pages.fees.applying, render: (r) => (r.active ? t.common.yes : t.common.no) },
           ]}
           rows={feeTypes}
           onEdit={(row) => {
@@ -150,7 +159,7 @@ export default function FeeManagementPage() {
               htmlType='button'
               size='small'
               danger>
-              Stop applying
+              {t.pages.fees.stopApplying}
             </Button>
           ) : null}
         />
@@ -163,12 +172,12 @@ export default function FeeManagementPage() {
           level={2}
           style={{
             marginTop: 0
-          }}>Fee collections</Typography.Title>
+          }}>{t.pages.fees.feeCollections}</Typography.Title>
         <Typography.Text type='secondary'>
-          Fee items are generated by issuing a fee batch (see Fee Batches); payments are recorded against invoices.
+          {t.pages.fees.collectionsHint}
         </Typography.Text>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', marginTop: 16 }}>
-          <Field label="Statistics month">
+          <Field label={t.pages.fees.statisticsMonth}>
             <AppDatePicker picker="month" value={statsMonth} onChange={(e) => setStatsMonth(e.target.value)} />
           </Field>
           <Button
@@ -177,22 +186,22 @@ export default function FeeManagementPage() {
               feeCollectionService.statistics(statsMonth).then(setStats).catch((err) => setError(errorMessage(err)));
             }}
             htmlType='button'>
-            Show statistics
+            {t.pages.fees.showStatistics}
           </Button>
         </div>
         {stats && (
           <p>
-            Expected: {stats.expectedAmount} · Collected: {stats.collectedAmount} · Remaining:{' '}
-            {stats.remainingAmount} · Rate: {stats.collectionRate}%
+            {t.pages.fees.expected}: {stats.expectedAmount} · {t.pages.fees.collected}: {stats.collectedAmount} · {t.pages.fees.remaining}:{' '}
+            {stats.remainingAmount} · {t.pages.fees.rate}: {stats.collectionRate}%
           </p>
         )}
         <ResourceTable
           columns={[
-            { key: 'householdCode', label: 'Household' },
-            { key: 'feeTypeName', label: 'Fee type' },
-            { key: 'yearMonth', label: 'Month' },
-            { key: 'amount', label: 'Amount' },
-            { key: 'isPaid', label: 'Paid', render: (r) => (r.isPaid ? 'Yes' : 'No') },
+            { key: 'householdCode', label: t.common.household },
+            { key: 'feeTypeName', label: t.pages.fees.feeType },
+            { key: 'yearMonth', label: t.common.month },
+            { key: 'amount', label: t.common.amount },
+            { key: 'isPaid', label: t.pages.fees.paid, render: (r) => (r.isPaid ? t.common.yes : t.common.no) },
           ]}
           rows={collections}
         />
@@ -200,19 +209,19 @@ export default function FeeManagementPage() {
 
       <Modal
         open={stopTarget !== null}
-        title="Stop applying fee type"
+        title={t.pages.fees.stopTitle}
         onOk={() => {
           const row = stopTarget;
           setStopTarget(null);
           if (row) feeTypeService.stopApplying(row.id).then(reload).catch((err) => setError(errorMessage(err)));
         }}
         onCancel={() => setStopTarget(null)}
-        okText="Confirm stop applying"
+        okText={t.pages.fees.confirmStop}
         okType="danger"
-        cancelText="Cancel"
+        cancelText={t.common.cancel}
         destroyOnHidden
       >
-        <Typography.Text>Stop applying fee type{stopTarget ? ` "${stopTarget.name}"` : ''}?</Typography.Text>
+        <Typography.Text>{stopTarget ? t.pages.fees.stopBody.replace('{name}', stopTarget.name) : t.pages.fees.stopTitle}</Typography.Text>
       </Modal>
     </div>
   );

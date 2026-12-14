@@ -36,6 +36,13 @@ type ConfirmKind = 'issue' | 'close' | 'cancelDraft';
 
 export default function FeeBatchPage() {
   const { t } = useLocale();
+  const batchStatusLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      DRAFT: t.pages.feeBatches.codeDraft, ISSUED: t.pages.feeBatches.codeIssued,
+      CLOSED: t.pages.feeBatches.codeClosed, DRAFT_CANCELLED: t.pages.feeBatches.codeDraftCancelled,
+    };
+    return map[v] ?? v;
+  };
   const [batches, setBatches] = useState<FeeBatch[]>([]);
   const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
@@ -114,10 +121,10 @@ export default function FeeBatchPage() {
       };
       if (editingId === null) {
         await feeBatchService.createDraft(payload);
-        setSuccess('Fee batch draft created.');
+        setSuccess(t.pages.feeBatches.draftCreated);
       } else {
         await feeBatchService.updateDraft(editingId, payload);
-        setSuccess('Fee batch draft updated.');
+        setSuccess(t.pages.feeBatches.draftUpdated);
       }
       setEditingId(null);
       setEditingVersion(undefined);
@@ -152,9 +159,9 @@ export default function FeeBatchPage() {
     if (!pendingConfirm) return;
     const { kind, id } = pendingConfirm;
     setPendingConfirm(null);
-    if (kind === 'issue') await runAction(feeBatchService.issue, id, 'Fee batch issued.');
-    else if (kind === 'close') await runAction(feeBatchService.close, id, 'Fee batch closed.');
-    else await runAction(feeBatchService.cancelDraft, id, 'Fee batch draft cancelled.');
+    if (kind === 'issue') await runAction(feeBatchService.issue, id, t.pages.feeBatches.issued);
+    else if (kind === 'close') await runAction(feeBatchService.close, id, t.pages.feeBatches.closed);
+    else await runAction(feeBatchService.cancelDraft, id, t.pages.feeBatches.draftCancelled);
   }
 
   function startEdit(batch: FeeBatch) {
@@ -202,10 +209,10 @@ export default function FeeBatchPage() {
   return (
     <div>
       <PageHeader
-        title="Fee Batches"
+        title={t.menu.feeBatches}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New fee batch
+            {t.pages.feeBatches.newBatch}
           </Button>
         }
       />
@@ -225,7 +232,7 @@ export default function FeeBatchPage() {
         title={success}></Alert>}
 
       <Drawer
-        title={editingId === null ? 'New fee batch draft' : 'Edit fee batch draft'}
+        title={editingId === null ? t.pages.feeBatches.createTitle : t.pages.feeBatches.editTitle}
         placement="right"
         size={720}
         open={formOpen}
@@ -233,8 +240,8 @@ export default function FeeBatchPage() {
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create fee batch' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? t.pages.feeBatches.createBatch : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -246,28 +253,28 @@ export default function FeeBatchPage() {
           }}
           title={error}></Alert>}
         <Form layout="vertical" onFinish={() => void save()}>
-          <Divider>Fee batch</Divider>
+          <Divider>{t.pages.feeBatches.feeBatchDivider}</Divider>
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Name">
+            <Field label={t.common.name}>
               <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </Field>
-            <Field label="Description">
+            <Field label={t.common.description}>
               <Input value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </Field>
-            <Field label="Period">
+            <Field label={t.pages.feeBatches.period}>
               <AppDatePicker picker="month" value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} required />
             </Field>
-            <Field label="Due date">
+            <Field label={t.pages.feeBatches.dueDate}>
               <AppDatePicker value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
             </Field>
           </div>
 
-          <Divider>Fee types</Divider>
+          <Divider>{t.pages.feeBatches.feeTypesDivider}</Divider>
           {typeRows.map((row, rowIndex) => {
             const feeType = feeTypes.find((t) => t.id === row.feeTypeId);
             const options = feeTypes.filter(
@@ -283,31 +290,31 @@ export default function FeeBatchPage() {
                   gap: 12,
                   alignItems: 'end'
                 }}>
-                  <Field label="Fee type">
+                  <Field label={t.pages.feeBatches.feeType}>
                     <AppSelect
                       value={row.feeTypeId || undefined}
-                      placeholder="Select fee type"
+                      placeholder={t.pages.feeBatches.selectFeeType}
                       onChange={(e) => updateRow(rowIndex, { feeTypeId: Number(e.target.value) })}
                       required
                     >
-                      {options.map((t) => (
-                        <option key={t.id} value={t.id}>{t.name}{t.active ? '' : ' (stopped)'}</option>
+                      {options.map((ft) => (
+                        <option key={ft.id} value={ft.id}>{ft.name}{ft.active ? '' : t.pages.feeBatches.stoppedSuffix}</option>
                       ))}
                     </AppSelect>
                   </Field>
                   {feeType?.calculationType === 'PER_AREA' && (
-                    <Field label="Unit price (VND)">
+                    <Field label={t.pages.feeBatches.unitPrice}>
                       <Input type="number" min="0" step="1" value={row.unitPriceVnd}
                         onChange={(e) => updateRow(rowIndex, { unitPriceVnd: e.target.value })} />
                     </Field>
                   )}
                   {feeType?.calculationType === 'PER_VEHICLE' && (
                     <>
-                      <Field label="Motorbike price (VND)">
+                      <Field label={t.pages.feeBatches.motorbikePrice}>
                         <Input type="number" min="0" step="1" value={row.motorbikePriceVnd}
                           onChange={(e) => updateRow(rowIndex, { motorbikePriceVnd: e.target.value })} />
                       </Field>
-                      <Field label="Car price (VND)">
+                      <Field label={t.pages.feeBatches.carPrice}>
                         <Input type="number" min="0" step="1" value={row.carPriceVnd}
                           onChange={(e) => updateRow(rowIndex, { carPriceVnd: e.target.value })} />
                       </Field>
@@ -318,7 +325,7 @@ export default function FeeBatchPage() {
                     htmlType='button'
                     size='small'
                     danger>
-                    Remove fee type
+                    {t.pages.feeBatches.removeFeeType}
                   </Button>
                 </div>
                 {feeType?.calculationType === 'COLLECTION_ON_BEHALF' && (
@@ -330,10 +337,10 @@ export default function FeeBatchPage() {
                         gap: 12,
                         alignItems: 'end'
                       }}>
-                        <Field label="Household">
+                        <Field label={t.common.household}>
                           <AppSelect
                             value={amount.householdId || undefined}
-                            placeholder="Select household"
+                            placeholder={t.pages.feeBatches.selectHousehold}
                             onChange={(e) => updateOnBehalf(rowIndex, amountIndex, { householdId: Number(e.target.value) })}
                             required
                           >
@@ -344,7 +351,7 @@ export default function FeeBatchPage() {
                             ))}
                           </AppSelect>
                         </Field>
-                        <Field label="Amount (VND)">
+                        <Field label={t.pages.feeBatches.amountVnd}>
                           <Input type="number" min="0" step="1" value={amount.amountVnd}
                             onChange={(e) => updateOnBehalf(rowIndex, amountIndex, { amountVnd: e.target.value })} required />
                         </Field>
@@ -356,7 +363,7 @@ export default function FeeBatchPage() {
                           htmlType='button'
                           size='small'
                           danger>
-                          Remove household amount
+                          {t.pages.feeBatches.removeHouseholdAmount}
                         </Button>
                       </div>
                     ))}
@@ -366,7 +373,7 @@ export default function FeeBatchPage() {
                       })} htmlType='button'
                       size='small'
                     >
-                      Add household amount
+                      {t.pages.feeBatches.addHouseholdAmount}
                     </Button>
                   </div>
                 )}
@@ -383,7 +390,7 @@ export default function FeeBatchPage() {
             <Button
               onClick={() => setTypeRows((rows) => [...rows, emptyTypeRow])}
               htmlType='button'>
-              Add fee type
+              {t.pages.feeBatches.addFeeType}
             </Button>
           </div>
         </Form>
@@ -399,13 +406,13 @@ export default function FeeBatchPage() {
           marginBottom: 12,
           flexWrap: 'wrap'
         }}>
-          <Field label="Status">
+          <Field label={t.common.status}>
             <AppSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">All statuses</option>
-              <option value="DRAFT">Draft</option>
-              <option value="ISSUED">Issued</option>
-              <option value="CLOSED">Closed</option>
-              <option value="DRAFT_CANCELLED">Draft cancelled</option>
+              <option value="">{t.pages.feeBatches.allStatuses}</option>
+              <option value="DRAFT">{t.pages.feeBatches.statusDraft}</option>
+              <option value="ISSUED">{t.pages.feeBatches.statusIssued}</option>
+              <option value="CLOSED">{t.pages.feeBatches.statusClosed}</option>
+              <option value="DRAFT_CANCELLED">{t.pages.feeBatches.statusDraftCancelled}</option>
             </AppSelect>
           </Field>
         </div>
@@ -415,19 +422,19 @@ export default function FeeBatchPage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'name', label: 'Name' },
-            { key: 'period', label: 'Period', render: (r) => r.period ?? '' },
-            { key: 'dueDate', label: 'Due date', render: (r) => r.dueDate ?? '' },
-            { key: 'status', label: 'Status' },
+            { key: 'name', label: t.common.name },
+            { key: 'period', label: t.pages.feeBatches.period, render: (r) => r.period ?? '' },
+            { key: 'dueDate', label: t.pages.feeBatches.dueDate, render: (r) => r.dueDate ?? '' },
+            { key: 'status', label: t.common.status, render: (r) => batchStatusLabel(r.status) },
             {
-              key: 'totalAmount', label: 'Total',
-              render: (r) => (r.totalsAvailable ? vnd(r.totalAmount ?? 0) : 'Not issued yet'),
+              key: 'totalAmount', label: t.pages.feeBatches.total,
+              render: (r) => (r.totalsAvailable ? vnd(r.totalAmount ?? 0) : t.pages.feeBatches.notIssuedYet),
             },
             {
-              key: 'replacesBatchName', label: 'Replacement',
+              key: 'replacesBatchName', label: t.pages.feeBatches.replacement,
               render: (r) => (r.replacesBatchName
-                ? `Replaces ${r.replacesBatchName}`
-                : r.replacedByBatchName ? `Replaced by ${r.replacedByBatchName}` : ''),
+                ? t.pages.feeBatches.replaces.replace('{name}', r.replacesBatchName)
+                : r.replacedByBatchName ? t.pages.feeBatches.replacedBy.replace('{name}', r.replacedByBatchName) : ''),
             },
           ]}
           rows={batches}
@@ -435,28 +442,28 @@ export default function FeeBatchPage() {
             const menuItems: MenuProps['items'] = [];
             if (row.status === 'DRAFT') {
               menuItems.push(
-                { key: 'preview', label: 'Preview' },
-                { key: 'issue', label: 'Issue' },
-                { key: 'cancel-draft', label: 'Cancel draft', danger: true },
+                { key: 'preview', label: t.pages.feeBatches.preview },
+                { key: 'issue', label: t.pages.feeBatches.issue },
+                { key: 'cancel-draft', label: t.pages.feeBatches.cancelDraft, danger: true },
               );
             }
             if (row.status === 'ISSUED' || row.status === 'CLOSED') {
-              menuItems.push({ key: 'replace', label: 'Replace' });
+              menuItems.push({ key: 'replace', label: t.pages.feeBatches.replace });
             }
             return (
               <>
                 {row.status === 'DRAFT' && (
-                  <Button onClick={() => startEdit(row)} htmlType='button' size='small' type='primary'>Edit</Button>
+                  <Button onClick={() => startEdit(row)} htmlType='button' size='small' type='primary'>{t.common.edit}</Button>
                 )}
                 {row.status === 'ISSUED' && (
                   <Button
                     onClick={() => setPendingConfirm({ kind: 'close', id: row.id, name: row.name ?? '' })}
                     htmlType='button'
                     size='small'
-                    type='primary'>Close</Button>
+                    type='primary'>{t.pages.feeBatches.close}</Button>
                 )}
                 {row.status === 'CLOSED' && (
-                  <Button onClick={() => void runAction(feeBatchService.replace, row.id, 'Replacement draft created.')} htmlType='button' size='small' type='primary'>Replace</Button>
+                  <Button onClick={() => void runAction(feeBatchService.replace, row.id, t.pages.feeBatches.replaced)} htmlType='button' size='small' type='primary'>{t.pages.feeBatches.replace}</Button>
                 )}
                 {menuItems.length > 0 && (
                   <Dropdown
@@ -466,7 +473,7 @@ export default function FeeBatchPage() {
                         if (key === 'preview') void loadPreview(row.id);
                         else if (key === 'issue') setPendingConfirm({ kind: 'issue', id: row.id, name: row.name ?? '' });
                         else if (key === 'cancel-draft') setPendingConfirm({ kind: 'cancelDraft', id: row.id, name: row.name ?? '' });
-                        else if (key === 'replace') void runAction(feeBatchService.replace, row.id, 'Replacement draft created.');
+                        else if (key === 'replace') void runAction(feeBatchService.replace, row.id, t.pages.feeBatches.replaced);
                       },
                     }}
                     trigger={['click']}
@@ -490,9 +497,9 @@ export default function FeeBatchPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Issue preview</Typography.Title>
+            }}>{t.pages.feeBatches.issuePreview}</Typography.Title>
           <p>
-            Total: {vnd(preview.totalAmountVnd)} · Households: {preview.householdCount}
+            {t.pages.feeBatches.total}: {vnd(preview.totalAmountVnd)} · {t.pages.feeBatches.householdsCount}: {preview.householdCount}
           </p>
           {preview.conflicts.length > 0 && (
             <Alert
@@ -506,29 +513,29 @@ export default function FeeBatchPage() {
           <Tabs
             items={[
               {
-                key: 'items', label: 'Fee items to generate',
+                key: 'items', label: t.pages.feeBatches.feeItemsToGenerate,
                 children: (
           <ResourceTable
             columns={[
-              { key: 'householdCode', label: 'Household' },
-              { key: 'apartmentNumber', label: 'Apartment' },
-              { key: 'feeTypeName', label: 'Fee type' },
-              { key: 'amountVnd', label: 'Amount', render: (r) => vnd(r.amountVnd) },
-              { key: 'basis', label: 'Basis' },
+              { key: 'householdCode', label: t.common.household },
+              { key: 'apartmentNumber', label: t.common.apartment },
+              { key: 'feeTypeName', label: t.pages.feeBatches.feeType },
+              { key: 'amountVnd', label: t.common.amount, render: (r) => vnd(r.amountVnd) },
+              { key: 'basis', label: t.pages.feeBatches.basis },
             ]}
             rows={preview.rows}
           />
                 ),
               },
               {
-                key: 'skipped', label: 'Skipped',
+                key: 'skipped', label: t.pages.feeBatches.skipped,
                 children: (
           <ResourceTable
             columns={[
-              { key: 'householdCode', label: 'Household' },
-              { key: 'apartmentNumber', label: 'Apartment' },
-              { key: 'feeTypeName', label: 'Fee type' },
-              { key: 'reason', label: 'Reason' },
+              { key: 'householdCode', label: t.common.household },
+              { key: 'apartmentNumber', label: t.common.apartment },
+              { key: 'feeTypeName', label: t.pages.feeBatches.feeType },
+              { key: 'reason', label: t.pages.feeBatches.reason },
             ]}
             rows={preview.skipped}
           />
@@ -540,26 +547,26 @@ export default function FeeBatchPage() {
             onClick={() => setPendingConfirm({ kind: 'issue', id: preview.feeBatchId, name: '' })} htmlType='button'
             type='primary'
           >
-            Issue this batch
+            {t.pages.feeBatches.issueThisBatch}
           </Button>
         </Card>
       )}
 
       <Modal
         open={pendingConfirm !== null}
-        title={pendingConfirm?.kind === 'issue' ? 'Issue fee batch' : pendingConfirm?.kind === 'close' ? 'Close fee batch' : 'Cancel fee batch draft'}
+        title={pendingConfirm?.kind === 'issue' ? t.pages.feeBatches.issueTitle : pendingConfirm?.kind === 'close' ? t.pages.feeBatches.closeTitle : t.pages.feeBatches.cancelDraftTitle}
         onOk={() => void runConfirmed()}
         onCancel={() => setPendingConfirm(null)}
-        okText={pendingConfirm?.kind === 'issue' ? 'Confirm issue' : pendingConfirm?.kind === 'close' ? 'Confirm close' : 'Confirm cancellation'}
+        okText={pendingConfirm?.kind === 'issue' ? t.pages.feeBatches.confirmIssue : pendingConfirm?.kind === 'close' ? t.pages.feeBatches.confirmClose : t.pages.feeBatches.confirmCancellation}
         okType={pendingConfirm?.kind === 'cancelDraft' ? 'danger' : 'primary'}
-        cancelText="Cancel"
+        cancelText={t.common.cancel}
         destroyOnHidden
       >
         <Typography.Text>
           {pendingConfirm?.name ? `${pendingConfirm.name} — ` : ''}
-          {pendingConfirm?.kind === 'issue' && 'Issue this fee batch and generate fee items for households?'}
-          {pendingConfirm?.kind === 'close' && 'Close this fee batch? No new invoices can be created for it.'}
-          {pendingConfirm?.kind === 'cancelDraft' && 'Cancel this draft fee batch? This cannot be undone.'}
+          {pendingConfirm?.kind === 'issue' && t.pages.feeBatches.issueBody}
+          {pendingConfirm?.kind === 'close' && t.pages.feeBatches.closeBody}
+          {pendingConfirm?.kind === 'cancelDraft' && t.pages.feeBatches.cancelBody}
         </Typography.Text>
       </Modal>
     </div>

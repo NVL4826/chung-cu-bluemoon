@@ -18,27 +18,49 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Descriptions, Input, Typography, Table, Checkbox, Modal, Tabs } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
-function capabilityLabel(capability: string): string {
-  switch (capability) {
-    case 'NO_INVOICE':
-      return 'No invoice yet';
-    case 'ONLY_CANCELLED':
-      return 'Only cancelled invoices';
-    case 'HAS_ACTIVE_INVOICE':
-      return 'Active invoice exists';
-    default:
-      return capability;
-  }
-}
+
 
 function formatDateTime(value: string | null | undefined): string {
   return value ? value.replace('T', ' ').slice(0, 19) : '—';
 }
 
 export default function InvoicePage() {
+  const { t } = useLocale();
+  const P = t.pages.invoices;
+  const capabilityLabel = (capability: string): string => {
+    switch (capability) {
+      case 'NO_INVOICE': return P.capNoInvoice;
+      case 'ONLY_CANCELLED': return P.capOnlyCancelled;
+      case 'HAS_ACTIVE_INVOICE': return P.capActiveExists;
+      default: return capability;
+    }
+  };
+  const invoiceStatusLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      UNPAID: P.statusUnpaid, PARTIALLY_PAID: P.statusPartiallyPaid, PAID: P.statusPaid, CANCELLED: P.statusCancelled,
+    };
+    return map[v] ?? v;
+  };
+  const batchStatusLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      DRAFT: t.pages.feeBatches.codeDraft, ISSUED: t.pages.feeBatches.codeIssued,
+      CLOSED: t.pages.feeBatches.codeClosed, DRAFT_CANCELLED: t.pages.feeBatches.codeDraftCancelled,
+    };
+    return map[v] ?? v;
+  };
+  const paymentStatusLabel = (v: string): string =>
+    (v === 'EFFECTIVE' ? P.payEffective : v === 'CANCELLED' ? P.payCancelled : v);
+  const qrStatusLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      PENDING: P.qrPending, NEEDS_PROCESSING: P.qrNeedsProcessing, NEEDS_REFUND: P.qrNeedsRefund, REFUNDED: P.qrRefunded,
+    };
+    return map[v] ?? v;
+  };
+  const registrationLabel = (v: string): string => (v === 'REGISTERED' ? P.regRegistered : v);
   const [batches, setBatches] = useState<FeeBatch[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
   const [createBatchId, setCreateBatchId] = useState(0);
@@ -172,7 +194,7 @@ export default function InvoicePage() {
         householdId: candidate.householdId,
         batchVersion,
       });
-      setSuccess('Invoice created.');
+      setSuccess(P.created);
       await Promise.all([loadCandidates(), loadInvoices()]);
     } catch (err) {
       setError(errorMessage(err));
@@ -185,7 +207,7 @@ export default function InvoicePage() {
     setSuccess(null);
     try {
       await invoiceService.cancel(detail.id, { reason: cancelInvoiceReason, version: detail.version });
-      setSuccess('Invoice cancelled.');
+      setSuccess(P.cancelled);
       setCancelInvoiceReason('');
       await Promise.all([reloadDetail(detail.id), loadInvoices()]);
     } catch (err) {
@@ -199,7 +221,7 @@ export default function InvoicePage() {
     setSuccess(null);
     try {
       await paymentService.recordCash({ invoiceId: detail.id, feeCollectionIds: selectedItemIds });
-      setSuccess('Cash payment recorded.');
+      setSuccess(P.cashRecorded);
       await Promise.all([reloadDetail(detail.id), loadInvoices()]);
     } catch (err) {
       setError(errorMessage(err));
@@ -223,7 +245,7 @@ export default function InvoicePage() {
     try {
       const transaction = await paymentService.createQrForInvoice(detail.id, selectedItemIds);
       showQr(transaction);
-      setSuccess('QR payment created.');
+      setSuccess(P.qrCreated);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -235,7 +257,7 @@ export default function InvoicePage() {
     try {
       const transaction = await paymentService.createQrForDonation(donationId);
       showQr(transaction);
-      setSuccess('QR payment created for the donation.');
+      setSuccess(P.qrDonationCreated);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -252,7 +274,7 @@ export default function InvoicePage() {
         gatewayTxCode: qrGatewayTxCode ? qrGatewayTxCode : undefined,
       });
       showQr(transaction);
-      setSuccess('QR payment confirmed.');
+      setSuccess(P.qrConfirmed);
       if (detail) await Promise.all([reloadDetail(detail.id), loadInvoices()]);
     } catch (err) {
       setError(errorMessage(err));
@@ -266,7 +288,7 @@ export default function InvoicePage() {
     try {
       const transaction = await paymentService.resolveQr(qr.id, action);
       showQr(transaction);
-      setSuccess('QR transaction resolved.');
+      setSuccess(P.qrResolved);
       if (detail) await Promise.all([reloadDetail(detail.id), loadInvoices()]);
     } catch (err) {
       setError(errorMessage(err));
@@ -280,7 +302,7 @@ export default function InvoicePage() {
     try {
       const transaction = await paymentService.expireQr(qr.id);
       showQr(transaction);
-      setSuccess('QR transaction expired.');
+      setSuccess(P.qrExpired);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -296,7 +318,7 @@ export default function InvoicePage() {
         confirmedExternally: qrRefundConfirmed,
       });
       showQr(transaction);
-      setSuccess('QR refund confirmed.');
+      setSuccess(P.qrRefundConfirmed);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -312,7 +334,7 @@ export default function InvoicePage() {
         refundTxCode: cancelPaymentForm.refundTxCode ? cancelPaymentForm.refundTxCode : undefined,
         refundConfirmed: cancelPaymentForm.refundConfirmed,
       });
-      setSuccess('Payment recording cancelled.');
+      setSuccess(P.paymentCancelled);
       setCancelPaymentId(null);
       setCancelPaymentForm({ reason: '', refundTxCode: '', refundConfirmed: false });
       await Promise.all([reloadDetail(detail.id), loadInvoices()]);
@@ -327,7 +349,7 @@ export default function InvoicePage() {
 
   return (
     <div>
-      <PageHeader title="Invoices" />
+      <PageHeader title={t.menu.invoices} />
       {error && <Alert
         type='error'
         showIcon
@@ -350,37 +372,37 @@ export default function InvoicePage() {
           level={2}
           style={{
             marginTop: 0
-          }}>Create invoice</Typography.Title>
+          }}>{P.createTitle}</Typography.Title>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Issued fee batch">
-            <AppSelect value={createBatchId || undefined} placeholder="Select issued fee batch" onChange={(e) => setCreateBatchId(Number(e.target.value))}>
+          <Field label={P.issuedFeeBatch}>
+            <AppSelect value={createBatchId || undefined} placeholder={P.selectIssuedFeeBatch} onChange={(e) => setCreateBatchId(Number(e.target.value))}>
               {issuedBatches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}{b.period ? ` (${b.period})` : ''} — {b.status}</option>
+                <option key={b.id} value={b.id}>{b.name}{b.period ? ` (${b.period})` : ''} — {batchStatusLabel(b.status)}</option>
               ))}
             </AppSelect>
           </Field>
-          <Field label="Apartment number">
-            <Input value={apartmentFilter} onChange={(e) => setApartmentFilter(e.target.value)} placeholder="Snapshot apartment" />
+          <Field label={P.apartmentNumber}>
+            <Input value={apartmentFilter} onChange={(e) => setApartmentFilter(e.target.value)} placeholder={P.snapshotApartment} />
           </Field>
-          <Field label="Head of household">
-            <Input value={headFilter} onChange={(e) => setHeadFilter(e.target.value)} placeholder="Snapshot head name" />
+          <Field label={P.headOfHousehold}>
+            <Input value={headFilter} onChange={(e) => setHeadFilter(e.target.value)} placeholder={P.snapshotHeadName} />
           </Field>
-          <Button onClick={() => void loadCandidates()} htmlType='button' type='primary'>Load candidates</Button>
+          <Button onClick={() => void loadCandidates()} htmlType='button' type='primary'>{P.loadCandidates}</Button>
         </div>
         <ResourceTable
           columns={[
-            { key: 'snapshotApartmentNumber', label: 'Apartment' },
-            { key: 'snapshotHeadName', label: 'Head of household' },
-            { key: 'capability', label: 'Capability', render: (r) => capabilityLabel(r.capability) },
-            { key: 'totalDueVnd', label: 'Total due', render: (r) => vnd(r.totalDueVnd) },
-            { key: 'activeItemCount', label: 'Active items' },
+            { key: 'snapshotApartmentNumber', label: t.common.apartment },
+            { key: 'snapshotHeadName', label: P.headOfHousehold },
+            { key: 'capability', label: P.capability, render: (r) => capabilityLabel(r.capability) },
+            { key: 'totalDueVnd', label: P.totalDue, render: (r) => vnd(r.totalDueVnd) },
+            { key: 'activeItemCount', label: P.activeItems },
             {
-              key: 'activeInvoiceCode', label: 'Active invoice',
+              key: 'activeInvoiceCode', label: P.activeInvoice,
               render: (r) => r.activeInvoiceCode ?? '',
             },
           ]}
@@ -392,7 +414,7 @@ export default function InvoicePage() {
               htmlType='button'
               size='small'
               type='primary'>
-              Create invoice
+              {P.createTitle}
             </Button>
           )}
         />
@@ -407,32 +429,32 @@ export default function InvoicePage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Fee batch">
+          <Field label={P.feeBatch}>
             <AppSelect value={filterBatchId} onChange={(e) => setFilterBatchId(Number(e.target.value))}>
-              <option value={0}>All fee batches</option>
+              <option value={0}>{P.allFeeBatches}</option>
               {batches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}{b.period ? ` (${b.period})` : ''} — {b.status}</option>
+                <option key={b.id} value={b.id}>{b.name}{b.period ? ` (${b.period})` : ''} — {batchStatusLabel(b.status)}</option>
               ))}
             </AppSelect>
           </Field>
-          <Field label="Household">
+          <Field label={t.common.household}>
             <AppSelect value={filterHouseholdId} onChange={(e) => setFilterHouseholdId(Number(e.target.value))}>
-              <option value={0}>All households</option>
+              <option value={0}>{P.allHouseholds}</option>
               {households.map((h) => (
                 <option key={h.id} value={h.id}>{h.householdCode}{h.apartmentNumber ? ` (${h.apartmentNumber})` : ''}</option>
               ))}
             </AppSelect>
           </Field>
-          <Field label="Status">
+          <Field label={t.common.status}>
             <AppSelect value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-              <option value="">All statuses</option>
-              <option value="UNPAID">Unpaid</option>
-              <option value="PARTIALLY_PAID">Partially paid</option>
-              <option value="PAID">Paid</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="">{P.allStatuses}</option>
+              <option value="UNPAID">{P.filterUnpaid}</option>
+              <option value="PARTIALLY_PAID">{P.filterPartiallyPaid}</option>
+              <option value="PAID">{P.filterPaid}</option>
+              <option value="CANCELLED">{P.filterCancelled}</option>
             </AppSelect>
           </Field>
-          <Button onClick={() => void loadInvoices()} htmlType='button' type='primary'>Search</Button>
+          <Button onClick={() => void loadInvoices()} htmlType='button' type='primary'>{t.common.search}</Button>
         </div>
       </Card>
 
@@ -441,12 +463,12 @@ export default function InvoicePage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'code', label: 'Code' },
-            { key: 'householdCode', label: 'Household' },
-            { key: 'status', label: 'Status' },
-            { key: 'totalAmount', label: 'Total', render: (r) => vnd(r.totalAmount) },
-            { key: 'paidAmount', label: 'Paid', render: (r) => vnd(r.paidAmount) },
-            { key: 'remainingAmount', label: 'Remaining', render: (r) => vnd(r.remainingAmount) },
+            { key: 'code', label: t.common.code },
+            { key: 'householdCode', label: t.common.household },
+            { key: 'status', label: t.common.status, render: (r) => invoiceStatusLabel(r.status) },
+            { key: 'totalAmount', label: P.total, render: (r) => vnd(r.totalAmount) },
+            { key: 'paidAmount', label: P.paid, render: (r) => vnd(r.paidAmount) },
+            { key: 'remainingAmount', label: P.remaining, render: (r) => vnd(r.remainingAmount) },
           ]}
           rows={invoices}
           extraActions={(row) => (
@@ -454,7 +476,7 @@ export default function InvoicePage() {
               onClick={() => void viewInvoice(row.id)}
               htmlType='button'
               size='small'
-              type='primary'>View</Button>
+              type='primary'>{t.common.view}</Button>
           )}
         />
       </Card>
@@ -467,13 +489,13 @@ export default function InvoicePage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Invoice {detail.code}</Typography.Title>
+            }}>{P.invoice} {detail.code}</Typography.Title>
           <Tabs
             activeKey={detailTab}
             onChange={setDetailTab}
             items={[
               {
-                key: 'overview', label: 'Overview',
+                key: 'overview', label: P.overview,
                 children: (
                   <>
                     <Descriptions
@@ -482,17 +504,17 @@ export default function InvoicePage() {
                       size="small"
                       style={{ marginBottom: 12 }}
                       items={[
-                        { key: 'code', label: 'Invoice', children: detail.code },
-                        { key: 'household', label: 'Household', children: detail.householdCode ?? detail.householdId },
-                        { key: 'status', label: 'Status', children: detail.status },
-                        { key: 'total', label: 'Total', children: vnd(detail.totalAmount) },
-                        { key: 'paid', label: 'Paid', children: vnd(detail.paidAmount) },
-                        { key: 'remaining', label: 'Remaining', children: vnd(detail.remainingAmount) },
+                        { key: 'code', label: P.invoice, children: detail.code },
+                        { key: 'household', label: t.common.household, children: detail.householdCode ?? detail.householdId },
+                        { key: 'status', label: t.common.status, children: invoiceStatusLabel(detail.status) },
+                        { key: 'total', label: P.total, children: vnd(detail.totalAmount) },
+                        { key: 'paid', label: P.paid, children: vnd(detail.paidAmount) },
+                        { key: 'remaining', label: P.remaining, children: vnd(detail.remainingAmount) },
                       ]}
                     />
                     {detail.status === 'CANCELLED' && (
                       <Typography.Text type='secondary'>
-                        Cancelled: {detail.cancelledReason ?? '—'} · by {detail.cancelledBy ?? '—'} ·{' '}
+                        {P.cancelledWord}: {detail.cancelledReason ?? '—'} · {P.byWord} {detail.cancelledBy ?? '—'} ·{' '}
                         {formatDateTime(detail.cancelledAt)}
                       </Typography.Text>
                     )}
@@ -500,12 +522,12 @@ export default function InvoicePage() {
             level={3}
             style={{
               marginTop: 0
-            }}>Unpaid items not yet invoiced</Typography.Title>
+            }}>{P.unpaidNotInvoiced}</Typography.Title>
           <ResourceTable
             columns={[
-              { key: 'feeTypeName', label: 'Fee type' },
-              { key: 'amount', label: 'Amount', render: (r) => vnd(r.amount) },
-              { key: 'dueDate', label: 'Due date', render: (r) => r.dueDate ?? '' },
+              { key: 'feeTypeName', label: P.feeType },
+              { key: 'amount', label: t.common.amount, render: (r) => vnd(r.amount) },
+              { key: 'dueDate', label: P.dueDate, render: (r) => r.dueDate ?? '' },
             ]}
             rows={detail.unpaidNotInvoicedItems}
           />
@@ -514,12 +536,12 @@ export default function InvoicePage() {
                 ),
               },
               {
-                key: 'items', label: 'Fee items',
+                key: 'items', label: P.feeItems,
                 children: (
                   <>
           <Table
             columns={[{
-              title: 'Select',
+              title: P.select,
               key: 'c0',
 
               render: (_, item) => <>
@@ -532,21 +554,21 @@ export default function InvoicePage() {
                 />
               </>
             }, {
-              title: 'Fee type',
+              title: P.feeType,
               key: 'c1',
               render: (_, item) => <>{item.feeTypeName ?? item.feeTypeId}</>
             }, {
-              title: 'Amount',
+              title: t.common.amount,
               key: 'c2',
               render: (_, item) => <>{vnd(item.amount)}</>
             }, {
-              title: 'Due date',
+              title: P.dueDate,
               key: 'c3',
               render: (_, item) => <>{item.dueDate ?? '—'}</>
             }, {
-              title: 'Paid',
+              title: P.paid,
               key: 'c4',
-              render: (_, item) => <>{item.isPaid ? 'Yes' : 'No'}{item.voided ? ' (voided)' : ''}</>
+              render: (_, item) => <>{item.isPaid ? t.common.yes : t.common.no}{item.voided ? P.voided : ''}</>
             }]}
             dataSource={detail.items}
             rowKey={(item, _idx) => item.id}
@@ -566,13 +588,13 @@ export default function InvoicePage() {
               disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'} onClick={() => void recordCash()} htmlType='button'
               type='primary'
             >
-              Record cash payment
+              {P.recordCash}
             </Button>
             <Button
               disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'}
               onClick={() => void createQrForInvoice()}
               htmlType='button'>
-              Create QR payment
+              {P.createQr}
             </Button>
           </div>
 
@@ -580,7 +602,7 @@ export default function InvoicePage() {
                 ),
               },
               {
-                key: 'payment', label: 'Payment / QR',
+                key: 'payment', label: P.paymentQr,
                 children: (
                   <>
           {qr && (
@@ -591,17 +613,17 @@ export default function InvoicePage() {
                 level={3}
                 style={{
                   marginTop: 0
-                }}>QR payment</Typography.Title>
+                }}>{P.qrPayment}</Typography.Title>
               <Descriptions
                 bordered
                 column={1}
                 size="small"
                 style={{ marginBottom: 12 }}
                 items={[
-                  { key: 'gatewayTxCode', label: 'Gateway transaction code', children: qr.gatewayTxCode ?? '—' },
-                  { key: 'amount', label: 'Amount', children: vnd(qr.amountVnd) },
-                  { key: 'status', label: 'Status', children: qr.status },
-                  { key: 'deadline', label: 'Payment deadline (10 minutes)', children: formatDateTime(qr.expiresAt) },
+                  { key: 'gatewayTxCode', label: P.gatewayTxCode, children: qr.gatewayTxCode ?? '—' },
+                  { key: 'amount', label: t.common.amount, children: vnd(qr.amountVnd) },
+                  { key: 'status', label: t.common.status, children: qrStatusLabel(qr.status) },
+                  { key: 'deadline', label: P.paymentDeadline, children: formatDateTime(qr.expiresAt) },
                 ]}
               />
               {qr.status === 'PENDING' && (
@@ -612,15 +634,15 @@ export default function InvoicePage() {
                     gap: 12,
                     alignItems: 'end'
                   }}>
-                    <Field label="Gateway transaction code">
+                    <Field label={P.gatewayTxCode}>
                       <Input value={qrGatewayTxCode} onChange={(e) => setQrGatewayTxCode(e.target.value)} />
                     </Field>
-                    <Field label="Paid at">
+                    <Field label={P.paidAt}>
                       <AppDatePicker picker="datetime" value={qrPaidAt} onChange={(e) => setQrPaidAt(e.target.value)} />
                     </Field>
                     <Checkbox
                       checked={qrGatewaySuccess}
-                      onChange={(e) => setQrGatewaySuccess(e.target.checked)}>Gateway payment succeeded
+                      onChange={(e) => setQrGatewaySuccess(e.target.checked)}>{P.gatewaySucceeded}
                                           </Checkbox>
                   </div>
                   <div style={{
@@ -630,8 +652,8 @@ export default function InvoicePage() {
                     marginBottom: 12,
                     flexWrap: 'wrap'
                   }}>
-                    <Button onClick={() => void confirmQr()} htmlType='button' type='primary'>Confirm QR payment</Button>
-                    <Button onClick={() => void expireQr()} htmlType='button'>Expire QR transaction</Button>
+                    <Button onClick={() => void confirmQr()} htmlType='button' type='primary'>{P.confirmQr}</Button>
+                    <Button onClick={() => void expireQr()} htmlType='button'>{P.expireQr}</Button>
                   </div>
                 </>
               )}
@@ -643,8 +665,8 @@ export default function InvoicePage() {
                   marginBottom: 12,
                   flexWrap: 'wrap'
                 }}>
-                  <Button onClick={() => void resolveQr('APPLY')} htmlType='button' type='primary'>Resolve as applied</Button>
-                  <Button onClick={() => void resolveQr('REFUND')} htmlType='button'>Resolve as refund</Button>
+                  <Button onClick={() => void resolveQr('APPLY')} htmlType='button' type='primary'>{P.resolveApplied}</Button>
+                  <Button onClick={() => void resolveQr('REFUND')} htmlType='button'>{P.resolveRefund}</Button>
                 </div>
               )}
               {qr.status === 'NEEDS_REFUND' && (
@@ -655,15 +677,15 @@ export default function InvoicePage() {
                     gap: 12,
                     alignItems: 'end'
                   }}>
-                    <Field label="QR refund transaction code">
+                    <Field label={P.qrRefundTxCode}>
                       <Input value={qrRefundTxCode} onChange={(e) => setQrRefundTxCode(e.target.value)} />
                     </Field>
                     <Checkbox
                       checked={qrRefundConfirmed}
-                      onChange={(e) => setQrRefundConfirmed(e.target.checked)}>Refund confirmed externally
+                      onChange={(e) => setQrRefundConfirmed(e.target.checked)}>{P.refundConfirmed}
                                           </Checkbox>
                   </div>
-                  <Button onClick={() => void confirmQrRefund()} htmlType='button' type='primary'>Confirm refund</Button>
+                  <Button onClick={() => void confirmQrRefund()} htmlType='button' type='primary'>{P.confirmRefund}</Button>
                 </>
               )}
             </Card>
@@ -673,34 +695,34 @@ export default function InvoicePage() {
             level={3}
             style={{
               marginTop: 0
-            }}>Recorded payments</Typography.Title>
+            }}>{P.recordedPayments}</Typography.Title>
           <Table
             columns={[{
-              title: 'Method',
+              title: P.method,
               key: 'c0',
-              render: (_, payment) => <>{payment.method === 'QR' ? 'QR' : 'Cash'}</>
+              render: (_, payment) => <>{payment.method === 'QR' ? P.qr : P.cash}</>
             }, {
-              title: 'Amount',
+              title: t.common.amount,
               key: 'c1',
               render: (_, payment) => <>{vnd(payment.amountVnd)}</>
             }, {
-              title: 'Status',
+              title: t.common.status,
               key: 'c2',
-              render: (_, payment) => <>{payment.status}</>
+              render: (_, payment) => <>{paymentStatusLabel(payment.status)}</>
             }, {
-              title: 'Recorded at',
+              title: P.recordedAt,
               key: 'c3',
               render: (_, payment) => <>{formatDateTime(payment.recordedAt)}</>
             }, {
-              title: 'Recorded by',
+              title: P.recordedBy,
               key: 'c4',
               render: (_, payment) => <>{payment.recordedBy ?? '—'}</>
             }, {
-              title: 'Gateway / refund code',
+              title: P.gatewayRefundCode,
               key: 'c5',
               render: (_, payment) => <>{payment.refundTxCode ?? payment.gatewayTxCode ?? '—'}</>
             }, {
-              title: 'Actions',
+              title: t.common.actions,
               key: 'c6',
 
               render: (_, payment) => <>
@@ -713,7 +735,7 @@ export default function InvoicePage() {
                     htmlType='button'
                     size='small'
                     danger>
-                    Cancel payment
+                    {P.cancelPayment}
                   </Button>
                 )}
               </>
@@ -725,12 +747,12 @@ export default function InvoicePage() {
             scroll={{
               x: 'max-content'
             }}></Table>
-          {detail.payments.length === 0 && <Typography.Text type='secondary'>No payments recorded.</Typography.Text>}
+          {detail.payments.length === 0 && <Typography.Text type='secondary'>{P.noPayments}</Typography.Text>}
 
           {cancelPaymentId !== null && (
             <Modal
               open
-              title={`Cancel payment #${cancelPaymentId}`}
+              title={P.cancelPaymentTitle.replace('{id}', String(cancelPaymentId))}
               onCancel={() => setCancelPaymentId(null)}
               footer={null}
               destroyOnHidden
@@ -741,13 +763,13 @@ export default function InvoicePage() {
                 gap: 12,
                 alignItems: 'end'
               }}>
-                <Field label="Cancel payment reason">
+                <Field label={P.cancelPaymentReason}>
                   <Input
                     maxLength={500} value={cancelPaymentForm.reason}
                     onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, reason: e.target.value })} required
                   />
                 </Field>
-                <Field label="Refund transaction code">
+                <Field label={P.refundTxCode}>
                   <Input
                     value={cancelPaymentForm.refundTxCode}
                     onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, refundTxCode: e.target.value })}
@@ -755,11 +777,11 @@ export default function InvoicePage() {
                 </Field>
                 <Checkbox
                   checked={cancelPaymentForm.refundConfirmed}
-                  onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, refundConfirmed: e.target.checked })}>External refund confirmed
+                  onChange={(e) => setCancelPaymentForm({ ...cancelPaymentForm, refundConfirmed: e.target.checked })}>{P.externalRefundConfirmed}
                                   </Checkbox>
               </div>
               <Button onClick={() => void confirmCancelPayment()} htmlType='button' danger>
-                Confirm cancel payment
+                {P.confirmCancelPayment}
               </Button>
             </Modal>
           )}
@@ -768,42 +790,42 @@ export default function InvoicePage() {
                 ),
               },
               {
-                key: 'donations', label: 'Donations',
+                key: 'donations', label: P.donations,
                 children: (
                   <>
           <Typography.Title
             level={3}
             style={{
               marginTop: 0
-            }}>Household donations</Typography.Title>
+            }}>{P.householdDonations}</Typography.Title>
           <Table
             columns={[{
-              title: 'Campaign',
+              title: P.campaign,
               key: 'c0',
               render: (_, donation) => <>{donation.campaignName ?? donation.campaignId}</>
             }, {
-              title: 'Amount',
+              title: t.common.amount,
               key: 'c1',
               render: (_, donation) => <>{vnd(donation.amountVnd)}</>
             }, {
-              title: 'Status',
+              title: t.common.status,
               key: 'c2',
-              render: (_, donation) => <>{donation.registrationStatus}</>
+              render: (_, donation) => <>{registrationLabel(donation.registrationStatus)}</>
             }, {
-              title: 'Recorded at',
+              title: P.recordedAt,
               key: 'c3',
               render: (_, donation) => <>{formatDateTime(donation.recordedAt)}</>
             }, {
-              title: 'Latest QR',
+              title: P.latestQr,
               key: 'c4',
 
               render: (_, donation) => <>
                 {donation.latestQrStatus
-                  ? `${donation.latestQrStatus} · ${donation.latestQrGatewayTxCode ?? '—'}`
+                  ? `${qrStatusLabel(donation.latestQrStatus)} · ${donation.latestQrGatewayTxCode ?? '—'}`
                   : '—'}
               </>
             }, {
-              title: 'Actions',
+              title: t.common.actions,
               key: 'c5',
 
               render: (_, donation) => <>
@@ -812,7 +834,7 @@ export default function InvoicePage() {
                     onClick={() => void createQrForDonation(donation.donationId)} htmlType='button'
                     size='small'
                   >
-                    Create donation QR
+                    {P.createDonationQr}
                   </Button>
                 )}
               </>
@@ -824,20 +846,20 @@ export default function InvoicePage() {
             scroll={{
               x: 'max-content'
             }}></Table>
-          {detail.householdDonations.length === 0 && <Typography.Text type='secondary'>No household donations.</Typography.Text>}
+          {detail.householdDonations.length === 0 && <Typography.Text type='secondary'>{P.noDonations}</Typography.Text>}
 
           <Typography.Title
             level={3}
             style={{
               marginTop: 0
-            }}>Cancelled donation payments</Typography.Title>
+            }}>{P.cancelledDonationPayments}</Typography.Title>
           <ResourceTable
             columns={[
-              { key: 'campaignName', label: 'Campaign' },
-              { key: 'amountVnd', label: 'Amount', render: (r) => vnd(r.amountVnd) },
-              { key: 'cancelReason', label: 'Cancel reason', render: (r) => r.cancelReason ?? '' },
-              { key: 'cancelledBy', label: 'Cancelled by', render: (r) => r.cancelledBy ?? '' },
-              { key: 'cancelledAt', label: 'Cancelled at', render: (r) => formatDateTime(r.cancelledAt) },
+              { key: 'campaignName', label: P.campaign },
+              { key: 'amountVnd', label: t.common.amount, render: (r) => vnd(r.amountVnd) },
+              { key: 'cancelReason', label: P.cancelReason, render: (r) => r.cancelReason ?? '' },
+              { key: 'cancelledBy', label: P.cancelledBy, render: (r) => r.cancelledBy ?? '' },
+              { key: 'cancelledAt', label: P.cancelledAt, render: (r) => formatDateTime(r.cancelledAt) },
             ]}
             rows={detail.cancelledDonationPayments}
           />
@@ -846,7 +868,7 @@ export default function InvoicePage() {
                 ),
               },
               ...(detail.status !== 'CANCELLED' ? [{
-                key: 'danger', label: 'Danger zone',
+                key: 'danger', label: P.dangerZone,
                 children: (
                   <>
 
@@ -854,14 +876,14 @@ export default function InvoicePage() {
                 level={3}
                 style={{
                   marginTop: 0
-                }}>Cancel invoice</Typography.Title>
+                }}>{P.cancelInvoiceTitle}</Typography.Title>
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
                 gap: 12,
                 alignItems: 'end'
               }}>
-                <Field label="Cancel invoice reason">
+                <Field label={P.cancelInvoiceReason}>
                   <Input
                     maxLength={500} value={cancelInvoiceReason}
                     onChange={(e) => setCancelInvoiceReason(e.target.value)} required
@@ -869,7 +891,7 @@ export default function InvoicePage() {
                 </Field>
               </div>
               <Button disabled={!cancelInvoiceReason.trim()} onClick={() => void cancelInvoice()} htmlType='button' danger>
-                Cancel invoice
+                {P.cancelInvoice}
               </Button>
                               </>
                 ),
