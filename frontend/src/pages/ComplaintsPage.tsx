@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { complaintService } from '../services/complaint.service';
 import { errorMessage } from '../services/api';
@@ -7,7 +7,7 @@ import { COMPLAINT_STATUSES, COMPLAINT_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, Modal, Select, Typography } from 'antd';
 
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
@@ -22,9 +22,7 @@ export default function ComplaintsPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const [form, setForm] = useState<{ type: ComplaintType; title: string; content: string }>({
-    type: 'COMPLAINT', title: '', content: '',
-  });
+  const [submitForm] = Form.useForm();
   const [mineFilters, setMineFilters] = useState({ title: '', from: '', to: '' });
   const [adminFilters, setAdminFilters] = useState({
     status: '', type: '', title: '', from: '', to: '', apartmentNumber: '', headName: '',
@@ -69,16 +67,15 @@ export default function ComplaintsPage() {
     }
   }, [adminMode, reloadAdmin, reloadMine]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onSubmit(values: { type: ComplaintType; title: string; content: string }) {
     setError(null);
     setSuccess(null);
     try {
       await complaintService.submit({
-        type: form.type, title: form.title.trim(), content: form.content.trim(),
+        type: values.type, title: values.title.trim(), content: values.content.trim(),
       });
       setSuccess('Complaint submitted.');
-      setForm({ type: 'COMPLAINT', title: '', content: '' });
+      submitForm.resetFields();
       await reloadMine();
     } catch (err) {
       setError(errorMessage(err));
@@ -97,13 +94,12 @@ export default function ComplaintsPage() {
     }
   }
 
-  async function onProcess(event: FormEvent) {
-    event.preventDefault();
+  async function onProcess(values: { response: string }) {
     if (!processing) return;
     setError(null);
     setSuccess(null);
     try {
-      await complaintService.process(processing.complaint.id, { response: processing.response.trim() });
+      await complaintService.process(processing.complaint.id, { response: values.response.trim() });
       setSuccess('Complaint processed.');
       setProcessing(null);
       await reloadAdmin();
@@ -161,25 +157,30 @@ export default function ComplaintsPage() {
             style={{
               marginTop: 0
             }}>Submit a complaint or suggestion</Typography.Title>
-          <form onSubmit={onSubmit} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label="Complaint type">
-              <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ComplaintType })}>
-                {COMPLAINT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </AppSelect>
-            </Field>
-            <Field label="Complaint title">
-              <Input maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
-            </Field>
-            <Field label="Complaint content">
-              <Input maxLength={5000} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required />
-            </Field>
+          <Form
+            form={submitForm}
+            name="submitComplaint"
+            layout="vertical"
+            initialValues={{ type: 'COMPLAINT' }}
+            onFinish={(v) => void onSubmit(v)}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+              alignItems: 'end'
+            }}
+          >
+            <Form.Item label="Complaint type" name="type" rules={[{ required: true, message: 'Complaint type' }]} style={{ marginBottom: 0 }}>
+              <Select options={COMPLAINT_TYPES.map((t) => ({ value: t, label: t }))} />
+            </Form.Item>
+            <Form.Item label="Complaint title" name="title" rules={[{ required: true, message: 'Complaint title' }]} style={{ marginBottom: 0 }}>
+              <Input maxLength={200} />
+            </Form.Item>
+            <Form.Item label="Complaint content" name="content" rules={[{ required: true, message: 'Complaint content' }]} style={{ marginBottom: 0 }}>
+              <Input maxLength={5000} />
+            </Form.Item>
             <Button htmlType='submit' type='primary'>Submit complaint</Button>
-          </form>
+          </Form>
         </Card>
         <Card style={{
           marginBottom: 18
@@ -254,30 +255,31 @@ export default function ComplaintsPage() {
         }}
         message={success}></Alert>}
       {processing && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
+        <Modal
+          open
+          title={`Process complaint — ${processing.complaint.title}`}
+          onCancel={() => setProcessing(null)}
+          footer={null}
+          destroyOnHidden
+        >
+          <Form
+            name="processComplaint"
+            layout="vertical"
+            onFinish={(v) => void onProcess(v)}
             style={{
-              marginTop: 0
-            }}>Process complaint — {processing.complaint.title}</Typography.Title>
-          <form onSubmit={onProcess} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label="Processing response">
-              <Input
-                maxLength={5000} value={processing.response}
-                onChange={(e) => setProcessing({ ...processing, response: e.target.value })} required
-              />
-            </Field>
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+              alignItems: 'end'
+            }}
+          >
+            <Form.Item label="Processing response" name="response" rules={[{ required: true, message: 'Processing response' }]} style={{ marginBottom: 0 }}>
+              <Input maxLength={5000} />
+            </Form.Item>
             <Button htmlType='submit' type='primary'>Confirm processing</Button>
             <Button onClick={() => setProcessing(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
       <Card style={{
         marginBottom: 18

@@ -16,7 +16,7 @@ import type {
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Descriptions, Input, Typography, Table, Checkbox } from 'antd';
+import { Alert, Button, Card, Descriptions, Input, Typography, Table, Checkbox, Modal } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 function capabilityLabel(capability: string): string {
@@ -683,14 +683,13 @@ export default function InvoicePage() {
           {detail.payments.length === 0 && <Typography.Text type='secondary'>No payments recorded.</Typography.Text>}
 
           {cancelPaymentId !== null && (
-            <Card style={{
-              marginBottom: 18
-            }}>
-              <Typography.Title
-                level={3}
-                style={{
-                  marginTop: 0
-                }}>Cancel payment #{cancelPaymentId}</Typography.Title>
+            <Modal
+              open
+              title={`Cancel payment #${cancelPaymentId}`}
+              onCancel={() => setCancelPaymentId(null)}
+              footer={null}
+              destroyOnHidden
+            >
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -717,7 +716,7 @@ export default function InvoicePage() {
               <Button onClick={() => void confirmCancelPayment()} htmlType='button' danger>
                 Confirm cancel payment
               </Button>
-            </Card>
+            </Modal>
           )}
 
           <Typography.Title

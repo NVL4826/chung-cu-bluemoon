@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { donationTypeService, type DonationTypeDetail } from '../services/donation.service';
 import { errorMessage } from '../services/api';
 import type { DonationType } from '../types/domain';
-import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
+import { Alert, Button, Card, Form, Input, Typography, Checkbox } from 'antd';
 
 export default function DonationTypePage() {
   const [items, setItems] = useState<DonationType[]>([]);
@@ -15,7 +14,8 @@ export default function DonationTypePage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
   const [detail, setDetail] = useState<DonationTypeDetail | null>(null);
-  const [form, setForm] = useState({ name: '', description: '' });
+  const [, setForm] = useState({ name: '', description: '' });
+  const [antdForm] = Form.useForm();
 
   const reload = useCallback(async () => {
     setError(null);
@@ -33,14 +33,13 @@ export default function DonationTypePage() {
     void reload();
   }, [reload]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onFinish(values: { name: string; description?: string }) {
     setError(null);
     setSuccess(null);
     try {
       const payload = {
-        name: form.name,
-        description: form.description ? form.description : undefined,
+        name: values.name,
+        description: values.description ? values.description : undefined,
         version: editingId !== null ? editingVersion : undefined,
       };
       if (editingId === null) {
@@ -53,6 +52,7 @@ export default function DonationTypePage() {
       setEditingId(null);
       setEditingVersion(undefined);
       setForm({ name: '', description: '' });
+      antdForm.resetFields();
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -111,27 +111,27 @@ export default function DonationTypePage() {
           style={{
             marginTop: 0
           }}>{editingId === null ? 'Create donation type' : 'Edit donation type'}</Typography.Title>
-        <form onSubmit={onSubmit} style={{
+        <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)} style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Name">
-            <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          </Field>
-          <Field label="Description">
-            <Input value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          </Field>
+          <Form.Item label="Name" name="name" rules={[{ required: true, message: 'Name' }]} style={{ marginBottom: 0 }}>
+            <Input maxLength={100} />
+          </Form.Item>
+          <Form.Item label="Description" name="description" style={{ marginBottom: 0 }}>
+            <Input maxLength={500} />
+          </Form.Item>
           <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
           {editingId !== null && (
             <Button
-              onClick={() => { setEditingId(null); setEditingVersion(undefined); setForm({ name: '', description: '' }); }}
+              onClick={() => { setEditingId(null); setEditingVersion(undefined); setForm({ name: '', description: '' }); antdForm.resetFields(); }}
               htmlType='button'>
               Cancel
             </Button>
           )}
-        </form>
+        </Form>
       </Card>
 
       <Card style={{
@@ -160,6 +160,7 @@ export default function DonationTypePage() {
             setEditingId(row.id);
             setEditingVersion(row.version);
             setForm({ name: row.name, description: row.description ?? '' });
+            antdForm.setFieldsValue({ name: row.name, description: row.description ?? '' });
           }}
           extraActions={(row) => (
             <>

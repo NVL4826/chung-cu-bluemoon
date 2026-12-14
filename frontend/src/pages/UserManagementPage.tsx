@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { userService, type UserCreateRequest } from '../services/user.service';
 import { residentService } from '../services/household.service';
@@ -17,7 +17,7 @@ import { ACCOUNT_SOURCES, ACCOUNT_STATUSES, ALL_ROLES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Tag, Typography, Checkbox } from 'antd';
+import { Alert, Button, Card, Form, Input, Select, Tag, Typography, Checkbox, Modal } from 'antd';
 type ReasonMode = 'reject' | 'lock' | 'cancel';
 
 const REASON_TITLES: Record<ReasonMode, string> = {
@@ -36,7 +36,6 @@ export default function UserManagementPage() {
   const [form, setForm] = useState<UserCreateRequest>({
     username: '', password: '', email: '', name: '', roles: ['USER'],
   });
-  const [mail, setMail] = useState({ to: '', subject: '', text: '', isHtml: false });
   const [filters, setFilters] = useState({
     status: '', source: '', username: '', residentName: '', apartmentNumber: '',
   });
@@ -54,6 +53,8 @@ export default function UserManagementPage() {
     mode: ReasonMode; user: AppUser; reason: string;
   } | null>(null);
   const [rolesEditing, setRolesEditing] = useState<{ user: AppUser; roles: UserRole[] } | null>(null);
+  const [activateForm] = Form.useForm();
+  const identityVerifiedWatched = Form.useWatch('identityVerified', activateForm);
 
   const reload = useCallback(async () => {
     setError(null);
@@ -99,12 +100,11 @@ export default function UserManagementPage() {
     }));
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onSubmit(values: Omit<UserCreateRequest, 'roles'>) {
     setError(null);
     setSuccess(null);
     try {
-      await userService.create(form);
+      await userService.create({ ...values, roles: form.roles });
       setSuccess('User created.');
       await reload();
     } catch (err) {
@@ -112,12 +112,11 @@ export default function UserManagementPage() {
     }
   }
 
-  async function onSendMail(event: FormEvent) {
-    event.preventDefault();
+  async function onSendMail(values: { to: string; subject: string; text: string; isHtml?: boolean }) {
     setError(null);
     setSuccess(null);
     try {
-      await userService.sendEmail(mail);
+      await userService.sendEmail({ ...values, isHtml: Boolean(values.isHtml) });
       setSuccess('Email sent.');
     } catch (err) {
       setError(errorMessage(err));
@@ -139,8 +138,7 @@ export default function UserManagementPage() {
     }
   }
 
-  async function onCreateResidentAccount(event: FormEvent) {
-    event.preventDefault();
+  async function onCreateResidentAccount() {
     setError(null);
     setSuccess(null);
     try {
@@ -159,16 +157,15 @@ export default function UserManagementPage() {
     }
   }
 
-  async function onActivate(event: FormEvent) {
-    event.preventDefault();
+  async function onActivate(values: { residentId: number; identityVerified?: boolean; verificationMethod?: string }) {
     if (!activating) return;
     setError(null);
     setSuccess(null);
     try {
       await userService.activate(activating.user.username, {
-        residentId: activating.residentId,
-        identityVerified: activating.identityVerified,
-        verificationMethod: activating.identityVerified ? activating.verificationMethod : undefined,
+        residentId: Number(values.residentId),
+        identityVerified: Boolean(values.identityVerified),
+        verificationMethod: values.identityVerified ? values.verificationMethod : undefined,
       });
       setSuccess('Account activated.');
       setActivating(null);
@@ -178,14 +175,13 @@ export default function UserManagementPage() {
     }
   }
 
-  async function onReasonSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onReasonSubmit(values: { reason: string }) {
     if (!reasonAction) return;
     setError(null);
     setSuccess(null);
     try {
-      const { mode, user, reason } = reasonAction;
-      const text = reason.trim();
+      const { mode, user } = reasonAction;
+      const text = values.reason.trim();
       if (mode === 'reject') {
         await userService.reject(user.username, text);
         setSuccess('Account rejected.');
@@ -215,8 +211,7 @@ export default function UserManagementPage() {
     }
   }
 
-  async function onSaveRoles(event: FormEvent) {
-    event.preventDefault();
+  async function onSaveRoles() {
     if (!rolesEditing) return;
     setError(null);
     setSuccess(null);
@@ -308,111 +303,107 @@ export default function UserManagementPage() {
               {preview.residing ? 'Currently residing' : 'Not currently residing'} ·{' '}
               {preview.eligible ? 'Eligible for an account' : `Not eligible: ${preview.blockedReason ?? ''}`}
             </Typography.Text>
-            <form onSubmit={onCreateResidentAccount} style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-              gap: 12,
-              alignItems: 'end'
-            }}>
+            <Form onFinish={() => void onCreateResidentAccount()}>
               <Button disabled={!residentAccount.username.trim()} htmlType='submit' type='primary'>
                 Create resident account
               </Button>
-            </form>
+            </Form>
           </div>
         )}
       </Card>
 
       {activating && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
+        <Modal
+          open
+          title={<>Activate account — {activating.user.username}</>}
+          onCancel={() => setActivating(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form
+            form={activateForm}
+            name="activateAccount"
+            layout="vertical"
+            initialValues={{
+              residentId: activating.residentId,
+              identityVerified: activating.identityVerified,
+              verificationMethod: activating.verificationMethod,
+            }}
+            onFinish={(v) => void onActivate(v)}
             style={{
-              marginTop: 0
-            }}>Activate account — {activating.user.username}</Typography.Title>
-          <form onSubmit={onActivate} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label="Resident profile for activation">
-              <AppSelect
-                value={activating.residentId}
-                onChange={(e) => setActivating({ ...activating, residentId: Number(e.target.value) })}
-                required
-              >
-                {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-                {!residents.some((r) => r.id === activating.residentId) && activating.residentId > 0 && (
-                  <option value={activating.residentId}>Resident #{activating.residentId}</option>
-                )}
-              </AppSelect>
-            </Field>
-            <Checkbox
-              checked={activating.identityVerified}
-              onChange={(e) => setActivating({ ...activating, identityVerified: e.target.checked })}
-            >
-              Identity verified directly
-            </Checkbox>
-            <Field label="Verification method">
-              <AppSelect
-                value={activating.verificationMethod}
-                onChange={(e) => setActivating({ ...activating, verificationMethod: e.target.value })}
-                disabled={!activating.identityVerified}
-              >
-                <option value="IN_PERSON">In person</option>
-                <option value="PHONE">By phone</option>
-              </AppSelect>
-            </Field>
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+              alignItems: 'end'
+            }}
+          >
+            <Form.Item label="Resident profile for activation" name="residentId" rules={[{ required: true, message: 'Resident profile for activation' }]} style={{ marginBottom: 0 }}>
+              <Select options={[
+                ...residents.map((r) => ({ value: r.id, label: r.fullName })),
+                ...(!residents.some((r) => r.id === activating.residentId) && activating.residentId > 0
+                  ? [{ value: activating.residentId, label: `Resident #${activating.residentId}` }]
+                  : []),
+              ]} />
+            </Form.Item>
+            <Form.Item name="identityVerified" valuePropName="checked" style={{ marginBottom: 0 }}>
+              <Checkbox>Identity verified directly</Checkbox>
+            </Form.Item>
+            <Form.Item label="Verification method" name="verificationMethod" style={{ marginBottom: 0 }}>
+              <Select
+                disabled={!identityVerifiedWatched}
+                options={[
+                  { value: 'IN_PERSON', label: 'In person' },
+                  { value: 'PHONE', label: 'By phone' },
+                ]}
+              />
+            </Form.Item>
             <Button htmlType='submit' type='primary'>Confirm activation</Button>
             <Button onClick={() => setActivating(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       {reasonAction && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
+        <Modal
+          open
+          title={`${REASON_TITLES[reasonAction.mode]} — ${reasonAction.user.username}`}
+          onCancel={() => setReasonAction(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form
+            name="reasonAction"
+            layout="vertical"
+            onFinish={(v) => void onReasonSubmit(v)}
             style={{
-              marginTop: 0
-            }}>{REASON_TITLES[reasonAction.mode]} — {reasonAction.user.username}</Typography.Title>
-          <form onSubmit={onReasonSubmit} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label="Account reason">
-              <Input
-                maxLength={500} value={reasonAction.reason}
-                onChange={(e) => setReasonAction({ ...reasonAction, reason: e.target.value })}
-                required
-              />
-            </Field>
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+              alignItems: 'end'
+            }}
+          >
+            <Form.Item label="Account reason" name="reason" rules={[{ required: true, message: 'Account reason' }]} style={{ marginBottom: 0 }}>
+              <Input maxLength={500} />
+            </Form.Item>
             <Button htmlType='submit' type='primary'>
               {reasonAction.mode === 'reject' && 'Confirm rejection'}
               {reasonAction.mode === 'lock' && 'Confirm lock'}
               {reasonAction.mode === 'cancel' && 'Confirm cancellation'}
             </Button>
             <Button onClick={() => setReasonAction(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       {rolesEditing && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>Edit roles — {rolesEditing.user.username}</Typography.Title>
-          <form onSubmit={onSaveRoles} style={{
+        <Modal
+          open
+          title={<>Edit roles — {rolesEditing.user.username}</>}
+          onCancel={() => setRolesEditing(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form name="editRoles" layout="vertical" onFinish={() => void onSaveRoles()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -439,8 +430,8 @@ export default function UserManagementPage() {
             </Field>
             <Button htmlType='submit' type='primary'>Save roles</Button>
             <Button onClick={() => setRolesEditing(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       <Card style={{
@@ -451,27 +442,29 @@ export default function UserManagementPage() {
           style={{
             marginTop: 0
           }}>Create user (admin)</Typography.Title>
-        <form onSubmit={onSubmit} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Username">
-            <Input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
-          </Field>
-          <Field label="Password">
-            <Input.Password
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              required />
-          </Field>
-          <Field label="Email">
-            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          </Field>
-          <Field label="Name">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          </Field>
+        <Form
+          name="createUser"
+          layout="vertical"
+          onFinish={(v) => void onSubmit(v)}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}
+        >
+          <Form.Item label="Username" name="username" rules={[{ required: true, message: 'Username' }]} style={{ marginBottom: 0 }}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="Password" name="password" rules={[{ required: true, message: 'Password' }]} style={{ marginBottom: 0 }}>
+            <Input.Password />
+          </Form.Item>
+          <Form.Item label="Email" name="email" rules={[{ required: true, message: 'Email' }]} style={{ marginBottom: 0 }}>
+            <Input type="email" />
+          </Form.Item>
+          <Form.Item label="Name" name="name" rules={[{ required: true, message: 'Name' }]} style={{ marginBottom: 0 }}>
+            <Input />
+          </Form.Item>
           <Field label="Roles">
             <div style={{
               display: 'flex',
@@ -488,7 +481,7 @@ export default function UserManagementPage() {
             </div>
           </Field>
           <Button htmlType='submit' type='primary'>Create user</Button>
-        </form>
+        </Form>
       </Card>
 
       <Card style={{
@@ -639,27 +632,31 @@ export default function UserManagementPage() {
           style={{
             marginTop: 0
           }}>Send email</Typography.Title>
-        <form onSubmit={onSendMail} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="To">
-            <Input type="email" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} required />
-          </Field>
-          <Field label="Subject">
-            <Input value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} required />
-          </Field>
-          <Field label="Body">
-            <Input value={mail.text} onChange={(e) => setMail({ ...mail, text: e.target.value })} required />
-          </Field>
-          <Checkbox
-            checked={mail.isHtml}
-            onChange={(e) => setMail({ ...mail, isHtml: e.target.checked })}>HTML
-                      </Checkbox>
+        <Form
+          name="sendMail"
+          layout="vertical"
+          onFinish={(v) => void onSendMail(v)}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}
+        >
+          <Form.Item label="To" name="to" rules={[{ required: true, message: 'To' }]} style={{ marginBottom: 0 }}>
+            <Input type="email" />
+          </Form.Item>
+          <Form.Item label="Subject" name="subject" rules={[{ required: true, message: 'Subject' }]} style={{ marginBottom: 0 }}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="Body" name="text" rules={[{ required: true, message: 'Body' }]} style={{ marginBottom: 0 }}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="isHtml" valuePropName="checked" style={{ marginBottom: 0 }}>
+            <Checkbox>HTML</Checkbox>
+          </Form.Item>
           <Button htmlType='submit' type='primary'>Send</Button>
-        </form>
+        </Form>
       </Card>
     </div>
   );

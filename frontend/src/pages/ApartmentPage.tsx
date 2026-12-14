@@ -12,7 +12,7 @@ import { OWNER_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import { Alert, Button, Card, Input, Typography, Modal, Form } from 'antd';
 interface OwnerRowForm extends Omit<OwnershipRequest, 'version'> {}
 
 const emptyOwnerRow: OwnerRowForm = {
@@ -161,8 +161,7 @@ export default function ApartmentPage() {
     });
   }
 
-  async function submitOwnerAction(event: FormEvent) {
-    event.preventDefault();
+  async function submitOwnerAction() {
     if (!detail || !ownerAction) return;
     setError(null);
     setSuccess(null);
@@ -474,17 +473,21 @@ export default function ApartmentPage() {
           />
 
           {ownerAction && (
-            <form onSubmit={submitOwnerAction}>
-              <Typography.Title
-                level={3}
-                style={{
-                  marginTop: 0
-                }}>
-                {ownerAction.mode === 'add' && 'Add ownership'}
-                {ownerAction.mode === 'edit' && 'Edit ownership'}
-                {ownerAction.mode === 'end' && 'End ownership'}
-                {ownerAction.mode === 'replace' && 'Replace ownership'}
-              </Typography.Title>
+            <Modal
+              open
+              title={(
+                <>
+                  {ownerAction.mode === 'add' && 'Add ownership'}
+                  {ownerAction.mode === 'edit' && 'Edit ownership'}
+                  {ownerAction.mode === 'end' && 'End ownership'}
+                  {ownerAction.mode === 'replace' && 'Replace ownership'}
+                </>
+              )}
+              onCancel={() => setOwnerAction(null)}
+              footer={null}
+              destroyOnHidden
+            >
+            <Form name="submitOwnerAction" layout="vertical" onFinish={() => void submitOwnerAction()}>
               {ownerAction.mode !== 'end' && (
                 <div style={{
                   display: 'grid',
@@ -556,7 +559,8 @@ export default function ApartmentPage() {
                 </Button>
                 <Button onClick={() => setOwnerAction(null)} htmlType='button'>Cancel</Button>
               </div>
-            </form>
+            </Form>
+            </Modal>
           )}
         </Card>
       )}

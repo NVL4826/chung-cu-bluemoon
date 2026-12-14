@@ -13,7 +13,7 @@ import { VEHICLE_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import { Alert, Button, Card, Input, Typography, Modal, Form } from 'antd';
 type VehicleActionMode = 'verify' | 'stop' | 'cancel';
 type ResidentActionMode = 'cancel' | 'stop';
 
@@ -227,8 +227,7 @@ export default function VehiclePage() {
     });
   }
 
-  async function submitResidentAction(event: FormEvent) {
-    event.preventDefault();
+  async function submitResidentAction() {
     if (!residentAction) return;
     setError(null);
     setSuccess(null);
@@ -249,8 +248,7 @@ export default function VehiclePage() {
     }
   }
 
-  async function onResidentAssignSlot(event: FormEvent) {
-    event.preventDefault();
+  async function onResidentAssignSlot() {
     if (!residentAssignTarget) return;
     setError(null);
     setSuccess(null);
@@ -287,8 +285,7 @@ export default function VehiclePage() {
     });
   }
 
-  async function submitVehicleAction(event: FormEvent) {
-    event.preventDefault();
+  async function submitVehicleAction() {
     if (!vehicleAction) return;
     setError(null);
     setSuccess(null);
@@ -324,8 +321,7 @@ export default function VehiclePage() {
     }
   }
 
-  async function onAssignSlot(event: FormEvent) {
-    event.preventDefault();
+  async function onAssignSlot() {
     if (!assignTarget) return;
     setError(null);
     setSuccess(null);
@@ -428,18 +424,14 @@ export default function VehiclePage() {
         </Card>
 
         {residentAction && (
-          <Card style={{
-            marginBottom: 18
-          }}>
-            <Typography.Title
-              level={2}
-              style={{
-                marginTop: 0
-              }}>
-              {residentAction.mode === 'cancel' && `Cancel registration — ${residentAction.vehicle.licensePlate}`}
-              {residentAction.mode === 'stop' && `Stop sending — ${residentAction.vehicle.licensePlate}`}
-            </Typography.Title>
-            <form onSubmit={submitResidentAction} style={{
+          <Modal
+            open
+            title={<>{residentAction.mode === 'cancel' && `Cancel registration — ${residentAction.vehicle.licensePlate}`}{residentAction.mode === 'stop' && `Stop sending — ${residentAction.vehicle.licensePlate}`}</>}
+            onCancel={() => setResidentAction(null)}
+            footer={null}
+            destroyOnHidden>
+
+            <Form name="submitResidentAction" layout="vertical" onFinish={() => void submitResidentAction()} style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
               gap: 12,
@@ -458,23 +450,22 @@ export default function VehiclePage() {
                 {residentAction.mode === 'cancel' ? 'Confirm cancellation' : 'Confirm stop sending'}
               </Button>
               <Button onClick={() => setResidentAction(null)} htmlType='button'>Cancel</Button>
-            </form>
-          </Card>
+            </Form>
+          </Modal>
         )}
 
         {residentAssignTarget && (
-          <Card style={{
-            marginBottom: 18
-          }}>
-            <Typography.Title
-              level={2}
-              style={{
-                marginTop: 0
-              }}>Assign parking slot — {residentAssignTarget.vehicle.licensePlate}</Typography.Title>
+          <Modal
+            open
+            title={<>Assign parking slot — {residentAssignTarget.vehicle.licensePlate}</>}
+            onCancel={() => setResidentAssignTarget(null)}
+            footer={null}
+            destroyOnHidden>
+
             <Typography.Text type='secondary'>
               Parking slot list is managed by the board; enter the slot ID given to your household.
             </Typography.Text>
-            <form onSubmit={onResidentAssignSlot} style={{
+            <Form name="onResidentAssignSlot" layout="vertical" onFinish={() => void onResidentAssignSlot()} style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
               gap: 12,
@@ -489,8 +480,8 @@ export default function VehiclePage() {
               </Field>
               <Button htmlType='submit' type='primary'>Confirm assign slot</Button>
               <Button onClick={() => setResidentAssignTarget(null)} htmlType='button'>Cancel</Button>
-            </form>
-          </Card>
+            </Form>
+          </Modal>
         )}
 
         <Card style={{
@@ -646,19 +637,14 @@ export default function VehiclePage() {
       </Card>
 
       {vehicleAction && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>
-            {vehicleAction.mode === 'verify' && `Verify vehicle — ${vehicleAction.vehicle.licensePlate}`}
-            {vehicleAction.mode === 'stop' && `Stop sending — ${vehicleAction.vehicle.licensePlate}`}
-            {vehicleAction.mode === 'cancel' && `Cancel registration — ${vehicleAction.vehicle.licensePlate}`}
-          </Typography.Title>
-          <form onSubmit={submitVehicleAction} style={{
+        <Modal
+          open
+          title={<>{vehicleAction.mode === 'verify' && `Verify vehicle — ${vehicleAction.vehicle.licensePlate}`}{vehicleAction.mode === 'stop' && `Stop sending — ${vehicleAction.vehicle.licensePlate}`}{vehicleAction.mode === 'cancel' && `Cancel registration — ${vehicleAction.vehicle.licensePlate}`}</>}
+          onCancel={() => setVehicleAction(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form name="submitVehicleAction" layout="vertical" onFinish={() => void submitVehicleAction()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -696,20 +682,19 @@ export default function VehiclePage() {
               {vehicleAction.mode === 'cancel' && 'Confirm cancellation'}
             </Button>
             <Button onClick={() => setVehicleAction(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       {assignTarget && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>Assign parking slot — {assignTarget.vehicle.licensePlate}</Typography.Title>
-          <form onSubmit={onAssignSlot} style={{
+        <Modal
+          open
+          title={<>Assign parking slot — {assignTarget.vehicle.licensePlate}</>}
+          onCancel={() => setAssignTarget(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form name="onAssignSlot" layout="vertical" onFinish={() => void onAssignSlot()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -723,8 +708,8 @@ export default function VehiclePage() {
             </Field>
             <Button htmlType='submit' type='primary'>Confirm assign slot</Button>
             <Button onClick={() => setAssignTarget(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       <Card style={{

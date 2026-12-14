@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { parkingSlotService, type VehicleBySlotView } from '../services/vehicle.service';
 import { errorMessage } from '../services/api';
 import type { ParkingSlot } from '../types/domain';
-import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
+import { Alert, Button, Card, Form, Input, Typography, Checkbox } from 'antd';
 
 function slotStatus(slot: ParkingSlot): string {
   if (slot.occupancyStatus) return slot.occupancyStatus;
@@ -21,7 +20,8 @@ export default function ParkingSlotPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [slotVehicle, setSlotVehicle] = useState<VehicleBySlotView | null>(null);
-  const [form, setForm] = useState({ code: '', area: '', description: '' });
+  const [, setForm] = useState({ code: '', area: '', description: '' });
+  const [antdForm] = Form.useForm();
 
   const reload = useCallback(async () => {
     setError(null);
@@ -39,15 +39,14 @@ export default function ParkingSlotPage() {
     void reload();
   }, [reload]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onFinish(values: { code: string; area?: string; description?: string }) {
     setError(null);
     setSuccess(null);
     try {
       const payload = {
-        code: form.code,
-        area: form.area ? form.area : undefined,
-        description: form.description ? form.description : undefined,
+        code: values.code,
+        area: values.area ? values.area : undefined,
+        description: values.description ? values.description : undefined,
       };
       if (editingId === null) {
         await parkingSlotService.create(payload);
@@ -58,6 +57,7 @@ export default function ParkingSlotPage() {
       }
       setEditingId(null);
       setForm({ code: '', area: '', description: '' });
+      antdForm.resetFields();
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -116,30 +116,30 @@ export default function ParkingSlotPage() {
           style={{
             marginTop: 0
           }}>{editingId === null ? 'Create parking slot' : 'Edit parking slot'}</Typography.Title>
-        <form onSubmit={onSubmit} style={{
+        <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)} style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Code">
-            <Input value={form.code} maxLength={20} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
-          </Field>
-          <Field label="Area">
-            <Input value={form.area} maxLength={200} onChange={(e) => setForm({ ...form, area: e.target.value })} />
-          </Field>
-          <Field label="Description">
-            <Input value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          </Field>
+          <Form.Item label="Code" name="code" rules={[{ required: true, message: 'Code' }]} style={{ marginBottom: 0 }}>
+            <Input maxLength={20} />
+          </Form.Item>
+          <Form.Item label="Area" name="area" style={{ marginBottom: 0 }}>
+            <Input maxLength={200} />
+          </Form.Item>
+          <Form.Item label="Description" name="description" style={{ marginBottom: 0 }}>
+            <Input maxLength={200} />
+          </Form.Item>
           <Button htmlType='submit' type='primary'>{editingId === null ? 'Create slot' : 'Save changes'}</Button>
           {editingId !== null && (
             <Button
-              onClick={() => { setEditingId(null); setForm({ code: '', area: '', description: '' }); }}
+              onClick={() => { setEditingId(null); setForm({ code: '', area: '', description: '' }); antdForm.resetFields(); }}
               htmlType='button'>
               Cancel
             </Button>
           )}
-        </form>
+        </Form>
       </Card>
 
       <Card style={{
@@ -169,6 +169,7 @@ export default function ParkingSlotPage() {
           onEdit={(row) => {
             setEditingId(row.id);
             setForm({ code: row.code, area: row.area ?? '', description: row.description ?? '' });
+            antdForm.setFieldsValue({ code: row.code, area: row.area ?? '', description: row.description ?? '' });
           }}
           extraActions={(row) => (
             <>

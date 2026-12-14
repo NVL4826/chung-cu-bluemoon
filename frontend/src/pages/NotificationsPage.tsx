@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { notificationService, type SendNotificationRequest } from '../services/notification.service';
 import { householdService } from '../services/household.service';
@@ -9,7 +9,7 @@ import { NOTIFICATION_AUDIENCES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, Select, Typography } from 'antd';
 
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
@@ -31,6 +31,8 @@ export default function NotificationsPage() {
     householdId: 0, feeBatchId: 0,
   });
   const [previewed, setPreviewed] = useState(false);
+  const [sendForm] = Form.useForm();
+  const watchedAudience = Form.useWatch('audience', sendForm) as NotificationAudience | undefined;
   const [adminFilters, setAdminFilters] = useState({
     audience: '', active: '', title: '', from: '', to: '', householdId: 0,
   });
@@ -75,25 +77,25 @@ export default function NotificationsPage() {
     }
   }, [adminMode, reloadAdmin, reloadMine]);
 
-  function buildPayload(): SendNotificationRequest {
+  function buildPayload(values: typeof form): SendNotificationRequest {
     return {
-      title: form.title.trim(),
-      content: form.content.trim(),
-      audience: form.audience,
-      ...(form.audience === 'HOUSEHOLD' && form.householdId ? { householdId: form.householdId } : {}),
-      ...(form.feeBatchId ? { feeBatchId: form.feeBatchId } : {}),
+      title: values.title.trim(),
+      content: values.content.trim(),
+      audience: values.audience,
+      ...(values.audience === 'HOUSEHOLD' && values.householdId ? { householdId: values.householdId } : {}),
+      ...(values.feeBatchId ? { feeBatchId: values.feeBatchId } : {}),
     };
   }
 
-  async function onSend(event: FormEvent) {
-    event.preventDefault();
+  async function onSend(values: typeof form) {
     setError(null);
     setSuccess(null);
     try {
-      await notificationService.send(buildPayload());
+      await notificationService.send(buildPayload(values));
       setSuccess('Notification sent.');
       setPreviewed(false);
       setForm({ title: '', content: '', audience: 'ALL', householdId: 0, feeBatchId: 0 });
+      sendForm.resetFields();
       await reloadAdmin();
     } catch (err) {
       setError(errorMessage(err));
@@ -244,58 +246,64 @@ export default function NotificationsPage() {
           style={{
             marginTop: 0
           }}>Send notification</Typography.Title>
-        <form onSubmit={onSend} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Notification title">
-            <Input
-              maxLength={200} value={form.title}
-              onChange={(e) => { setForm({ ...form, title: e.target.value }); setPreviewed(false); }} required
-            />
-          </Field>
-          <Field label="Notification content">
-            <Input
-              maxLength={5000} value={form.content}
-              onChange={(e) => { setForm({ ...form, content: e.target.value }); setPreviewed(false); }} required
-            />
-          </Field>
-          <Field label="Audience">
-            <AppSelect
-              value={form.audience}
-              onChange={(e) => { setForm({ ...form, audience: e.target.value as NotificationAudience }); setPreviewed(false); }}
+        <Form
+          form={sendForm}
+          name="sendNotification"
+          layout="vertical"
+          initialValues={{ audience: 'ALL', householdId: 0, feeBatchId: 0 }}
+          onValuesChange={(_changed, all) => {
+            setForm({
+              title: all.title ?? '', content: all.content ?? '',
+              audience: (all.audience ?? 'ALL') as NotificationAudience,
+              householdId: Number(all.householdId ?? 0), feeBatchId: Number(all.feeBatchId ?? 0),
+            });
+            setPreviewed(false);
+          }}
+          onFinish={(v) => void onSend({
+            title: v.title ?? '', content: v.content ?? '',
+            audience: (v.audience ?? 'ALL') as NotificationAudience,
+            householdId: Number(v.householdId ?? 0), feeBatchId: Number(v.feeBatchId ?? 0),
+          })}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}
+        >
+          <Form.Item label="Notification title" name="title" rules={[{ required: true, message: 'Notification title' }]} style={{ marginBottom: 0 }}>
+            <Input maxLength={200} />
+          </Form.Item>
+          <Form.Item label="Notification content" name="content" rules={[{ required: true, message: 'Notification content' }]} style={{ marginBottom: 0 }}>
+            <Input maxLength={5000} />
+          </Form.Item>
+          <Form.Item label="Audience" name="audience" rules={[{ required: true, message: 'Audience' }]} style={{ marginBottom: 0 }}>
+            <Select options={NOTIFICATION_AUDIENCES.map((a) => ({ value: a, label: a }))} />
+          </Form.Item>
+          {(watchedAudience ?? form.audience) === 'HOUSEHOLD' && (
+            <Form.Item
+              label="Target household"
+              name="householdId"
+              rules={[{
+                validator: (_, value: number) => (value ? Promise.resolve() : Promise.reject(new Error('Target household'))),
+              }]}
+              style={{ marginBottom: 0 }}
             >
-              {NOTIFICATION_AUDIENCES.map((a) => <option key={a} value={a}>{a}</option>)}
-            </AppSelect>
-          </Field>
-          {form.audience === 'HOUSEHOLD' && (
-            <Field label="Target household">
-              <AppSelect
-                value={form.householdId}
-                onChange={(e) => { setForm({ ...form, householdId: Number(e.target.value) }); setPreviewed(false); }}
-                required
-              >
-                <option value={0}>Select household</option>
-                {households.map((h) => (
-                  <option key={h.id} value={h.id}>{h.householdCode} - {h.apartmentNumber}</option>
-                ))}
-              </AppSelect>
-            </Field>
+              <Select options={[
+                { value: 0, label: 'Select household' },
+                ...households.map((h) => ({ value: h.id, label: `${h.householdCode} - ${h.apartmentNumber}` })),
+              ]} />
+            </Form.Item>
           )}
-          <Field label="Related fee batch (optional)">
-            <AppSelect
-              value={form.feeBatchId}
-              onChange={(e) => { setForm({ ...form, feeBatchId: Number(e.target.value) }); setPreviewed(false); }}
-            >
-              <option value={0}>None</option>
-              {feeBatches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </AppSelect>
-          </Field>
+          <Form.Item label="Related fee batch (optional)" name="feeBatchId" style={{ marginBottom: 0 }}>
+            <Select options={[
+              { value: 0, label: 'None' },
+              ...feeBatches.map((b) => ({ value: b.id, label: b.name })),
+            ]} />
+          </Form.Item>
           <Button onClick={() => setPreviewed(true)} htmlType='button'>Preview notification</Button>
           <Button htmlType='submit' type='primary'>Send notification</Button>
-        </form>
+        </Form>
         {previewed && (
           <Card style={{
             marginBottom: 18

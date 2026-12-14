@@ -50,7 +50,7 @@ export default function ForgotResetPage() {
         <Typography.Title level={1} style={{ marginTop: 0 }}>Reset password</Typography.Title>
         {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} message={error} />}
         {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} message={success} />}
-        <Form layout="vertical" onFinish={(values) => void sendCode(values)}>
+        <Form name="sendCode" layout="vertical" onFinish={(values) => void sendCode(values)}>
           <Form.Item label="Username" name="username" rules={required('Username')}>
             <Input autoComplete="username" onChange={(e) => setUsername(e.target.value)} />
           </Form.Item>
@@ -61,7 +61,7 @@ export default function ForgotResetPage() {
             <Button block type="primary" htmlType="submit">Send reset code</Button>
           </Form.Item>
         </Form>
-        <Form layout="vertical" onFinish={(values) => void reset(values)}>
+        <Form name="reset" layout="vertical" onFinish={(values) => void reset(values)}>
           <Form.Item label="Reset code" name="code" rules={required('Reset code')}>
             <Input />
           </Form.Item>

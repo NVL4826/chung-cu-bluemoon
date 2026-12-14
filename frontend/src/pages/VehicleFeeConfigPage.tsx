@@ -1,20 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { vehicleFeeConfigService, type VehicleFeeConfigRequest } from '../services/vehicle.service';
 import { errorMessage } from '../services/api';
 import type { VehicleFeeConfig } from '../types/domain';
 import { VEHICLE_TYPES } from '../types/domain';
-import AppSelect from '../components/AppSelect';
-import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import { Alert, Button, Card, Form, InputNumber, Select, Typography } from 'antd';
 
 export default function VehicleFeeConfigPage() {
   const [items, setItems] = useState<VehicleFeeConfig[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState<VehicleFeeConfigRequest>({
-    vehicleType: 'MOTORBIKE', ticketType: 'MONTHLY', price: 0,
-  });
+  const [antdForm] = Form.useForm();
 
   const reload = useCallback(async () => {
     setError(null);
@@ -29,14 +25,14 @@ export default function VehicleFeeConfigPage() {
     void reload();
   }, [reload]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onFinish(values: VehicleFeeConfigRequest) {
     setError(null);
     try {
+      const payload = { ...values, price: Number(values.price) };
       if (editingId === null) {
-        await vehicleFeeConfigService.create({ ...form, price: Number(form.price) });
+        await vehicleFeeConfigService.create(payload);
       } else {
-        await vehicleFeeConfigService.update(editingId, { ...form, price: Number(form.price) });
+        await vehicleFeeConfigService.update(editingId, payload);
       }
       setEditingId(null);
       await reload();
@@ -68,28 +64,29 @@ export default function VehicleFeeConfigPage() {
           style={{
             marginTop: 0
           }}>{editingId === null ? 'Create config' : 'Edit config'}</Typography.Title>
-        <form onSubmit={onSubmit} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Vehicle type">
-            <AppSelect value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as VehicleFeeConfigRequest['vehicleType'] })}>
-              {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label="Ticket type">
-            <AppSelect value={form.ticketType} onChange={(e) => setForm({ ...form, ticketType: e.target.value as VehicleFeeConfigRequest['ticketType'] })}>
-              <option value="MONTHLY">MONTHLY</option>
-              <option value="DAILY">DAILY</option>
-            </AppSelect>
-          </Field>
-          <Field label="Price">
-            <Input type="number" step="0.01" min="0" value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} required />
-          </Field>
+        <Form
+          form={antdForm}
+          layout="vertical"
+          initialValues={{ vehicleType: 'MOTORBIKE', ticketType: 'MONTHLY', price: 0 }}
+          onFinish={(v) => void onFinish(v)}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+            alignItems: 'end'
+          }}
+        >
+          <Form.Item label="Vehicle type" name="vehicleType" rules={[{ required: true, message: 'Vehicle type' }]} style={{ marginBottom: 0 }}>
+            <Select options={VEHICLE_TYPES.map((t) => ({ value: t, label: t }))} />
+          </Form.Item>
+          <Form.Item label="Ticket type" name="ticketType" rules={[{ required: true, message: 'Ticket type' }]} style={{ marginBottom: 0 }}>
+            <Select options={[{ value: 'MONTHLY', label: 'MONTHLY' }, { value: 'DAILY', label: 'DAILY' }]} />
+          </Form.Item>
+          <Form.Item label="Price" name="price" rules={[{ required: true, message: 'Price' }]} style={{ marginBottom: 0 }}>
+            <InputNumber min={0} step={0.01} style={{ width: '100%' }} />
+          </Form.Item>
           <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
-        </form>
+        </Form>
       </Card>
       <Card style={{
         marginBottom: 18
@@ -103,7 +100,7 @@ export default function VehicleFeeConfigPage() {
           rows={items}
           onEdit={(row) => {
             setEditingId(row.id);
-            setForm({ vehicleType: row.vehicleType, ticketType: row.ticketType, price: row.price });
+            antdForm.setFieldsValue({ vehicleType: row.vehicleType, ticketType: row.ticketType, price: row.price });
           }}
           onDelete={async (row) => {
             try {

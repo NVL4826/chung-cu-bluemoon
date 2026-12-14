@@ -177,9 +177,9 @@ trang mới. Mỗi đợt là một commit/push riêng trong repo 002 để dừ
 |---|---|
 | Version chốt (AD-0) | `antd` 6.7.4 (khai báo React ≥18, không cần patch React 19), `@ant-design/icons` 6.3.4, `dayjs` 1.11.23 |
 | Nền (AD-1) | `ConfigProvider` + `<App>` trong `src/i18n/LocaleContext.tsx`; Layout bằng AntD `Layout/Sider/Menu`; `ResourceTable`/`Field` viết lại ruột AntD giữ nguyên props cũ; `AppSelect` cầu nối `<select>` cũ sang AntD `Select` (options trích từ `<option>` con, onChange giữ dạng `{target:{value}}`) |
-| Form (AD-2) | Login/Register/ForgotReset dùng `Form` + rules + `Card`; các trang còn lại dùng AntD `Input/Input.Password/Input.TextArea/Checkbox/AppSelect` qua `Field` (Form.Item), payload không đổi |
+| Form (AD-2) | Toàn bộ form thuộc phạm vi AD-2 dùng `Form` + rules: Login/Register/ForgotReset, DonationType, ParkingSlot, VehicleFeeConfig, Profile (đổi mật khẩu có validator khớp mật khẩu mới), Complaints (gửi + xử lý), Notifications (gửi có điều kiện theo audience), UserManagement (tạo user, tạo tài khoản cư dân, kích hoạt, lý do, vai trò, gửi mail). Payload không đổi |
 | Bảng/thống kê (AD-3) | Toàn bộ bảng thô chuyển sang `Table` (kể cả `summary` cho dòng Total ở NV01/NV07); QR chi tiết hoá đơn dùng `Descriptions`; Dashboard dùng `Card` + `Statistic` |
-| Phức tạp (AD-4) | FeeBatch/Invoice/Vehicle/Donation/Household… chuyển toàn bộ sang Button/Card/Input/Select/Checkbox/Alert của AntD, giữ nguyên mọi luồng nghiệp vụ và handler |
+| Phức tạp (AD-4) | FeeBatch/Invoice/Vehicle/Donation/Household… chuyển toàn bộ sang Button/Card/Input/Select/Checkbox/Alert của AntD, giữ nguyên mọi luồng nghiệp vụ và handler. Toàn bộ 13 dialog lý do/thao tác dạng panel inline đã chuyển sang `Modal` (UserManagement 3, Vehicle 4, Household 3, xử lý khiếu nại 1, huỷ payment 1, ownership 1); form trong các dialog Vehicle/Household/Apartment dùng `Form` (`onFinish`) bao quanh state có sẵn |
 | Dọn cuối (AD-5) | `index.css` chỉ còn nền trang (3 dòng); không còn class tự viết trong JSX; lazy-load từng route (`React.lazy`, giữ Login eager) |
 
 ### Bundle sau lazy-load
@@ -208,3 +208,16 @@ Layout/Login), chunk `table` ~192 kB tách riêng, các chunk trang 4–25 kB. C
 - Docker: build image frontend mới + container lên healthy, trang chủ và proxy `/api/v1` phản hồi.
 - Các test tương tác Select được chuyển sang helper `src/test/selectHelper.ts`
   (bấm `.ant-select-item-option` theo `title`); assertion hành vi/payload giữ nguyên.
+- Đợt rà soát bổ sung (Modal + Form): chạy lại toàn bộ cổng — frontend 146/146,
+  build xanh, backend 296/296 — sau khi chuyển dialog/form ở trên.
+
+### Giới hạn còn lại (ghi rõ)
+
+- 17 form chính (tạo/sửa/lọc) ở các trang ngoài phạm vi AD-2 (Apartment, Donation,
+  DonationCampaign, FeeBatch, FeeManagement, Household tạo hộ, PopulationChange,
+  ResidencyProfile, Resident, ResidentDonation, UtilityBill, VehicleFee, Vehicle tạo xe)
+  vẫn dùng `<form onSubmit>` bao quanh AntD controls + `Field`, chưa chuyển sang
+  `Form` + rules — chuyển tiếp theo cùng mẫu như các form AD-2 khi có đợt riêng.
+- Form trong dialog Vehicle/Household/Apartment dùng `Form.onFinish` bao quanh
+  controlled state có sẵn (chưa phải uncontrolled + rules từng field như nhóm AD-2).
+- Cảnh báo chunk > 500 kB còn ở chunk chính do lõi AntD (xem mục Bundle).

@@ -7,7 +7,7 @@ import { GENDERS } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import { Alert, Button, Card, Input, Typography, Modal, Form } from 'antd';
 type HeadSource = 'new' | 'existing';
 
 export default function HouseholdPage() {
@@ -106,8 +106,7 @@ export default function HouseholdPage() {
     }
   }
 
-  async function onSaveContact(event: FormEvent) {
-    event.preventDefault();
+  async function onSaveContact() {
     if (!contactEdit) return;
     setError(null);
     setSuccess(null);
@@ -136,8 +135,7 @@ export default function HouseholdPage() {
     }
   }
 
-  async function onChangeHead(event: FormEvent) {
-    event.preventDefault();
+  async function onChangeHead() {
     if (!headChange) return;
     setError(null);
     setSuccess(null);
@@ -154,8 +152,7 @@ export default function HouseholdPage() {
     }
   }
 
-  async function onEndHousehold(event: FormEvent) {
-    event.preventDefault();
+  async function onEndHousehold() {
     if (!endForm) return;
     setError(null);
     setSuccess(null);
@@ -294,15 +291,14 @@ export default function HouseholdPage() {
       </Card>
 
       {contactEdit && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>Edit household contact — {contactEdit.householdCode}</Typography.Title>
-          <form onSubmit={onSaveContact} style={{
+        <Modal
+          open
+          title={<>Edit household contact — {contactEdit.householdCode}</>}
+          onCancel={() => setContactEdit(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form name="onSaveContact" layout="vertical" onFinish={() => void onSaveContact()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -316,20 +312,19 @@ export default function HouseholdPage() {
             </Field>
             <Button htmlType='submit' type='primary'>Save contact</Button>
             <Button onClick={() => setContactEdit(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       {headChange && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>Change head of household — {headChange.household.householdCode}</Typography.Title>
-          <form onSubmit={onChangeHead} style={{
+        <Modal
+          open
+          title={<>Change head of household — {headChange.household.householdCode}</>}
+          onCancel={() => setHeadChange(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form name="onChangeHead" layout="vertical" onFinish={() => void onChangeHead()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -342,20 +337,19 @@ export default function HouseholdPage() {
             </Field>
             <Button htmlType='submit' type='primary'>Confirm change head</Button>
             <Button onClick={() => setHeadChange(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       {endForm && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>End household — {endForm.household.householdCode}</Typography.Title>
-          <form onSubmit={onEndHousehold} style={{
+        <Modal
+          open
+          title={<>End household — {endForm.household.householdCode}</>}
+          onCancel={() => setEndForm(null)}
+          footer={null}
+          destroyOnHidden>
+
+          <Form name="onEndHousehold" layout="vertical" onFinish={() => void onEndHousehold()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -372,8 +366,8 @@ export default function HouseholdPage() {
             </Field>
             <Button htmlType='submit' danger>Confirm end household</Button>
             <Button onClick={() => setEndForm(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
+          </Form>
+        </Modal>
       )}
 
       <Card style={{
