@@ -32,7 +32,7 @@ describe('UtilityBillPage (UX-2)', () => {
     await user.click(screen.getByRole('button', { name: /New bill/ }));
 
     expect(await screen.findByText('Create bill')).toBeTruthy();
-    expect(screen.getByLabelText('Month (yyyy-MM)')).toBeTruthy();
+    expect(screen.getByLabelText('Month')).toBeTruthy();
     expect(screen.getByLabelText('Amount')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create' })).toBeTruthy();
   });

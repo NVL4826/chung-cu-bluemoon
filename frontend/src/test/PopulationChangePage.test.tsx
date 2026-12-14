@@ -133,7 +133,7 @@ describe('PopulationChangePage (FE-1)', () => {
     render(<PopulationChangePage />);
 
     await screen.findAllByText('HH01');
-    await pickByLabel(user, 'Filter by resident', 'An');
+    await pickByLabel(user, 'Resident', 'An');
     await waitFor(() => expect(populationChangeService.listByResident).toHaveBeenCalledWith(5));
 
     await user.click(screen.getByRole('button', { name: 'View' }));

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VehiclePage from '../pages/VehiclePage';
 import { AuthProvider } from '../context/AuthContext';
@@ -96,9 +96,9 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     renderPage();
 
     expect(await screen.findByText('29A-11111')).toBeTruthy();
-    // UX-4: đăng ký xe của cư dân mở trong Drawer.
+    // UX-4: đăng ký xe của cư dân mở trong Drawer. Nhãn 'License plate' còn ở ô lọc nên truy vấn trong dialog.
     await user.click(screen.getByRole('button', { name: /New vehicle/ }));
-    await user.type(await screen.findByLabelText('License plate'), '29A-99999');
+    await user.type(await within(screen.getByRole('dialog')).findByLabelText('License plate'), '29A-99999');
     await user.click(screen.getByRole('button', { name: 'Register my vehicle' }));
     expect(vehicleService.registerByResident).toHaveBeenCalledWith(
       expect.objectContaining({ householdId: 9, licensePlate: '29A-99999' }),
@@ -117,7 +117,7 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     await screen.findByText('29A-11111');
 
     await user.click(screen.getByRole('button', { name: 'Edit my vehicle' }));
-    const plate = await screen.findByLabelText('License plate');
+    const plate = await within(screen.getByRole('dialog')).findByLabelText('License plate');
     await user.clear(plate);
     await user.type(plate, '29A-11112');
     await user.click(screen.getByRole('button', { name: 'Save my vehicle' }));
@@ -155,7 +155,7 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     // Dòng SENDING thứ hai (30B-22222) là Dropdown thứ hai (dòng đầu đã đổi trạng thái trong mock vẫn giữ nguyên dữ liệu).
     await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[1]);
     await user.click(await screen.findByRole('menuitem', { name: 'Assign parking slot' }));
-    await user.type(screen.getByLabelText('Parking slot ID'), '7');
+    await user.type(screen.getByLabelText('Parking slot'), '7');
     await user.click(screen.getByRole('button', { name: 'Confirm assign slot' }));
     expect(vehicleService.residentAssignSlot).toHaveBeenCalledWith(2, 7);
 

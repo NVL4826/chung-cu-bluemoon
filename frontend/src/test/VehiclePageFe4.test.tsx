@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickByLabel } from './selectHelper';
 import VehiclePage from '../pages/VehiclePage';
@@ -214,9 +214,10 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
     );
 
     await user.click((await screen.findAllByRole('button', { name: 'Edit' }))[0]);
-    // UX-4: sửa xe mở trong Drawer.
-    await user.clear(await screen.findByLabelText('License plate'));
-    await user.type(screen.getByLabelText('License plate'), '30B-22223');
+    // UX-4: sửa xe mở trong Drawer. Nhãn 'License plate' còn ở ô lọc phía sau Drawer nên truy vấn trong dialog.
+    const plateInput = await within(screen.getByRole('dialog')).findByLabelText('License plate');
+    await user.clear(plateInput);
+    await user.type(plateInput, '30B-22223');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(vehicleService.update).toHaveBeenCalledWith(

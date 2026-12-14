@@ -124,7 +124,7 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     const user = userEvent.setup();
     render(<Nv07StatisticsPage />);
 
-    await user.click(screen.getByRole('button', { name: 'Query households' }));
+    await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(nv07StatisticsService.householdQuery).toHaveBeenCalledWith(7, expect.anything());
     expect(await screen.findByText('Tran Van B')).toBeTruthy();
     expect(screen.getByText(/3\.000\.000|3000000/)).toBeTruthy();
@@ -170,8 +170,8 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     expect(nv07StatisticsService.parkingStats).toHaveBeenCalled();
     expect((await screen.findAllByText('MOTORBIKE')).length).toBeGreaterThan(0);
 
-    await pickByLabel(user, 'Drill-down vehicle type', 'CAR');
-    await user.click(screen.getByRole('button', { name: 'List parking households' }));
+    await pickByLabel(user, 'Vehicle type', 'CAR');
+    await user.click(screen.getByRole('button', { name: 'Households by vehicle' }));
     expect(nv07StatisticsService.parkingHouseholds).toHaveBeenCalledWith('CAR');
     expect((await screen.findAllByText('Tran Van B')).length).toBeGreaterThan(0);
   });

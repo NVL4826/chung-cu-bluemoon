@@ -103,7 +103,7 @@ describe('Resident billing pages (USER)', () => {
     expect(householdService.listAll).not.toHaveBeenCalled();
     expect(invoiceService.candidates).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Create invoice' })).toBeNull();
-    expect(screen.queryByText('Load candidates')).toBeNull();
+    expect(screen.queryByText('Load eligible households')).toBeNull();
 
     // Mở chi tiết: vẫn tạo được QR đóng tiền, nhưng không có ghi tiền mặt / hủy hóa đơn.
     const user = userEvent.setup();
@@ -126,7 +126,7 @@ describe('Resident billing pages (USER)', () => {
     expect(screen.getByText('2026-12')).toBeTruthy();
     expect(vehicleService.searchMine).toHaveBeenCalled();
     expect(vehicleService.listAll).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'New fee' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New parking fee' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
     await waitFor(() => expect(screen.queryByText('Fee batch')).toBeNull());
