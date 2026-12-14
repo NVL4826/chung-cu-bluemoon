@@ -29,6 +29,16 @@ type ResidentPending =
 
 export default function VehiclePage() {
   const { t } = useLocale();
+  const V = t.pages.vehicles;
+  const vehicleTypeLabel = (v: string): string =>
+    (v === 'MOTORBIKE' ? V.typeMotorbike : v === 'CAR' ? V.typeCar : v);
+  const vehicleStatusLabel = (v: string | null | undefined): string => {
+    const map: Record<string, string> = {
+      PENDING_VERIFICATION: V.statusPendingCode, SENDING: V.statusSendingCode,
+      STOPPED: V.statusStoppedCode, CANCELLED: V.statusCancelledCode,
+    };
+    return v ? (map[v] ?? v) : '';
+  };
   // FE-6: vai trò lấy từ AuthContext dùng chung (ADMIN quản trị, còn lại kênh cư dân hộ mình).
   const { isAdmin } = useAuth();
   const residentMode = !isAdmin;
@@ -196,7 +206,7 @@ export default function VehiclePage() {
       setPlateWarning(null);
       setFormOpen(false);
       setResidentPending(null);
-      setSuccess('Your vehicle was saved.');
+      setSuccess(V.vehicleSaved);
       await reload();
       return true;
     } catch (err) {
@@ -266,10 +276,10 @@ export default function VehiclePage() {
       const payload = { reason: residentAction.reason ? residentAction.reason : undefined };
       if (residentAction.mode === 'cancel') {
         await vehicleService.residentCancel(residentAction.vehicle.id, payload);
-        setSuccess('Vehicle registration cancelled.');
+        setSuccess(V.registrationCancelled);
       } else {
         await vehicleService.residentStopSending(residentAction.vehicle.id, payload);
-        setSuccess('Vehicle sending stopped.');
+        setSuccess(V.sendingStopped);
       }
       setResidentAction(null);
       await reload();
@@ -287,7 +297,7 @@ export default function VehiclePage() {
       await vehicleService.residentAssignSlot(
         residentAssignTarget.vehicle.id, Number(residentAssignTarget.slotId),
       );
-      setSuccess('Parking slot assigned.');
+      setSuccess(V.slotAssigned);
       setResidentAssignTarget(null);
       await reload();
     } catch (err) {
@@ -300,7 +310,7 @@ export default function VehiclePage() {
     setSuccess(null);
     try {
       await vehicleService.residentUnassignSlot(vehicle.id);
-      setSuccess('Parking slot released.');
+      setSuccess(V.slotReleased);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -341,13 +351,13 @@ export default function VehiclePage() {
       const payload = { reason: reason ? reason : undefined };
       if (mode === 'verify') {
         await vehicleService.verify(vehicle.id, { approved: decision === 'approved', ...payload });
-        setSuccess('Vehicle verification recorded.');
+        setSuccess(V.verificationRecorded);
       } else if (mode === 'stop') {
         await vehicleService.stopSending(vehicle.id, payload);
-        setSuccess('Vehicle sending stopped.');
+        setSuccess(V.sendingStopped);
       } else {
         await vehicleService.cancelRegistration(vehicle.id, payload);
-        setSuccess('Vehicle registration cancelled.');
+        setSuccess(V.registrationCancelled);
       }
       setVehicleAction(null);
       await reload();
@@ -361,7 +371,7 @@ export default function VehiclePage() {
     setSuccess(null);
     try {
       await vehicleService.unassignSlot(vehicle.id);
-      setSuccess('Parking slot released.');
+      setSuccess(V.slotReleased);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -374,7 +384,7 @@ export default function VehiclePage() {
     setSuccess(null);
     try {
       await vehicleService.assignSlot(assignTarget.vehicle.id, assignTarget.slotId);
-      setSuccess('Parking slot assigned.');
+      setSuccess(V.slotAssigned);
       setAssignTarget(null);
       await reload();
     } catch (err) {
@@ -388,41 +398,41 @@ export default function VehiclePage() {
     const row = detailRow;
     return (
       <Card style={{ marginBottom: 18 }}>
-        <Typography.Title level={2} style={{ marginTop: 0 }}>Vehicle {row.licensePlate}</Typography.Title>
+        <Typography.Title level={2} style={{ marginTop: 0 }}>{V.vehicleTitle.replace('{plate}', row.licensePlate)}</Typography.Title>
         <Tabs
           items={[
             {
-              key: 'overview', label: 'Overview',
+              key: 'overview', label: V.overviewTab,
               children: (
                 <Descriptions
                   bordered
                   column={1}
                   size="small"
                   items={[
-                    { key: 'plate', label: 'License plate', children: row.licensePlate },
-                    { key: 'type', label: 'Type', children: row.type },
-                    { key: 'householdId', label: 'Household ID', children: row.householdId },
-                    { key: 'apartment', label: 'Apartment', children: row.apartmentNumber ?? '—' },
-                    { key: 'head', label: 'Head of household', children: row.householdHeadName ?? '—' },
-                    { key: 'registered', label: 'Registered', children: row.registeredDate ?? '—' },
-                    { key: 'status', label: 'Status', children: row.status ?? '—' },
-                    { key: 'slot', label: 'Parking slot', children: row.parkingSlotCode ?? (row.parkingSlotId ? `#${row.parkingSlotId}` : 'No slot') },
-                    ...(residentMode ? [] : [{ key: 'active', label: 'Active', children: row.isActive ? 'Yes' : 'No' }]),
+                    { key: 'plate', label: V.licensePlate, children: row.licensePlate },
+                    { key: 'type', label: t.common.type, children: vehicleTypeLabel(row.type) },
+                    { key: 'householdId', label: V.householdIdField, children: row.householdId },
+                    { key: 'apartment', label: t.common.apartment, children: row.apartmentNumber ?? '—' },
+                    { key: 'head', label: V.headOfHousehold, children: row.householdHeadName ?? '—' },
+                    { key: 'registered', label: V.registered, children: row.registeredDate ?? '—' },
+                    { key: 'status', label: t.common.status, children: vehicleStatusLabel(row.status) || '—' },
+                    { key: 'slot', label: V.parkingSlotTab, children: row.parkingSlotCode ?? (row.parkingSlotId ? `#${row.parkingSlotId}` : V.noSlot) },
+                    ...(residentMode ? [] : [{ key: 'active', label: V.activeCol, children: row.isActive ? t.common.yes : t.common.no }]),
                   ]}
                 />
               ),
             },
             {
-              key: 'parking', label: 'Parking slot',
+              key: 'parking', label: V.parkingSlotTab,
               children: (
                 <>
                   <Typography.Text type='secondary'>
-                    {row.parkingSlotCode ? `Current slot: ${row.parkingSlotCode}` : 'No parking slot assigned.'}
+                    {row.parkingSlotCode ? V.currentSlot.replace('{code}', row.parkingSlotCode) : V.noSlotAssigned}
                   </Typography.Text>
                   <div style={{ marginTop: 12 }}>
                     {row.parkingSlotId ? (
                       <Button onClick={() => void (residentMode ? onResidentUnassignSlot(row) : onUnassignSlot(row))} htmlType='button' size='small'>
-                        Release parking slot
+                        {V.releaseParkingSlot}
                       </Button>
                     ) : (
                       <Button
@@ -433,7 +443,7 @@ export default function VehiclePage() {
                         size='small'
                         type='primary'
                       >
-                        Assign parking slot
+                        {V.assignParkingSlot}
                       </Button>
                     )}
                   </div>
@@ -441,21 +451,21 @@ export default function VehiclePage() {
               ),
             },
             {
-              key: 'danger', label: 'Danger zone',
+              key: 'danger', label: V.dangerZone,
               children: residentMode ? (
                 <>
                   {row.status === 'PENDING_VERIFICATION' && (
                     <Button onClick={() => setResidentAction({ mode: 'cancel', vehicle: row, reason: '' })} htmlType='button' danger>
-                      Cancel my registration
+                      {V.cancelMyRegistration}
                     </Button>
                   )}
                   {row.status === 'SENDING' && (
                     <Button onClick={() => setResidentAction({ mode: 'stop', vehicle: row, reason: '' })} htmlType='button' danger>
-                      Stop sending
+                      {V.stopSending}
                     </Button>
                   )}
                   {row.status !== 'PENDING_VERIFICATION' && row.status !== 'SENDING' && (
-                    <Typography.Text type='secondary'>No actions available for this vehicle.</Typography.Text>
+                    <Typography.Text type='secondary'>{V.noActions}</Typography.Text>
                   )}
                 </>
               ) : (
@@ -463,15 +473,15 @@ export default function VehiclePage() {
                   {row.status === 'SENDING' && (
                     <>
                       <Button onClick={() => setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' danger>
-                        Stop sending
+                        {V.stopSending}
                       </Button>{' '}
                       <Button onClick={() => setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' danger>
-                        Cancel registration
+                        {V.cancelRegistration}
                       </Button>
                     </>
                   )}
                   {row.status !== 'SENDING' && (
-                    <Typography.Text type='secondary'>No actions available for this vehicle.</Typography.Text>
+                    <Typography.Text type='secondary'>{V.noActions}</Typography.Text>
                   )}
                 </>
               ),
@@ -486,10 +496,10 @@ export default function VehiclePage() {
     return (
       <div>
         <PageHeader
-          title="My household vehicles"
+          title={V.titleResident}
           extra={
             <Button type="primary" icon={<PlusOutlined />} onClick={openResidentCreate}>
-              New vehicle
+              {V.newVehicle}
             </Button>
           }
         />
@@ -516,23 +526,22 @@ export default function VehiclePage() {
               marginBottom: 14
             }}
             title={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
-                Continue with this plate
+                {V.continueWithPlate}
               </Button>{' '}<Button
                 onClick={() => { setPlateWarning(null); setResidentPending(null); }}
-                htmlType='button'>
-                Cancel
+                htmlType='button'>{t.common.cancel}
               </Button></>}></Alert>
         )}
         <Drawer
-          title={residentEditingId === null ? 'Register my vehicle' : 'Edit my pending vehicle'}
+          title={residentEditingId === null ? V.registerMyVehicle : V.editPendingVehicle}
           placement="right"
           open={formOpen}
           onClose={closeResidentForm}
           destroyOnHidden
           footer={
             <Flex justify="space-between">
-              <Button onClick={closeResidentForm} htmlType='button'>Cancel</Button>
-              <Button type='primary' onClick={() => void saveResident()}>{residentEditingId === null ? 'Register my vehicle' : 'Save my vehicle'}</Button>
+              <Button onClick={closeResidentForm} htmlType='button'>{t.common.cancel}</Button>
+              <Button type='primary' onClick={() => void saveResident()}>{residentEditingId === null ? V.registerMyVehicle : V.saveMyVehicle}</Button>
             </Flex>
           }
         >
@@ -549,26 +558,26 @@ export default function VehiclePage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Household ID">
+            <Field label={V.householdIdField}>
               <Input
                 type="number" value={residentForm.householdId || ''}
                 onChange={(e) => setResidentForm({ ...residentForm, householdId: Number(e.target.value) })}
                 required
               />
             </Field>
-            <Field label="License plate">
+            <Field label={V.licensePlate}>
               <Input
                 value={residentForm.licensePlate}
                 onChange={(e) => setResidentForm({ ...residentForm, licensePlate: e.target.value })}
                 required
               />
             </Field>
-            <Field label="Type">
+            <Field label={t.common.type}>
               <AppSelect
                 value={residentForm.type}
                 onChange={(e) => setResidentForm({ ...residentForm, type: e.target.value as VehicleRequest['type'] })}
               >
-                {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                {VEHICLE_TYPES.map((vt) => <option key={vt} value={vt}>{vehicleTypeLabel(vt)}</option>)}
               </AppSelect>
             </Field>
           </Form>
@@ -577,7 +586,7 @@ export default function VehiclePage() {
         {residentAction && (
           <Modal
             open
-            title={<>{residentAction.mode === 'cancel' && `Cancel registration — ${residentAction.vehicle.licensePlate}`}{residentAction.mode === 'stop' && `Stop sending — ${residentAction.vehicle.licensePlate}`}</>}
+            title={<>{residentAction.mode === 'cancel' && `${V.cancelRegistration} — ${residentAction.vehicle.licensePlate}`}{residentAction.mode === 'stop' && `${V.stopSending} — ${residentAction.vehicle.licensePlate}`}</>}
             onCancel={() => setResidentAction(null)}
             footer={null}
             destroyOnHidden>
@@ -589,18 +598,18 @@ export default function VehiclePage() {
               alignItems: 'end'
             }}>
               {residentAction.mode === 'cancel' ? (
-                <Field label="Cancellation reason">
+                <Field label={V.cancellationReason}>
                   <Input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
                 </Field>
               ) : (
-                <Field label="Stop reason">
+                <Field label={V.stopReason}>
                   <Input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
                 </Field>
               )}
               <Button htmlType='submit' type='primary'>
-                {residentAction.mode === 'cancel' ? 'Confirm cancellation' : 'Confirm stop sending'}
+                {residentAction.mode === 'cancel' ? V.confirmCancellation : V.confirmStopSending}
               </Button>
-              <Button onClick={() => setResidentAction(null)} htmlType='button'>Cancel</Button>
+              <Button onClick={() => setResidentAction(null)} htmlType='button'>{t.common.cancel}</Button>
             </Form>
           </Modal>
         )}
@@ -608,13 +617,13 @@ export default function VehiclePage() {
         {residentAssignTarget && (
           <Modal
             open
-            title={<>Assign parking slot — {residentAssignTarget.vehicle.licensePlate}</>}
+            title={V.assignSlotTitle.replace('{plate}', residentAssignTarget.vehicle.licensePlate)}
             onCancel={() => setResidentAssignTarget(null)}
             footer={null}
             destroyOnHidden>
 
             <Typography.Text type='secondary'>
-              Parking slot list is managed by the board; enter the slot ID given to your household.
+              {V.slotListHint}
             </Typography.Text>
             <Form name="onResidentAssignSlot" layout="vertical" onFinish={() => void onResidentAssignSlot()} style={{
               display: 'grid',
@@ -622,15 +631,15 @@ export default function VehiclePage() {
               gap: 12,
               alignItems: 'end'
             }}>
-              <Field label="Parking slot ID">
+              <Field label={V.parkingSlotId}>
                 <Input
                   type="number" value={residentAssignTarget.slotId}
                   onChange={(e) => setResidentAssignTarget({ ...residentAssignTarget, slotId: e.target.value })}
                   required
                 />
               </Field>
-              <Button htmlType='submit' type='primary'>Confirm assign slot</Button>
-              <Button onClick={() => setResidentAssignTarget(null)} htmlType='button'>Cancel</Button>
+              <Button htmlType='submit' type='primary'>{V.confirmAssignSlot}</Button>
+              <Button onClick={() => setResidentAssignTarget(null)} htmlType='button'>{t.common.cancel}</Button>
             </Form>
           </Modal>
         )}
@@ -644,10 +653,10 @@ export default function VehiclePage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Search by plate">
-              <Input value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder="Plate keyword" />
+            <Field label={V.searchByPlate}>
+              <Input value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder={V.plateKeyword} />
             </Field>
-            <Button onClick={() => void reload()} htmlType='button' type='primary'>Search</Button>
+            <Button onClick={() => void reload()} htmlType='button' type='primary'>{t.common.search}</Button>
           </div>
         </Card>
         <Card style={{
@@ -655,31 +664,31 @@ export default function VehiclePage() {
         }}>
           <ResourceTable
             columns={[
-              { key: 'licensePlate', label: 'Plate' },
-              { key: 'type', label: 'Type' },
-              { key: 'registeredDate', label: 'Registered' },
-              { key: 'status', label: 'Status' },
-              { key: 'parkingSlotCode', label: 'Parking slot', render: (r) => r.parkingSlotCode ?? '' },
+              { key: 'licensePlate', label: V.plate },
+              { key: 'type', label: t.common.type, render: (r) => vehicleTypeLabel(r.type) },
+              { key: 'registeredDate', label: V.registered },
+              { key: 'status', label: t.common.status, render: (r) => vehicleStatusLabel(r.status) },
+              { key: 'parkingSlotCode', label: V.parkingSlotTab, render: (r) => r.parkingSlotCode ?? '' },
             ]}
             rows={items}
             extraActions={(row) => {
               const menuActions: { key: string; label: string; danger?: boolean }[] = [];
               if (row.status === 'PENDING_VERIFICATION') {
-                menuActions.push({ key: 'cancel', label: 'Cancel my registration', danger: true });
+                menuActions.push({ key: 'cancel', label: V.cancelMyRegistration, danger: true });
               }
               if (row.status === 'SENDING') {
-                menuActions.push({ key: 'stop', label: 'Stop sending', danger: true });
-                if (row.parkingSlotId) menuActions.push({ key: 'release-slot', label: 'Release parking slot' });
-                else menuActions.push({ key: 'assign-slot', label: 'Assign parking slot' });
+                menuActions.push({ key: 'stop', label: V.stopSending, danger: true });
+                if (row.parkingSlotId) menuActions.push({ key: 'release-slot', label: V.releaseParkingSlot });
+                else menuActions.push({ key: 'assign-slot', label: V.assignParkingSlot });
               }
               return (
                 <>
                   {row.status === 'PENDING_VERIFICATION' && (
                     <Button onClick={() => startResidentEdit(row)} htmlType='button' size='small' type='primary'>
-                      Edit my vehicle
+                      {V.editMyVehicle}
                     </Button>
                   )}
-                  <Button onClick={() => viewVehicle(row)} htmlType='button' size='small'>View</Button>
+                  <Button onClick={() => viewVehicle(row)} htmlType='button' size='small'>{t.common.view}</Button>
                   {menuActions.length > 0 && (
                     <Dropdown
                       menu={{
@@ -709,10 +718,10 @@ export default function VehiclePage() {
   return (
     <div>
       <PageHeader
-        title="Vehicles"
+        title={t.menu.vehicles}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New vehicle
+            {V.newVehicle}
           </Button>
         }
       />
@@ -739,23 +748,22 @@ export default function VehiclePage() {
             marginBottom: 14
           }}
           title={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
-              Continue with this plate
+              {V.continueWithPlate}
             </Button>{' '}<Button
               onClick={() => { setPlateWarning(null); setPendingPlateConfirm(null); }}
-              htmlType='button'>
-              Cancel
+              htmlType='button'>{t.common.cancel}
             </Button></>}></Alert>
       )}
       <Drawer
-        title={editingId === null ? 'Register vehicle' : 'Edit vehicle'}
+        title={editingId === null ? V.registerVehicleTitle : V.editVehicleTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void saveVehicle()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void saveVehicle()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -771,26 +779,26 @@ export default function VehiclePage() {
           flexDirection: 'column',
           gap: 16
         }}>
-          <Divider>Vehicle</Divider>
-          <Field label="Household">
-            <AppSelect value={form.householdId || undefined} placeholder="Select household" onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+          <Divider>{V.vehicleDivider}</Divider>
+          <Field label={t.common.household}>
+            <AppSelect value={form.householdId || undefined} placeholder={V.selectHousehold} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
-          <Field label="License plate">
+          <Field label={V.licensePlate}>
             <Input value={form.licensePlate} onChange={(e) => setForm({ ...form, licensePlate: e.target.value })} required />
           </Field>
-          <Field label="Type">
+          <Field label={t.common.type}>
             <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as VehicleRequest['type'] })}>
-              {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              {VEHICLE_TYPES.map((vt) => <option key={vt} value={vt}>{vehicleTypeLabel(vt)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Registered date">
+          <Field label={V.registeredDate}>
             <AppDatePicker value={form.registeredDate ?? ''} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
           </Field>
-          <Field label="Parking slot (optional)">
+          <Field label={V.parkingSlotOptional}>
             <AppSelect value={form.parkingSlotId ?? ''} onChange={(e) => setForm({ ...form, parkingSlotId: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">No slot</option>
+              <option value="">{V.noSlot}</option>
               {slots.map((s) => <option key={s.id} value={s.id}>{s.code}{s.description ? ` - ${s.description}` : ''}</option>)}
             </AppSelect>
           </Field>
@@ -800,7 +808,7 @@ export default function VehiclePage() {
       {vehicleAction && (
         <Modal
           open
-          title={<>{vehicleAction.mode === 'verify' && `Verify vehicle — ${vehicleAction.vehicle.licensePlate}`}{vehicleAction.mode === 'stop' && `Stop sending — ${vehicleAction.vehicle.licensePlate}`}{vehicleAction.mode === 'cancel' && `Cancel registration — ${vehicleAction.vehicle.licensePlate}`}</>}
+          title={<>{vehicleAction.mode === 'verify' && `${V.verify} — ${vehicleAction.vehicle.licensePlate}`}{vehicleAction.mode === 'stop' && `${V.stopSending} — ${vehicleAction.vehicle.licensePlate}`}{vehicleAction.mode === 'cancel' && `${V.cancelRegistration} — ${vehicleAction.vehicle.licensePlate}`}</>}
           onCancel={() => setVehicleAction(null)}
           footer={null}
           destroyOnHidden>
@@ -812,37 +820,37 @@ export default function VehiclePage() {
             alignItems: 'end'
           }}>
             {vehicleAction.mode === 'verify' && (
-              <Field label="Verification decision">
+              <Field label={V.verificationDecision}>
                 <AppSelect
                   value={vehicleAction.decision}
                   onChange={(e) => setVehicleAction({ ...vehicleAction, decision: e.target.value as 'approved' | 'rejected' })}
                 >
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
+                  <option value="approved">{V.approved}</option>
+                  <option value="rejected">{V.rejected}</option>
                 </AppSelect>
               </Field>
             )}
             {vehicleAction.mode === 'verify' && (
-              <Field label="Verification reason">
+              <Field label={V.verificationReason}>
                 <Input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} />
               </Field>
             )}
             {vehicleAction.mode === 'stop' && (
-              <Field label="Stop reason">
+              <Field label={V.stopReason}>
                 <Input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} />
               </Field>
             )}
             {vehicleAction.mode === 'cancel' && (
-              <Field label="Cancellation reason">
+              <Field label={V.cancellationReason}>
                 <Input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} required />
               </Field>
             )}
             <Button htmlType='submit' type='primary'>
-              {vehicleAction.mode === 'verify' && 'Confirm verification'}
-              {vehicleAction.mode === 'stop' && 'Confirm stop sending'}
-              {vehicleAction.mode === 'cancel' && 'Confirm cancellation'}
+              {vehicleAction.mode === 'verify' && V.confirmVerification}
+              {vehicleAction.mode === 'stop' && V.confirmStopSending}
+              {vehicleAction.mode === 'cancel' && V.confirmCancellation}
             </Button>
-            <Button onClick={() => setVehicleAction(null)} htmlType='button'>Cancel</Button>
+            <Button onClick={() => setVehicleAction(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -850,7 +858,7 @@ export default function VehiclePage() {
       {assignTarget && (
         <Modal
           open
-          title={<>Assign parking slot — {assignTarget.vehicle.licensePlate}</>}
+          title={V.assignSlotTitle.replace('{plate}', assignTarget.vehicle.licensePlate)}
           onCancel={() => setAssignTarget(null)}
           footer={null}
           destroyOnHidden>
@@ -861,14 +869,14 @@ export default function VehiclePage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Parking slot">
+            <Field label={V.parkingSlotTab}>
               <AppSelect value={assignTarget.slotId} onChange={(e) => setAssignTarget({ ...assignTarget, slotId: Number(e.target.value) })} required>
-                <option value={0}>Select free slot</option>
+                <option value={0}>{V.selectFreeSlot}</option>
                 {slots.map((s) => <option key={s.id} value={s.id}>{s.code}</option>)}
               </AppSelect>
             </Field>
-            <Button htmlType='submit' type='primary'>Confirm assign slot</Button>
-            <Button onClick={() => setAssignTarget(null)} htmlType='button'>Cancel</Button>
+            <Button htmlType='submit' type='primary'>{V.confirmAssignSlot}</Button>
+            <Button onClick={() => setAssignTarget(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -882,31 +890,31 @@ export default function VehiclePage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Filter status">
+          <Field label={V.filterStatus}>
             <AppSelect value={filterForm.status} onChange={(e) => setFilterForm({ ...filterForm, status: e.target.value })}>
-              <option value="">All statuses</option>
-              <option value="PENDING_VERIFICATION">Pending verification</option>
-              <option value="SENDING">Sending</option>
-              <option value="STOPPED">Stopped</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="">{V.allStatuses}</option>
+              <option value="PENDING_VERIFICATION">{V.pendingVerification}</option>
+              <option value="SENDING">{V.sending}</option>
+              <option value="STOPPED">{V.stopped}</option>
+              <option value="CANCELLED">{V.cancelled}</option>
             </AppSelect>
           </Field>
-          <Field label="Filter type">
+          <Field label={V.filterType}>
             <AppSelect value={filterForm.type} onChange={(e) => setFilterForm({ ...filterForm, type: e.target.value })}>
-              <option value="">All types</option>
-              {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              <option value="">{V.allTypes}</option>
+              {VEHICLE_TYPES.map((vt) => <option key={vt} value={vt}>{vehicleTypeLabel(vt)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Filter by plate">
+          <Field label={V.filterByPlate}>
             <Input value={filterForm.plate} onChange={(e) => setFilterForm({ ...filterForm, plate: e.target.value })} />
           </Field>
-          <Field label="Apartment number">
+          <Field label={V.apartmentNumber}>
             <Input value={filterForm.apartmentNumber} onChange={(e) => setFilterForm({ ...filterForm, apartmentNumber: e.target.value })} />
           </Field>
-          <Field label="Head name">
+          <Field label={V.headName}>
             <Input value={filterForm.headName} onChange={(e) => setFilterForm({ ...filterForm, headName: e.target.value })} />
           </Field>
-          <Button onClick={applyFilters} htmlType='button' type='primary'>Search vehicles</Button>
+          <Button onClick={applyFilters} htmlType='button' type='primary'>{V.searchVehicles}</Button>
         </div>
       </Card>
       <Card style={{
@@ -914,40 +922,40 @@ export default function VehiclePage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'licensePlate', label: 'Plate' },
-            { key: 'type', label: 'Type' },
-            { key: 'householdId', label: 'Household ID' },
-            { key: 'apartmentNumber', label: 'Apartment', render: (r) => r.apartmentNumber ?? '' },
-            { key: 'householdHeadName', label: 'Head of household', render: (r) => r.householdHeadName ?? '' },
-            { key: 'registeredDate', label: 'Registered' },
-            { key: 'status', label: 'Status', render: (r) => r.status ?? '' },
-            { key: 'parkingSlotCode', label: 'Parking slot', render: (r) => r.parkingSlotCode ?? '' },
-            { key: 'isActive', label: 'Active', render: (r) => (r.isActive ? 'Yes' : 'No') },
+            { key: 'licensePlate', label: V.plate },
+            { key: 'type', label: t.common.type, render: (r) => vehicleTypeLabel(r.type) },
+            { key: 'householdId', label: V.householdIdField },
+            { key: 'apartmentNumber', label: t.common.apartment, render: (r) => r.apartmentNumber ?? '' },
+            { key: 'householdHeadName', label: V.headOfHousehold, render: (r) => r.householdHeadName ?? '' },
+            { key: 'registeredDate', label: V.registered },
+            { key: 'status', label: t.common.status, render: (r) => vehicleStatusLabel(r.status) },
+            { key: 'parkingSlotCode', label: V.parkingSlotTab, render: (r) => r.parkingSlotCode ?? '' },
+            { key: 'isActive', label: V.activeCol, render: (r) => (r.isActive ? t.common.yes : t.common.no) },
           ]}
           rows={items}
           extraActions={(row) => {
             const menuActions: { key: string; label: string; danger?: boolean }[] = [];
             if (row.status === 'SENDING') {
               menuActions.push(
-                { key: 'stop', label: 'Stop sending', danger: true },
-                { key: 'cancel', label: 'Cancel registration', danger: true },
+                { key: 'stop', label: V.stopSending, danger: true },
+                { key: 'cancel', label: V.cancelRegistration, danger: true },
               );
-              if (row.parkingSlotId) menuActions.push({ key: 'release-slot', label: 'Release parking slot' });
-              else menuActions.push({ key: 'assign-slot', label: 'Assign parking slot' });
+              if (row.parkingSlotId) menuActions.push({ key: 'release-slot', label: V.releaseParkingSlot });
+              else menuActions.push({ key: 'assign-slot', label: V.assignParkingSlot });
             }
             return (
               <>
                 {(!row.status || row.status === 'PENDING_VERIFICATION' || row.status === 'SENDING') && (
-                  <Button onClick={() => startEdit(row)} htmlType='button' size='small' type='primary'>Edit</Button>
+                  <Button onClick={() => startEdit(row)} htmlType='button' size='small' type='primary'>{t.common.edit}</Button>
                 )}
-                <Button onClick={() => viewVehicle(row)} htmlType='button' size='small'>View</Button>
+                <Button onClick={() => viewVehicle(row)} htmlType='button' size='small'>{t.common.view}</Button>
                 {row.status === 'PENDING_VERIFICATION' && (
                   <Button
                     onClick={() => setVehicleAction({ mode: 'verify', vehicle: row, decision: 'approved', reason: '' })}
                     htmlType='button'
                     size='small'
                     type='primary'>
-                    Verify
+                    {V.verify}
                   </Button>
                 )}
                 {menuActions.length > 0 && (
