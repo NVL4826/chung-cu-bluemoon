@@ -1,5 +1,6 @@
 package com.bluemoon.apartment.api.controller;
 
+import com.bluemoon.apartment.api.request.EndHouseholdRequest;
 import com.bluemoon.apartment.api.request.HouseholdRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
 import com.bluemoon.apartment.api.response.HouseholdResponse;
@@ -66,6 +67,12 @@ public class HouseholdController {
     public ResponseEntity<ApiResponse<HouseholdResponse>> update(@PathVariable Integer id,
                                                                  @Valid @RequestBody HouseholdRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Household updated successfully", households.update(id, request)));
+    }
+
+    @PostMapping("/{id}/end")
+    public ResponseEntity<ApiResponse<HouseholdResponse>> end(@PathVariable Integer id,
+                                                              @Valid @RequestBody EndHouseholdRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Household ended successfully", households.endHousehold(id, request)));
     }
 
     @DeleteMapping("/{id}")

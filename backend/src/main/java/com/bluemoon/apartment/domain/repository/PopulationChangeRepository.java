@@ -12,6 +12,8 @@ public interface PopulationChangeRepository extends JpaRepository<PopulationChan
 
     List<PopulationChange> findAllByResidentId(Integer residentId);
 
+    List<PopulationChange> findAllByResidentIdOrderByStartDateAscCreatedAtAsc(Integer residentId);
+
     List<PopulationChange> findAllByIsApproved(Boolean isApproved);
 
     Page<PopulationChange> findAllByIsApproved(Boolean isApproved, Pageable pageable);

@@ -37,6 +37,8 @@ public final class ResponseMappers {
                 resident.getIdCardNumber(),
                 resident.getRelationshipWithOwner(),
                 resident.getIsOwner(),
+                resident.getPhoneNumber(),
+                resident.getEmail(),
                 resident.getCreatedAt());
     }
 

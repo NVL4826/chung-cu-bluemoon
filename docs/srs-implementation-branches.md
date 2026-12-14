@@ -1,0 +1,20 @@
+# Các nhánh lấp lỗ trống so với SRS (theo `../001-bluemoon-analysis-design/00-doi-chieu-code-002_draft.md`)
+
+Quy trình: mỗi đợt một nhánh `srs/*` trồng trên nhánh đợt trước (stacked), viết code + test, đạt `backend ./gradlew test` mới chuyển đợt tiếp. Merge vào `main` sau khi toàn bộ đợt đạt; thứ tự merge giữ đúng thứ tự đợt vì các đợt sau dựa trên nền đợt trước.
+
+| Đợt | Nhánh | Phạm vi | Trạng thái |
+|---|---|---|---|
+| 1 | `srs/nv01-apartment-residency` | NV01: Căn hộ/Chủ sở hữu theo thời kỳ (UC010–013), trạng thái hộ, liên lạc 9–11 số/email ≤254 (UC003), suy trạng thái cư trú + hai loại kết thúc tạm trú/tạm vắng (UC009), kết thúc hộ (UC008) | Đã triển khai đợt đầu: entity/service/controller Căn hộ + Ownership, `ContactValidator`, `ResidencyService.derive`, `Household.status/ended*`, `Resident.phoneNumber/email`, `POST /households/{id}/end`; test `SrsNv01Test` (9 test) + toàn bộ test cũ đạt |
+| 2 | `srs/nv02-account-security` | NV02: trạng thái tài khoản/gắn hồ sơ/phải đổi mật khẩu/bộ đếm sai (BR-NV02-07/08/09), UC017–025, phân quyền endpoint theo vai trò | Chờ đợt 1 |
+| 3 | `srs/nv03-fee-batches` | NV03: Đợt thu + cấu hình loại trong đợt + snapshot/vô hiệu, tách Loại đóng góp, trạng thái đăng ký đóng góp | Chờ đợt 2 |
+| 4 | `srs/nv04-invoice-payment-qr` | NV04: Hoá đơn, Ghi nhận nộp, giao dịch QR 10 phút + "cần xử lý" | Chờ đợt 3 |
+| 5 | `srs/nv05-vehicle-parking` | NV05: trạng thái phương tiện 4 mức, Vị trí gửi xe 1-1, chuẩn hoá biển, nối phí xe vào NV03 | Chờ đợt 4 |
+| 6 | `srs/nv06-notifications-complaints` | NV06: Thông báo trong hệ thống (snapshot người nhận lúc gửi), Khiếu nại/đề xuất 3 trạng thái | Chờ đợt 5 |
+| 7 | `srs/nv07-statistics` | NV07: thống kê đúng định nghĩa trên nền đợt (UC057–062), hồ sơ cung cấp UC015 | Chờ đợt 6 |
+
+## Ghi chú đợt 1 (NV01)
+
+- Giữ tương thích ngược: `Household.apartmentNumber/ownerName` dạng text cũ vẫn tồn tại song song với danh mục Căn hộ mới; dữ liệu cũ không có căn hộ gắn (`apartment` nullable).
+- Luồng duyệt pending/approve của biến động chưa gỡ trong đợt này (thuộc phạm vi UC009 đầy đủ, xử lý khi làm sâu UC009); đợt này thêm hai loại kết thúc và hàm suy trạng thái.
+- `DELETE` hộ/cân dân vẫn giữ hành vi cũ để không phá test hiện có; kết thúc hộ nghiệp vụ qua `POST /households/{id}/end` (đã có).
+- Frontend chưa nối trang Căn hộ trong đợt này; backend API + test là phạm vi đợt. Nối UI ở đợt tích hợp cuối nếu cần.

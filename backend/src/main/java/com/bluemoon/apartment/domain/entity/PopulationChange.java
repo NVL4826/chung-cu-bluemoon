@@ -58,6 +58,12 @@ public class PopulationChange {
     @Column(nullable = false)
     private Boolean isApproved;
 
+    /** Đợt tạm trú mở từ ngoài hộ (SRS BR-NV01-10): kết thúc đợt này đưa cư dân về đã chuyển đi. */
+    private Boolean fromOutsideHousehold;
+
+    /** Biến động kết thúc tự sinh bởi hệ thống khi hết thời hạn tạm vắng/tạm trú. */
+    private Boolean autoEnded;
+
     private String createdBy;
 
     @CreationTimestamp

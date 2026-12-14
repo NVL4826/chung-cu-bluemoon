@@ -16,5 +16,7 @@ public record ResidentResponse(
         String idCardNumber,
         RelationshipType relationshipWithOwner,
         Boolean isOwner,
+        String phoneNumber,
+        String email,
         LocalDateTime createdAt) {
 }

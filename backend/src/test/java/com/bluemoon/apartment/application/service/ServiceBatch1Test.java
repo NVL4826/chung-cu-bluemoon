@@ -42,7 +42,7 @@ class ServiceBatch1Test {
 
     private static Household household(int id, String code) {
         return Household.builder().id(id).householdCode(code).apartmentNumber("A-1")
-                .areaM2(60.0).address("1 Street").ownerName("Owner").phoneNumber("0909").build();
+                .areaM2(60.0).address("1 Street").ownerName("Owner").phoneNumber("0909123456").build();
     }
 
     private static Resident resident(int id, Household household, boolean owner) {
@@ -54,7 +54,7 @@ class ServiceBatch1Test {
 
     private static ResidentRequest residentRequest(Integer householdId, boolean owner, RelationshipType relation) {
         return new ResidentRequest(householdId, "An", LocalDate.of(1990, 1, 1), Gender.MALE,
-                "ID-NEW", relation, owner);
+                "ID-NEW", relation, owner, null, null);
     }
 
     // ---------- FeeType ----------
@@ -131,7 +131,7 @@ class ServiceBatch1Test {
         HouseholdRepository households = mock(HouseholdRepository.class);
         ResidentRepository residents = mock(ResidentRepository.class);
         HouseholdService service = householdService(households, residents);
-        HouseholdRequest request = new HouseholdRequest("", "A-1", 60.0, "1 Street", "Owner", "0909");
+        HouseholdRequest request = new HouseholdRequest("", "A-1", 60.0, "1 Street", "Owner", "0909123456");
 
         when(households.save(any())).thenAnswer(inv -> {
             Household entity = inv.getArgument(0);
@@ -145,7 +145,7 @@ class ServiceBatch1Test {
 
         when(households.findByHouseholdCode("HH01")).thenReturn(Optional.of(household(9, "HH01")));
         var duplicate = assertThrows(InvalidRequestException.class, () -> service.create(
-                new HouseholdRequest("HH01", "A-1", 60.0, "1 Street", "Owner", "0909")));
+                new HouseholdRequest("HH01", "A-1", 60.0, "1 Street", "Owner", "0909123456")));
         assertEquals("Household code already exists", duplicate.getMessage());
     }
 

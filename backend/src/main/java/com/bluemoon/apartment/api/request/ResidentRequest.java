@@ -15,5 +15,7 @@ public record ResidentRequest(
         @NotNull(message = "Gender cannot be null") Gender gender,
         String idCardNumber,
         @NotNull(message = "Relationship type cannot be null") RelationshipType relationshipWithOwner,
-        @NotNull(message = "Owner status cannot be null") Boolean isOwner) {
+        @NotNull(message = "Owner status cannot be null") Boolean isOwner,
+        String phoneNumber,
+        String email) {
 }

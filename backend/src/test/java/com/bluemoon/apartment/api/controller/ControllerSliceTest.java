@@ -71,7 +71,7 @@ class ControllerSliceTest {
 
     private Household saveHousehold(String code) {
         return households.save(Household.builder().householdCode(code).apartmentNumber("A-1")
-                .areaM2(80.0).address("1 Street").ownerName("Owner " + code).phoneNumber("0909")
+                .areaM2(80.0).address("1 Street").ownerName("Owner " + code).phoneNumber("0909123456")
                 .registrationDate(LocalDateTime.now()).build());
     }
 
@@ -104,7 +104,7 @@ class ControllerSliceTest {
                         .header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"householdCode\":\"HH-API\",\"apartmentNumber\":\"B-2\",\"areaM2\":70.0,"
-                                + "\"address\":\"2 Street\",\"ownerName\":\"Api Owner\",\"phoneNumber\":\"0911\"}"))
+                                + "\"address\":\"2 Street\",\"ownerName\":\"Api Owner\",\"phoneNumber\":\"0911222333\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Household created successfully"))

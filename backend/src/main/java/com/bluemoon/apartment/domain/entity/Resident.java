@@ -64,6 +64,12 @@ public class Resident {
     @Column(nullable = false)
     private Boolean isOwner;
 
+    /** Số điện thoại cá nhân (SRS UC003): tuỳ chọn, 9-11 chữ số khi nhập. */
+    private String phoneNumber;
+
+    /** Email cá nhân (SRS UC003): tuỳ chọn, tối đa 254 ký tự, lưu chữ thường. */
+    private String email;
+
     @OneToMany(mappedBy = "resident", cascade = CascadeType.ALL)
     @Builder.Default
     private List<PopulationChange> populationChanges = new ArrayList<>();

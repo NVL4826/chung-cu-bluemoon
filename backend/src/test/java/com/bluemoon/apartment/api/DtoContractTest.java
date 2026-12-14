@@ -55,7 +55,7 @@ class DtoContractTest {
     void residentRequestRejectsFutureBirthday() {
         Map<String, String> violations = violationsOf(new ResidentRequest(
                 1, "An", LocalDate.now().plusDays(1), Gender.MALE, "001",
-                RelationshipType.OWNER, true));
+                RelationshipType.OWNER, true, null, null));
 
         assertEquals("Date of birth must be in the past", violations.get("dateOfBirth"));
     }

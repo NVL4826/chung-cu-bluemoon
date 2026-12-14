@@ -5,6 +5,7 @@ import com.bluemoon.apartment.api.response.ResidentResponse;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.common.validation.ContactValidator;
 import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.Resident;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
@@ -47,6 +48,8 @@ public class ResidentService {
 
         Resident saved = residents.save(Resident.builder()
                 .household(household)
+                .phoneNumber(ContactValidator.normalizeIndividualPhone(request.phoneNumber()))
+                .email(ContactValidator.normalizeEmail(request.email()))
                 .fullName(request.fullName())
                 .dateOfBirth(request.dateOfBirth())
                 .gender(request.gender())
@@ -87,9 +90,8 @@ public class ResidentService {
 
         Household household = resident.getHousehold();
         if (!request.householdId().equals(household.getId())) {
-            household = households.findById(request.householdId())
-                    .orElseThrow(() -> new EntityNotFoundException("Household not found with id: " + request.householdId()));
-            resident.setHousehold(household);
+            throw new InvalidRequestException(
+                    "Resident cannot be moved to another household here; use population change (UC009)");
         }
 
         if (request.idCardNumber() != null && !request.idCardNumber().equals(resident.getIdCardNumber())) {
@@ -102,6 +104,8 @@ public class ResidentService {
             requireOwnerRelationship(request.relationshipWithOwner());
         }
 
+        resident.setPhoneNumber(ContactValidator.normalizeIndividualPhone(request.phoneNumber()));
+        resident.setEmail(ContactValidator.normalizeEmail(request.email()));
         resident.setFullName(request.fullName());
         resident.setDateOfBirth(request.dateOfBirth());
         resident.setGender(request.gender());
