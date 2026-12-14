@@ -28,17 +28,17 @@ Quy trình: mỗi đợt một nhánh `srs/*` trồng trên nhánh đợt trư�
 ## Đánh giá cuối từng nhánh và trạng thái hợp nhất (2026-12-14)
 
 - **Hợp nhất:** cả 7 nhánh `srs/*` đều là tổ tiên trực tiếp của `main` (`git merge-base --is-ancestor` = YES, `git rev-list main..nhánh` = 0); không còn nhánh `srs/*` chưa hợp nhất, không có dấu vết xung đột trong mã nguồn.
-- **Cổng chất lượng tại `main` (`f1f2b34`):** backend `./gradlew cleanTest test` = **BUILD SUCCESSFUL, 144 test, 0 lỗi**; frontend `npm test` = **3 tệp, 6 test đạt**, `npm run build` (`tsc --noEmit && vite build`) thành công.
-- **Mức đáp ứng SRS:** xem bảng kết luận từng UC tại `../001-bluemoon-analysis-design/00-ra-soat-lai-uc-sau-trien-khai_draft.md`. Tổng: FULL 4, PARTIAL 45, WRONG 10, MISSING 3 trên 62 UC.
+- **Cổng chất lượng tại `main` (`b0e2e80`):** backend `./gradlew cleanTest test` = **BUILD SUCCESSFUL, 172 test, 0 lỗi**; frontend `npm test` = **3 tệp, 6 test đạt**, `npm run build` (`tsc --noEmit && vite build`) thành công.
+- **Mức đáp ứng SRS:** xem bảng kết luận từng UC tại `../001-bluemoon-analysis-design/00-ra-soat-lai-uc-sau-trien-khai_draft.md`. Tổng: FULL 4, PARTIAL 53, WRONG 2, MISSING 3 trên 62 UC.
 
 | Nhánh | Hợp nhất | Test riêng của nhánh | Kết luận SRS còn lại |
 |---|---|---|---|
-| `srs/nv01-apartment-residency` | Đã vào `main` | `SrsNv01Test` 12 test đạt | 10 PARTIAL, 3 WRONG (UC007/008/009), 2 MISSING (UC004/014) |
+| `srs/nv01-apartment-residency` | Đã vào `main` | `SrsNv01Test` + `SrsNv01Uc007008009Test` 11 test đạt | PARTIAL, còn 2 MISSING (UC004/014) |
 | `srs/nv02-account-security` | Đã vào `main` | `SrsNv02Test` 10 test đạt | 10 PARTIAL (UC016–UC025) |
-| `srs/nv03-fee-batches` | Đã vào `main` | `SrsNv03Test` 6 test đạt | 10 PARTIAL, 3 WRONG (UC027/033/038) |
-| `srs/nv04-invoice-payment-qr` | Đã vào `main` | `SrsNv04Test` 4 test đạt | 3 PARTIAL, 3 WRONG (UC040/042/043), 1 MISSING (UC045) |
-| `srs/nv05-vehicle-parking` | Đã vào `main` | `SrsNv05Test` 10 test đạt | 4 PARTIAL, 1 WRONG (UC048) |
+| `srs/nv03-fee-batches` | Đã vào `main` | `SrsNv03Test` 6 test đạt | 2 WRONG còn lại (UC027/033) do sai mô hình danh mục/đợt thu; UC038 đã sửa |
+| `srs/nv04-invoice-payment-qr` | Đã vào `main` | `SrsNv04Test` + `SrsNv04Uc043Test` + `AccountScopeTest` đạt | UC040/042/043 đã chuyển PARTIAL; còn 1 MISSING (UC045) |
+| `srs/nv05-vehicle-parking` | Đã vào `main` | `SrsNv05Test` 11 test đạt | UC048 đã chuyển PARTIAL |
 | `srs/nv06-notifications-complaints` | Đã vào `main` | `SrsNv06Test` 6 test đạt | 4 FULL, 2 PARTIAL |
-| `srs/nv07-statistics` | Đã vào `main` | `SrsNv07Test` 7 test đạt | 6 PARTIAL |
+| `srs/nv07-statistics` | Đã vào `main` | `SrsNv07Test` 10 test đạt | UC057/062 đã sửa lỗi chặn đợt nháp và ghi nhật ký; còn PARTIAL |
 
-**Kết luận:** các nhánh đã hợp nhất sạch, biên dịch và test đạt; không còn việc merge. Tuy nhiên **chưa đạt đầy đủ SRS**: còn 10 UC sai mô hình/luồng và 3 UC thiếu chức năng, ưu tiên sửa theo thứ tự trong tài liệu rà soát (ghi vết có actor và giá trị cũ→mới; UC007/008/009; UC027/033/038; UC040/042/043; UC048; UC057/062; bổ sung UC004/014/045).
+**Kết luận:** các nhánh đã hợp nhất sạch, biên dịch và test đạt; không còn việc merge. **Chưa đạt đầy đủ SRS**: còn 2 UC sai mô hình dữ liệu (UC027/UC033) và 3 UC thiếu chức năng (UC004/UC014/UC045); các UC còn lại đạt một phần. Việc sửa UC027/UC033 cần migration bảng + API + UI nên tách thành đợt riêng.
