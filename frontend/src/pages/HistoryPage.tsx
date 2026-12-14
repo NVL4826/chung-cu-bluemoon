@@ -5,6 +5,7 @@ import type { HistoryRecord } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import PageHeader from '../components/PageHeader';
 import { Alert, Button, Card, Input, Typography } from 'antd';
 
 const ENTITY_LINKS: Record<string, string> = {
@@ -85,12 +86,7 @@ export default function HistoryPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>History</Typography.Title>
+      <PageHeader title="History" />
       {error && <Alert
         type='error'
         showIcon
@@ -129,6 +125,10 @@ export default function HistoryPage() {
             Clear
           </Button>
         </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           pagination={false}
           columns={[

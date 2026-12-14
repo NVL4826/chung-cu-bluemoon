@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { donationCampaignService, donationService, type DonationRequest } from '../services/donation.service';
 import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
 import type { Donation, DonationCampaign, Household } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
+import { Alert, Button, Card, Divider, Drawer, Dropdown, Flex, Form, Input, Modal, Tabs, Typography, Checkbox } from 'antd';
+import type { MenuProps } from 'antd';
+import { DownOutlined, PlusOutlined } from '@ant-design/icons';
 
 export default function DonationPage() {
+  const { t } = useLocale();
   const [items, setItems] = useState<Donation[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
   const [campaigns, setCampaigns] = useState<DonationCampaign[]>([]);
@@ -25,6 +31,9 @@ export default function DonationPage() {
   const [unpaidFilters, setUnpaidFilters] = useState({ apartmentNumber: '', headName: '' });
   const [unpaidItems, setUnpaidItems] = useState<Donation[]>([]);
   const [registerAmountConfirmed, setRegisterAmountConfirmed] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [pendingCancel, setPendingCancel] = useState<{ id: number; householdCode: string } | null>(null);
 
   const reload = useCallback(async () => {
     setError(null);
@@ -58,8 +67,7 @@ export default function DonationPage() {
     void reload();
   }, [reload]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function saveRecord() {
     if (!amountConfirmed) {
       setError('Please confirm the donation amount before saving');
       return;
@@ -79,14 +87,14 @@ export default function DonationPage() {
       }
       setEditingId(null);
       setAmountConfirmed(false);
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
     }
   }
 
-  async function onRegister(event: FormEvent) {
-    event.preventDefault();
+  async function saveRegister() {
     if (!registerAmountConfirmed) {
       setError('Please confirm the registered amount before saving');
       return;
@@ -100,6 +108,7 @@ export default function DonationPage() {
       });
       setSuccess('Household registered for the campaign.');
       setRegisterAmountConfirmed(false);
+      setRegisterOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -144,17 +153,51 @@ export default function DonationPage() {
     }
   }
 
+  function openCreate() {
+    setEditingId(null);
+    setAmountConfirmed(false);
+    setForm((current) => ({
+      householdId: current.householdId || households[0]?.id || 0,
+      donationCampaignId: current.donationCampaignId || campaigns[0]?.id || 0,
+      amount: 0, donationDate: '',
+    }));
+    setFormOpen(true);
+  }
+
+  function closeRecordForm() {
+    setEditingId(null);
+    setAmountConfirmed(false);
+    setFormOpen(false);
+  }
+
+  function openRegister() {
+    setRegisterAmountConfirmed(false);
+    setRegisterOpen(true);
+  }
+
+  function closeRegisterForm() {
+    setRegisterAmountConfirmed(false);
+    setRegisterOpen(false);
+  }
+
+  const cancelMenuItem = (): MenuProps['items'] => ([
+    { key: 'cancel', label: 'Cancel registration', danger: true },
+  ]);
+
   const openCampaigns = campaigns.filter((c) => !c.status || c.status === 'OPEN');
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Donations</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Donations"
+        extra={
+          <>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>New donation</Button>
+            <Button icon={<PlusOutlined />} onClick={openRegister}>New registration</Button>
+          </>
+        }
+      />
+      {error && !formOpen && !registerOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -168,20 +211,32 @@ export default function DonationPage() {
           marginBottom: 14
         }}
         title={success}></Alert>}
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
+      <Drawer
+        title={editingId === null ? 'Record donation' : 'Edit donation'}
+        placement="right"
+        open={formOpen}
+        onClose={closeRecordForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeRecordForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' disabled={!amountConfirmed} onClick={() => void saveRecord()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
           style={{
-            marginTop: 0
-          }}>{editingId === null ? 'Record donation' : 'Edit donation'}</Typography.Title>
-        <form onSubmit={onSubmit} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void saveRecord()} style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16
         }}>
+          <Divider>Donation</Divider>
           <Field label="Household">
             <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
@@ -202,25 +257,36 @@ export default function DonationPage() {
             I confirm the donation amount of {Number(form.amount || 0).toLocaleString('vi-VN')} VND
           </Checkbox>
           <Field label="Date">
-            <Input type="date" value={form.donationDate ?? ''} onChange={(e) => setForm({ ...form, donationDate: e.target.value })} />
+            <AppDatePicker value={form.donationDate ?? ''} onChange={(e) => setForm({ ...form, donationDate: e.target.value })} />
           </Field>
-          <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
-        </form>
-      </Card>
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
+        </Form>
+      </Drawer>
+      <Drawer
+        title="Register household for a campaign"
+        placement="right"
+        open={registerOpen}
+        onClose={closeRegisterForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeRegisterForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' disabled={!registerAmountConfirmed} onClick={() => void saveRegister()}>Register household</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
           style={{
-            marginTop: 0
-          }}>Register household for a campaign</Typography.Title>
-        <form onSubmit={onRegister} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void saveRegister()} style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16
         }}>
+          <Divider>Registration</Divider>
           <Field label="Register campaign">
             <AppSelect value={registerForm.campaignId} onChange={(e) => setRegisterForm({ ...registerForm, campaignId: Number(e.target.value) })} required>
               {openCampaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -244,17 +310,72 @@ export default function DonationPage() {
           >
             I confirm the registered amount of {Number(registerForm.amountVnd || 0).toLocaleString('vi-VN')} VND
           </Checkbox>
-          <Button disabled={!registerAmountConfirmed} htmlType='submit' type='primary'>Register household</Button>
-        </form>
-      </Card>
+        </Form>
+      </Drawer>
+      <Tabs
+        defaultActiveKey="donations"
+        items={[
+          {
+            key: 'donations', label: 'Donations',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Registered but unpaid</Typography.Title>
+        <ResourceTable
+          columns={[
+            { key: 'householdCode', label: 'Household' },
+            { key: 'campaignName', label: 'Campaign' },
+            { key: 'amount', label: 'Amount' },
+            { key: 'donationDate', label: 'Date' },
+            { key: 'registrationStatus', label: 'Status', render: (r) => r.registrationStatus ?? '' },
+            { key: 'createdBy', label: 'Recorded by' },
+          ]}
+          rows={items}
+          onEdit={(row) => {
+            setEditingId(row.id);
+            setAmountConfirmed(false);
+            setForm({
+              householdId: row.householdId, donationCampaignId: row.donationCampaignId,
+              amount: row.amount, donationDate: row.donationDate ?? '',
+            });
+            setFormOpen(true);
+          }}
+          onDelete={async (row) => {
+            try {
+              await donationService.remove(row.id);
+              await reload();
+            } catch (err) {
+              setError(errorMessage(err));
+            }
+          }}
+          extraActions={(row) => row.registrationStatus === 'REGISTERED' ? (
+            <>
+              <Button
+                onClick={() => void payDonation(row.id)}
+                htmlType='button'
+                size='small'
+                type='primary'>Record cash payment</Button>
+              <Dropdown
+                menu={{
+                  items: cancelMenuItem(),
+                  onClick: () => setPendingCancel({ id: row.id, householdCode: row.householdCode ?? '' }),
+                }}
+                trigger={['click']}
+              >
+                <Button size='small' htmlType='button'>{t.common.moreActions} <DownOutlined /></Button>
+              </Dropdown>
+            </>
+          ) : null}
+        />
+      </Card>
+            ),
+          },
+          {
+            key: 'unpaid', label: 'Registered but unpaid',
+            children: (
+      <Card style={{
+        marginBottom: 18
+      }}>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -290,60 +411,38 @@ export default function DonationPage() {
                 htmlType='button'
                 size='small'
                 type='primary'>Record cash payment</Button>
-              <Button
-                onClick={() => void cancelRegistration(row.id)}
-                htmlType='button'
-                size='small'
-                danger>Cancel registration</Button>
+              <Dropdown
+                menu={{
+                  items: cancelMenuItem(),
+                  onClick: () => setPendingCancel({ id: row.id, householdCode: row.householdCode ?? '' }),
+                }}
+                trigger={['click']}
+              >
+                <Button size='small' htmlType='button'>{t.common.moreActions} <DownOutlined /></Button>
+              </Dropdown>
             </>
           )}
         />
       </Card>
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <ResourceTable
-          columns={[
-            { key: 'householdCode', label: 'Household' },
-            { key: 'campaignName', label: 'Campaign' },
-            { key: 'amount', label: 'Amount' },
-            { key: 'donationDate', label: 'Date' },
-            { key: 'registrationStatus', label: 'Status', render: (r) => r.registrationStatus ?? '' },
-            { key: 'createdBy', label: 'Recorded by' },
-          ]}
-          rows={items}
-          onEdit={(row) => {
-            setEditingId(row.id);
-            setAmountConfirmed(false);
-            setForm({
-              householdId: row.householdId, donationCampaignId: row.donationCampaignId,
-              amount: row.amount, donationDate: row.donationDate ?? '',
-            });
-          }}
-          onDelete={async (row) => {
-            try {
-              await donationService.remove(row.id);
-              await reload();
-            } catch (err) {
-              setError(errorMessage(err));
-            }
-          }}
-          extraActions={(row) => row.registrationStatus === 'REGISTERED' ? (
-            <>
-              <Button
-                onClick={() => void payDonation(row.id)}
-                htmlType='button'
-                size='small'
-                type='primary'>Record cash payment</Button>
-              <Button
-                onClick={() => void cancelRegistration(row.id)}
-                htmlType='button'
-                size='small'
-                danger>Cancel registration</Button>
-            </>
-          ) : null}
-        />
-      </Card>
+            ),
+          },
+        ]}
+      />
+
+      <Modal
+        open={pendingCancel !== null}
+        title="Cancel registration"
+        onOk={() => { const id = pendingCancel?.id; setPendingCancel(null); if (id != null) void cancelRegistration(id); }}
+        onCancel={() => setPendingCancel(null)}
+        okText="Confirm cancellation"
+        okType="danger"
+        cancelText="Cancel"
+        destroyOnHidden
+      >
+        <Typography.Text>
+          Cancel the donation registration{pendingCancel?.householdCode ? ` of household ${pendingCancel.householdCode}` : ''}?
+        </Typography.Text>
+      </Modal>
     </div>
   );
 }

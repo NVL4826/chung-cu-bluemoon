@@ -84,6 +84,8 @@ describe('ResidentDonationPage (UC043 resident channel)', () => {
     await screen.findByText(/REGISTERED/);
 
     await user.click(screen.getByRole('button', { name: 'Cancel registration' }));
+    // UX-6: huỷ đăng ký phải xác nhận qua Modal.
+    await user.click(await screen.findByRole('button', { name: 'Confirm cancellation' }));
     expect(residentDonationService.cancel).toHaveBeenCalledWith(21);
   });
 });

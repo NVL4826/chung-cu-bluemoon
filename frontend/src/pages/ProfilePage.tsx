@@ -5,7 +5,8 @@ import { userService } from '../services/user.service';
 import { useLocale } from '../i18n/LocaleContext';
 import { errorMessage } from '../services/api';
 import type { AppUser } from '../types/domain';
-import { Alert, Button, Card, Form, Input, Typography } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Form, Input, Tabs, Typography } from 'antd';
 
 interface ContactValues {
   phoneNumber?: string;
@@ -110,7 +111,7 @@ export default function ProfilePage() {
 
   return (
     <div>
-      <Typography.Title level={1} style={{ marginTop: 0, marginBottom: 16 }}>My profile</Typography.Title>
+      <PageHeader title="My profile" />
       {mustChangePassword && (
         <Alert
           role="alert"
@@ -131,8 +132,13 @@ export default function ProfilePage() {
         </Typography.Text>
       )}
 
+      <Tabs
+        defaultActiveKey="contact"
+        items={[
+          {
+            key: 'contact', label: 'Contact details',
+            children: (
       <Card style={{ marginBottom: 18 }}>
-        <Typography.Title level={2} style={{ marginTop: 0 }}>Contact details</Typography.Title>
         <Form form={contactForm} name="contact" layout="vertical" onFinish={(v) => void onSaveProfile(v)} style={GRID_STYLE}>
           <Form.Item label="Phone number" name="phoneNumber" style={{ marginBottom: 0 }}>
             <Input />
@@ -147,9 +153,12 @@ export default function ProfilePage() {
         </Form>
         <Typography.Text type="secondary">Changing or clearing the email requires the current password.</Typography.Text>
       </Card>
-
+            ),
+          },
+          {
+            key: 'password', label: 'Change password',
+            children: (
       <Card style={{ marginBottom: 18 }}>
-        <Typography.Title level={2} style={{ marginTop: 0 }}>Change password</Typography.Title>
         <Form form={passwordForm} name="password" layout="vertical" onFinish={(v) => void onChangePassword(v)} style={GRID_STYLE}>
           <Form.Item label="Current password" name="currentPassword" rules={[{ required: true, message: 'Current password' }]} style={{ marginBottom: 0 }}>
             <Input.Password autoComplete="current-password" />
@@ -179,6 +188,10 @@ export default function ProfilePage() {
           <Button htmlType="submit" type="primary">Change password</Button>
         </Form>
       </Card>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

@@ -83,8 +83,10 @@ describe('ComplaintsPage (UC054-056)', () => {
     expect(await screen.findByText('Noisy corridor')).toBeTruthy();
     expect(complaintService.listForAdmin).not.toHaveBeenCalled();
 
+    // UX-6: gửi khiếu nại mở trong Drawer.
+    await user.click(screen.getByRole('button', { name: /New complaint/ }));
     await pickByLabel(user, 'Complaint type', 'SUGGESTION');
-    await user.type(screen.getByLabelText('Complaint title'), 'More bike racks');
+    await user.type(await screen.findByLabelText('Complaint title'), 'More bike racks');
     await user.type(screen.getByLabelText('Complaint content'), 'Please add racks near gate B.');
     await user.click(screen.getByRole('button', { name: 'Submit complaint' }));
 

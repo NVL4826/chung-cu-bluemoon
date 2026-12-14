@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { residencyProfileService, type ResidencyProfileParams } from '../services/residencyProfile.service';
 import { apartmentService } from '../services/apartment.service';
 import { householdService, residentService } from '../services/household.service';
@@ -12,8 +12,10 @@ import type {
 } from '../types/domain';
 
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
-import { Alert, Button, Card, Input, Typography, Table, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Form, Input, Typography, Table, Checkbox } from 'antd';
 type Scope = 'ALL' | 'APARTMENT' | 'HOUSEHOLD' | 'RESIDENT';
 
 function download(blob: Blob, filename: string) {
@@ -95,8 +97,7 @@ export default function ResidencyProfilePage() {
     }
   }
 
-  async function onPreview(event: FormEvent) {
-    event.preventDefault();
+  async function previewNow() {
     setPage(0);
     await loadPreview(0, pageSize);
   }
@@ -126,12 +127,15 @@ export default function ResidencyProfilePage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Residency Profiles</Typography.Title>
+      <PageHeader
+        title="Residency Profiles"
+        extra={
+          <>
+            <Button onClick={() => void onExport('CSV')} htmlType='button'>Export CSV</Button>
+            <Button onClick={() => void onExport('PRINT')} htmlType='button'>Export PRINT</Button>
+          </>
+        }
+      />
       {error && <Alert
         type='error'
         showIcon
@@ -155,7 +159,7 @@ export default function ResidencyProfilePage() {
           style={{
             marginTop: 0
           }}>Build profile</Typography.Title>
-        <form onSubmit={onPreview} style={{
+        <Form layout="vertical" onFinish={() => void previewNow()} style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
@@ -193,10 +197,10 @@ export default function ResidencyProfilePage() {
             </Field>
           )}
           <Field label="From date">
-            <Input type="date" value={form.fromDate} onChange={(e) => setForm({ ...form, fromDate: e.target.value })} required />
+            <AppDatePicker value={form.fromDate} onChange={(e) => setForm({ ...form, fromDate: e.target.value })} required />
           </Field>
           <Field label="To date">
-            <Input type="date" value={form.toDate} onChange={(e) => setForm({ ...form, toDate: e.target.value })} required />
+            <AppDatePicker value={form.toDate} onChange={(e) => setForm({ ...form, toDate: e.target.value })} required />
           </Field>
           <Field label="Agency name">
             <Input value={form.agencyName} onChange={(e) => setForm({ ...form, agencyName: e.target.value })} />
@@ -213,17 +217,7 @@ export default function ResidencyProfilePage() {
             onChange={(e) => setForm({ ...form, includeChangeReason: e.target.checked })}>Include change reason
                       </Checkbox>
           <Button htmlType='submit' type='primary'>Preview profile</Button>
-        </form>
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          marginBottom: 12,
-          flexWrap: 'wrap'
-        }}>
-          <Button onClick={() => void onExport('CSV')} htmlType='button'>Export CSV</Button>
-          <Button onClick={() => void onExport('PRINT')} htmlType='button'>Export PRINT</Button>
-        </div>
+        </Form>
       </Card>
 
       {profile && (

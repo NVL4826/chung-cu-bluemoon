@@ -75,7 +75,9 @@ describe('NotificationsPage (UC051-053)', () => {
     expect(await screen.findByText('Water maintenance')).toBeTruthy();
     expect(notificationService.listMine).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText('Notification title'), 'Elevator check');
+    // UX-6: gửi thông báo ở tab Send notification riêng.
+    await user.click(screen.getByRole('tab', { name: /Send notification/ }));
+    await user.type(await screen.findByLabelText('Notification title'), 'Elevator check');
     await user.type(screen.getByLabelText('Notification content'), 'Elevator B inspected Friday.');
     await pickByLabel(user, 'Audience', 'HOUSEHOLD');
     await pickByLabel(user, 'Target household', 'HH03 - A103');
@@ -89,7 +91,10 @@ describe('NotificationsPage (UC051-053)', () => {
       title: 'Elevator check', content: 'Elevator B inspected Friday.', audience: 'HOUSEHOLD', householdId: 3,
     });
 
-    await user.click(screen.getByRole('button', { name: 'Retract notification' }));
+    await user.click(screen.getByRole('tab', { name: /Notifications/ }));
+    await user.click(await screen.findByRole('button', { name: 'Retract notification' }));
+    // UX-6: thu hồi phải xác nhận qua Modal.
+    await user.click(await screen.findByRole('button', { name: 'Confirm retract' }));
     expect(notificationService.retract).toHaveBeenCalledWith(1);
   });
 

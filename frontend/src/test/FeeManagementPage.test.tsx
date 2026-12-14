@@ -44,6 +44,8 @@ describe('FeeManagementPage (FE-2)', () => {
     render(<FeeManagementPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Stop applying' }));
+    // UX-6: dừng áp dụng phải xác nhận qua Modal.
+    await user.click(await screen.findByRole('button', { name: 'Confirm stop applying' }));
 
     await waitFor(() => expect(feeTypeService.stopApplying).toHaveBeenCalledWith(1));
     expect(feeTypeService.remove).not.toHaveBeenCalled();

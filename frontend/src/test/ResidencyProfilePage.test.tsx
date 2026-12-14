@@ -75,8 +75,9 @@ describe('ResidencyProfilePage (FE-3, UC015)', () => {
     render(<ResidencyProfilePage />);
     await pickByLabel(user, 'Scope', 'One apartment');
     await pickByLabel(user, 'Apartment', '101');
-    await user.type(screen.getByLabelText('From date'), '2026-01-01');
-    await user.type(screen.getByLabelText('To date'), '2026-12-14');
+    // UX-6: From/To date là DatePicker hiển thị MM/DD/YYYY.
+    await user.type(await screen.findByLabelText('From date'), '01/01/2026{enter}');
+    await user.type(await screen.findByLabelText('To date'), '12/14/2026{enter}');
     await user.type(screen.getByLabelText('Agency name'), 'CA Phuong 1');
     await user.type(screen.getByLabelText('Document number'), '12/2026');
   }

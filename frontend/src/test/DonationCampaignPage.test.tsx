@@ -34,9 +34,11 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
     const user = userEvent.setup();
     render(<DonationCampaignPage />);
 
+    // UX-6: form tạo chiến dịch nằm trong Drawer; Start date là DatePicker hiển thị MM/DD/YYYY.
+    await user.click(await screen.findByRole('button', { name: /New campaign/ }));
     await user.type(await screen.findByLabelText('Name'), 'Tet campaign');
     await user.type(screen.getByLabelText('Description'), 'For residents');
-    await user.type(screen.getByLabelText('Start date'), '2026-01-01');
+    await user.type(await screen.findByLabelText('Start date'), '01/01/2026{enter}');
     await pickByLabel(user, 'Donation type', 'School books');
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
@@ -94,7 +96,10 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
     render(<DonationCampaignPage />);
 
     expect(await screen.findByText(/Closed \(time ended\)/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Close campaign' }));
+    // UX-6: Close campaign nằm trong Dropdown + Modal confirm.
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Close campaign' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm close' }));
     await waitFor(() => expect(donationCampaignService.close).toHaveBeenCalledWith(9));
   });
 
@@ -115,7 +120,9 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
       expect.objectContaining({ donationTypeId: 4, version: 5 }),
     ));
 
-    await user.click(await screen.findByRole('button', { name: 'Cancel draft' }));
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cancel draft' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm cancellation' }));
     await waitFor(() => expect(donationCampaignService.cancelDraft).toHaveBeenCalledWith(9));
   });
 });

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { residentDonationService } from '../services/residentDonation.service';
 import { donationCampaignService } from '../services/donation.service';
 import { errorMessage, isConflict } from '../services/api';
 import type { DonationCampaign, DonationRegistrationView } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
-import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Form, Input, Modal, Typography, Checkbox } from 'antd';
 
 /**
  * UC043 kênh cư dân: hộ mình đăng ký/sửa/huỷ đóng góp tự nguyện theo đợt, giữ bước xác
@@ -21,6 +22,7 @@ export default function ResidentDonationPage() {
   const [knownVersion, setKnownVersion] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const loadCampaigns = useCallback(async () => {
     setError(null);
@@ -50,8 +52,7 @@ export default function ResidentDonationPage() {
     }
   }, [campaignId]);
 
-  async function onRegister(event: FormEvent) {
-    event.preventDefault();
+  async function saveRegister() {
     setError(null);
     setSuccess(null);
     try {
@@ -65,8 +66,7 @@ export default function ResidentDonationPage() {
     }
   }
 
-  async function onUpdateAmount(event: FormEvent) {
-    event.preventDefault();
+  async function saveUpdateAmount() {
     if (!status?.donationId) return;
     setError(null);
     setSuccess(null);
@@ -83,7 +83,7 @@ export default function ResidentDonationPage() {
     }
   }
 
-  async function onCancel() {
+  async function executeCancel() {
     if (!status?.donationId) return;
     setError(null);
     setSuccess(null);
@@ -103,12 +103,25 @@ export default function ResidentDonationPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>My household donations</Typography.Title>
+      <PageHeader
+        title="My household donations"
+        extra={
+          <>
+            <Field label="Donation campaign">
+              <AppSelect
+                value={campaignId || undefined}
+                placeholder="Select campaign"
+                onChange={(e) => { setCampaignId(Number(e.target.value)); setStatus(null); }}
+              >
+                {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </AppSelect>
+            </Field>
+            <Button onClick={() => void loadStatus()} htmlType='button' type='primary'>
+              Load registration status
+            </Button>
+          </>
+        }
+      />
       {error && <Alert
         type='error'
         showIcon
@@ -124,34 +137,12 @@ export default function ResidentDonationPage() {
         }}
         title={success}></Alert>}
 
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Donation campaign">
-            <AppSelect
-              value={campaignId}
-              onChange={(e) => { setCampaignId(Number(e.target.value)); setStatus(null); }}
-            >
-              {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </AppSelect>
-          </Field>
-          <Button onClick={() => void loadStatus()} htmlType='button' type='primary'>
-            Load registration status
-          </Button>
-        </div>
-        {status && (
-          <Typography.Text type='secondary'>
-            Campaign: {status.campaignName} · Household #{status.householdId} · Status: {status.status}
-            {status.amount != null ? ` · Amount: ${Number(status.amount).toLocaleString('vi-VN')} VND` : ''}
-          </Typography.Text>
-        )}
-      </Card>
+      {status && (
+        <Typography.Text type='secondary' style={{ display: 'block', marginBottom: 18 }}>
+          Campaign: {status.campaignName} · Household #{status.householdId} · Status: {status.status}
+          {status.amount != null ? ` · Amount: ${Number(status.amount).toLocaleString('vi-VN')} VND` : ''}
+        </Typography.Text>
+      )}
 
       {status?.status === 'NOT_REGISTERED' && (
         <Card style={{
@@ -162,7 +153,7 @@ export default function ResidentDonationPage() {
             style={{
               marginTop: 0
             }}>Register for this campaign</Typography.Title>
-          <form onSubmit={onRegister} style={{
+          <Form layout="vertical" onFinish={() => void saveRegister()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -179,7 +170,7 @@ export default function ResidentDonationPage() {
               {confirmLabel}
             </Checkbox>
             <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>Register donation</Button>
-          </form>
+          </Form>
         </Card>
       )}
 
@@ -192,7 +183,7 @@ export default function ResidentDonationPage() {
             style={{
               marginTop: 0
             }}>Update or cancel your registration</Typography.Title>
-          <form onSubmit={onUpdateAmount} style={{
+          <Form layout="vertical" onFinish={() => void saveUpdateAmount()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -209,12 +200,25 @@ export default function ResidentDonationPage() {
               {confirmLabel}
             </Checkbox>
             <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>Update amount</Button>
-            <Button onClick={() => void onCancel()} htmlType='button' danger>
+            <Button onClick={() => setCancelOpen(true)} htmlType='button' danger>
               Cancel registration
             </Button>
-          </form>
+          </Form>
         </Card>
       )}
+
+      <Modal
+        open={cancelOpen}
+        title="Cancel registration"
+        onOk={() => { setCancelOpen(false); void executeCancel(); }}
+        onCancel={() => setCancelOpen(false)}
+        okText="Confirm cancellation"
+        okType="danger"
+        cancelText="Cancel"
+        destroyOnHidden
+      >
+        <Typography.Text>Cancel your donation registration for this campaign?</Typography.Text>
+      </Modal>
 
       {status?.status === 'PAID' && (
         <Typography.Text type='secondary'>Your household has already paid for this campaign.</Typography.Text>

@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { feeCollectionService, feeTypeService, type FeeTypeRequest } from '../services/fee.service';
 import { errorMessage } from '../services/api';
 import type { FeeCalculationType, FeeCollection, FeeType } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Divider, Drawer, Flex, Form, Input, Modal, Typography } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 
 export default function FeeManagementPage() {
   const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
@@ -15,6 +18,8 @@ export default function FeeManagementPage() {
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
   const emptyTypeForm: FeeTypeRequest = { name: '', description: '', calculationType: 'PER_AREA' };
   const [typeForm, setTypeForm] = useState<FeeTypeRequest>(emptyTypeForm);
+  const [formOpen, setFormOpen] = useState(false);
+  const [stopTarget, setStopTarget] = useState<FeeType | null>(null);
   const [statsMonth, setStatsMonth] = useState('');
   const [stats, setStats] = useState<Record<string, number> | null>(null);
 
@@ -36,8 +41,7 @@ export default function FeeManagementPage() {
     void reload();
   }, [reload]);
 
-  async function submitType(event: FormEvent) {
-    event.preventDefault();
+  async function saveType() {
     setError(null);
     try {
       if (editingTypeId === null) {
@@ -48,6 +52,7 @@ export default function FeeManagementPage() {
       setEditingTypeId(null);
       setEditingVersion(undefined);
       setTypeForm(emptyTypeForm);
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -56,13 +61,15 @@ export default function FeeManagementPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Fees</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Fees"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTypeId(null); setEditingVersion(undefined); setTypeForm(emptyTypeForm); setFormOpen(true); }}>
+            New fee type
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -70,20 +77,32 @@ export default function FeeManagementPage() {
         }}
         title={error}></Alert>}
 
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
+      <Drawer
+        title={editingTypeId === null ? 'New fee type' : 'Edit fee type'}
+        placement="right"
+        open={formOpen}
+        onClose={() => { setEditingTypeId(null); setEditingVersion(undefined); setTypeForm(emptyTypeForm); setFormOpen(false); }}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={() => { setEditingTypeId(null); setEditingVersion(undefined); setTypeForm(emptyTypeForm); setFormOpen(false); }} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => void saveType()}>{editingTypeId === null ? 'Create fee type' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
           style={{
-            marginTop: 0
-          }}>Fee types</Typography.Title>
-        <form onSubmit={submitType} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void saveType()} style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16
         }}>
+          <Divider>Fee type</Divider>
           <Field label="Name">
             <Input value={typeForm.name} maxLength={100} onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })} required />
           </Field>
@@ -101,8 +120,16 @@ export default function FeeManagementPage() {
               <option value="COLLECTION_ON_BEHALF">Collected on behalf, per household</option>
             </AppSelect>
           </Field>
-          <Button htmlType='submit' type='primary'>{editingTypeId === null ? 'Create fee type' : 'Save changes'}</Button>
-        </form>
+        </Form>
+      </Drawer>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <Typography.Title
+          level={2}
+          style={{
+            marginTop: 0
+          }}>Fee types</Typography.Title>
         <ResourceTable
           columns={[
             { key: 'name', label: 'Name' },
@@ -115,12 +142,11 @@ export default function FeeManagementPage() {
             setEditingTypeId(row.id);
             setEditingVersion(row.version);
             setTypeForm({ name: row.name, description: row.description ?? '', calculationType: row.calculationType });
+            setFormOpen(true);
           }}
           extraActions={(row) => row.active ? (
             <Button
-              onClick={() => {
-                feeTypeService.stopApplying(row.id).then(reload).catch((err) => setError(errorMessage(err)));
-              }}
+              onClick={() => setStopTarget(row)}
               htmlType='button'
               size='small'
               danger>
@@ -142,7 +168,9 @@ export default function FeeManagementPage() {
           Fee items are generated by issuing a fee batch (see Fee Batches); payments are recorded against invoices.
         </Typography.Text>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', marginTop: 16 }}>
-          <Input placeholder="yyyy-MM" value={statsMonth} onChange={(e) => setStatsMonth(e.target.value)} />
+          <Field label="Statistics month">
+            <AppDatePicker picker="month" value={statsMonth} onChange={(e) => setStatsMonth(e.target.value)} />
+          </Field>
           <Button
             onClick={() => {
               if (!statsMonth) return;
@@ -169,6 +197,23 @@ export default function FeeManagementPage() {
           rows={collections}
         />
       </Card>
+
+      <Modal
+        open={stopTarget !== null}
+        title="Stop applying fee type"
+        onOk={() => {
+          const row = stopTarget;
+          setStopTarget(null);
+          if (row) feeTypeService.stopApplying(row.id).then(reload).catch((err) => setError(errorMessage(err)));
+        }}
+        onCancel={() => setStopTarget(null)}
+        okText="Confirm stop applying"
+        okType="danger"
+        cancelText="Cancel"
+        destroyOnHidden
+      >
+        <Typography.Text>Stop applying fee type{stopTarget ? ` "${stopTarget.name}"` : ''}?</Typography.Text>
+      </Modal>
     </div>
   );
 }

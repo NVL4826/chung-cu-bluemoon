@@ -7,9 +7,11 @@ import { errorMessage } from '../services/api';
 import type { FeeBatch, Household, NotificationAudience, NotificationRecord } from '../types/domain';
 import { NOTIFICATION_AUDIENCES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Form, Input, Select, Typography } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Form, Input, Modal, Select, Tabs, Typography } from 'antd';
 
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
@@ -37,6 +39,7 @@ export default function NotificationsPage() {
     audience: '', active: '', title: '', from: '', to: '', householdId: 0,
   });
   const [mineFilters, setMineFilters] = useState({ title: '', from: '', to: '' });
+  const [retractTarget, setRetractTarget] = useState<NotificationRecord | null>(null);
 
   const reloadAdmin = useCallback(async () => {
     setError(null);
@@ -163,12 +166,7 @@ export default function NotificationsPage() {
   if (!adminMode) {
     return (
       <div>
-        <Typography.Title
-          level={1}
-          style={{
-            marginTop: 0,
-            marginBottom: 16
-          }}>My notifications</Typography.Title>
+        <PageHeader title="My notifications" />
         {error && <Alert
           type='error'
           showIcon
@@ -196,13 +194,17 @@ export default function NotificationsPage() {
               <Input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
             </Field>
             <Field label="From">
-              <Input type="datetime-local" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
+              <AppDatePicker picker="datetime" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
             </Field>
             <Field label="To">
-              <Input type="datetime-local" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
+              <AppDatePicker picker="datetime" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
             </Field>
             <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>Search my notifications</Button>
           </div>
+        </Card>
+        <Card style={{
+          marginBottom: 18
+        }}>
           <ResourceTable
             columns={columns}
             rows={items}
@@ -218,12 +220,7 @@ export default function NotificationsPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Notifications</Typography.Title>
+      <PageHeader title="Notifications" />
       {error && <Alert
         type='error'
         showIcon
@@ -238,14 +235,80 @@ export default function NotificationsPage() {
           marginBottom: 14
         }}
         title={success}></Alert>}
+      <Tabs
+        defaultActiveKey="notifications"
+        items={[
+          {
+            key: 'notifications', label: 'Notifications',
+            children: (
+              <>
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Send notification</Typography.Title>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
+          <Field label="Filter audience">
+            <AppSelect value={adminFilters.audience} onChange={(e) => setAdminFilters({ ...adminFilters, audience: e.target.value })}>
+              <option value="">All audiences</option>
+              {NOTIFICATION_AUDIENCES.map((a) => <option key={a} value={a}>{a}</option>)}
+            </AppSelect>
+          </Field>
+          <Field label="Filter active">
+            <AppSelect value={adminFilters.active} onChange={(e) => setAdminFilters({ ...adminFilters, active: e.target.value })}>
+              <option value="">All</option>
+              <option value="true">Active</option>
+              <option value="false">Retracted</option>
+            </AppSelect>
+          </Field>
+          <Field label="Filter title">
+            <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
+          </Field>
+          <Field label="From">
+            <AppDatePicker picker="datetime" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
+          </Field>
+          <Field label="To">
+            <AppDatePicker picker="datetime" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
+          </Field>
+          <Field label="Filter household">
+            <AppSelect value={adminFilters.householdId} onChange={(e) => setAdminFilters({ ...adminFilters, householdId: Number(e.target.value) })}>
+              <option value={0}>All households</option>
+              {households.map((h) => (
+                <option key={h.id} value={h.id}>{h.householdCode} - {h.apartmentNumber}</option>
+              ))}
+            </AppSelect>
+          </Field>
+          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>Search notifications</Button>
+        </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
+        <ResourceTable
+          columns={columns}
+          rows={items}
+          extraActions={(row) => (
+            <>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View notification</Button>
+              {row.active && (
+                <Button onClick={() => setRetractTarget(row)} htmlType='button' size='small' danger>Retract notification</Button>
+              )}
+            </>
+          )}
+        />
+      </Card>
+              </>
+            ),
+          },
+          {
+            key: 'send', label: 'Send notification',
+            children: (
+      <Card style={{
+        marginBottom: 18
+      }}>
         <Form
           form={sendForm}
           name="sendNotification"
@@ -323,60 +386,25 @@ export default function NotificationsPage() {
           </Card>
         )}
       </Card>
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Filter audience">
-            <AppSelect value={adminFilters.audience} onChange={(e) => setAdminFilters({ ...adminFilters, audience: e.target.value })}>
-              <option value="">All audiences</option>
-              {NOTIFICATION_AUDIENCES.map((a) => <option key={a} value={a}>{a}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label="Filter active">
-            <AppSelect value={adminFilters.active} onChange={(e) => setAdminFilters({ ...adminFilters, active: e.target.value })}>
-              <option value="">All</option>
-              <option value="true">Active</option>
-              <option value="false">Retracted</option>
-            </AppSelect>
-          </Field>
-          <Field label="Filter title">
-            <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
-          </Field>
-          <Field label="From">
-            <Input type="datetime-local" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
-          </Field>
-          <Field label="To">
-            <Input type="datetime-local" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
-          </Field>
-          <Field label="Filter household">
-            <AppSelect value={adminFilters.householdId} onChange={(e) => setAdminFilters({ ...adminFilters, householdId: Number(e.target.value) })}>
-              <option value={0}>All households</option>
-              {households.map((h) => (
-                <option key={h.id} value={h.id}>{h.householdCode} - {h.apartmentNumber}</option>
-              ))}
-            </AppSelect>
-          </Field>
-          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>Search notifications</Button>
-        </div>
-        <ResourceTable
-          columns={columns}
-          rows={items}
-          extraActions={(row) => (
-            <>
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View notification</Button>
-              {row.active && (
-                <Button onClick={() => void onRetract(row)} htmlType='button' size='small' danger>Retract notification</Button>
-              )}
-            </>
-          )}
-        />
-      </Card>
+            ),
+          },
+        ]}
+      />
+
+      <Modal
+        open={retractTarget !== null}
+        title="Retract notification"
+        onOk={() => { const note = retractTarget; setRetractTarget(null); if (note) void onRetract(note); }}
+        onCancel={() => setRetractTarget(null)}
+        okText="Confirm retract"
+        okType="danger"
+        cancelText="Cancel"
+        destroyOnHidden
+      >
+        <Typography.Text>
+          Retract notification{retractTarget ? ` "${retractTarget.title}"` : ''}? It will no longer be visible to recipients.
+        </Typography.Text>
+      </Modal>
       {detailPanel}
     </div>
   );

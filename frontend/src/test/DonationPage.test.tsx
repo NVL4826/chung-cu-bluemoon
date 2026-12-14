@@ -45,6 +45,8 @@ describe('DonationPage (UC043)', () => {
     const user = userEvent.setup();
     render(<DonationPage />);
 
+    // UX-6: ghi đóng góp nằm trong Drawer.
+    await user.click(await screen.findByRole('button', { name: /New donation/ }));
     const amount = await screen.findByLabelText('Amount');
     await user.type(amount, '500000');
 
@@ -66,6 +68,7 @@ describe('DonationPage (UC043)', () => {
     const user = userEvent.setup();
     render(<DonationPage />);
 
+    await user.click(await screen.findByRole('button', { name: /New donation/ }));
     const amount = await screen.findByLabelText('Amount');
     await user.type(amount, '100000');
     const confirm = await screen.findByLabelText(/I confirm the donation amount/);
@@ -82,6 +85,8 @@ describe('DonationPage (UC043)', () => {
     const user = userEvent.setup();
     render(<DonationPage />);
 
+    // UX-6: đăng ký hộ vào đợt nằm trong Drawer riêng.
+    await user.click(await screen.findByRole('button', { name: /New registration/ }));
     await user.type(await screen.findByLabelText('Registered amount'), '300000');
     await user.click(screen.getByLabelText(/confirm the registered amount/));
     await user.click(screen.getByRole('button', { name: 'Register household' }));
@@ -95,6 +100,8 @@ describe('DonationPage (UC043)', () => {
     const user = userEvent.setup();
     render(<DonationPage />);
 
+    // UX-6: danh sách đã đăng ký chưa trả ở tab riêng.
+    await user.click(screen.getByRole('tab', { name: /Registered but unpaid/ }));
     await user.type(await screen.findByLabelText('Unpaid apartment number'), '101');
     await user.click(screen.getByRole('button', { name: 'Load registered unpaid' }));
 
@@ -112,8 +119,12 @@ describe('DonationPage (UC043)', () => {
     const user = userEvent.setup();
     render(<DonationPage />);
 
+    await user.click(screen.getByRole('tab', { name: /Registered but unpaid/ }));
     await user.click(await screen.findByRole('button', { name: 'Load registered unpaid' }));
-    await user.click(await screen.findByRole('button', { name: 'Cancel registration' }));
+    // UX-6: huỷ đăng ký qua Dropdown + Modal confirm.
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cancel registration' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm cancellation' }));
 
     await waitFor(() => expect(donationService.cancelRegistration).toHaveBeenCalledWith(41));
   });

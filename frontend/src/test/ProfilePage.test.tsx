@@ -65,6 +65,8 @@ describe('ProfilePage (UC022/023)', () => {
     render(<ProfilePage />);
     await screen.findByLabelText('Phone number');
 
+    // UX-6: form đổi mật khẩu ở tab riêng.
+    await user.click(screen.getByRole('tab', { name: /Change password/ }));
     await user.type(screen.getByLabelText('Current password'), 'secret1');
     await user.type(screen.getByLabelText('New password'), 'brandNew1');
     await user.type(screen.getByLabelText('Confirm new password'), 'different1');
@@ -79,6 +81,8 @@ describe('ProfilePage (UC022/023)', () => {
     render(<ProfilePage />);
     await screen.findByLabelText('Phone number');
 
+    // UX-6: form đổi mật khẩu ở tab riêng.
+    await user.click(screen.getByRole('tab', { name: /Change password/ }));
     await user.type(screen.getByLabelText('Current password'), 'secret1');
     await user.type(screen.getByLabelText('New password'), 'brandNew1');
     await user.type(screen.getByLabelText('Confirm new password'), 'brandNew1');
@@ -102,6 +106,7 @@ describe('ProfilePage (UC022/023)', () => {
     expect(await screen.findByText(/must change your password before continuing/i)).toBeTruthy();
     expect(userService.getByUsername).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole('tab', { name: /Change password/ }));
     await user.type(screen.getByLabelText('Current password'), 'bootstrap-secret');
     await user.type(screen.getByLabelText('New password'), 'brandNew1');
     await user.type(screen.getByLabelText('Confirm new password'), 'brandNew1');

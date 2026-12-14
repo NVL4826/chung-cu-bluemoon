@@ -5,9 +5,12 @@ import { errorMessage } from '../services/api';
 import type { Complaint, ComplaintType } from '../types/domain';
 import { COMPLAINT_STATUSES, COMPLAINT_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Form, Input, Modal, Select, Typography } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Drawer, Flex, Form, Input, Modal, Select, Typography } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
@@ -28,6 +31,7 @@ export default function ComplaintsPage() {
     status: '', type: '', title: '', from: '', to: '', apartmentNumber: '', headName: '',
   });
   const [processing, setProcessing] = useState<{ complaint: Complaint; response: string } | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   const reloadMine = useCallback(async () => {
     setError(null);
@@ -76,6 +80,7 @@ export default function ComplaintsPage() {
       });
       setSuccess('Complaint submitted.');
       submitForm.resetFields();
+      setFormOpen(false);
       await reloadMine();
     } catch (err) {
       setError(errorMessage(err));
@@ -129,13 +134,15 @@ export default function ComplaintsPage() {
   if (!adminMode) {
     return (
       <div>
-        <Typography.Title
-          level={1}
-          style={{
-            marginTop: 0,
-            marginBottom: 16
-          }}>My complaints</Typography.Title>
-        {error && <Alert
+        <PageHeader
+          title="My complaints"
+          extra={
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setFormOpen(true)}>
+              New complaint
+            </Button>
+          }
+        />
+        {error && !formOpen && <Alert
           type='error'
           showIcon
           style={{
@@ -149,14 +156,26 @@ export default function ComplaintsPage() {
             marginBottom: 14
           }}
           title={success}></Alert>}
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
+        <Drawer
+          title="Submit a complaint or suggestion"
+          placement="right"
+          open={formOpen}
+          onClose={() => setFormOpen(false)}
+          destroyOnHidden
+          footer={
+            <Flex justify="space-between">
+              <Button onClick={() => setFormOpen(false)} htmlType='button'>Cancel</Button>
+              <Button type='primary' onClick={() => submitForm.submit()}>Submit complaint</Button>
+            </Flex>
+          }
+        >
+          {error && <Alert
+            type='error'
+            showIcon
             style={{
-              marginTop: 0
-            }}>Submit a complaint or suggestion</Typography.Title>
+              marginBottom: 14
+            }}
+            title={error}></Alert>}
           <Form
             form={submitForm}
             name="submitComplaint"
@@ -179,9 +198,8 @@ export default function ComplaintsPage() {
             <Form.Item label="Complaint content" name="content" rules={[{ required: true, message: 'Complaint content' }]} style={{ marginBottom: 0 }}>
               <Input maxLength={5000} />
             </Form.Item>
-            <Button htmlType='submit' type='primary'>Submit complaint</Button>
           </Form>
-        </Card>
+        </Drawer>
         <Card style={{
           marginBottom: 18
         }}>
@@ -195,13 +213,17 @@ export default function ComplaintsPage() {
               <Input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
             </Field>
             <Field label="From">
-              <Input type="datetime-local" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
+              <AppDatePicker picker="datetime" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
             </Field>
             <Field label="To">
-              <Input type="datetime-local" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
+              <AppDatePicker picker="datetime" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
             </Field>
             <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>Search my complaints</Button>
           </div>
+        </Card>
+        <Card style={{
+          marginBottom: 18
+        }}>
           <ResourceTable
             columns={columns}
             rows={items}
@@ -234,12 +256,7 @@ export default function ComplaintsPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Complaints</Typography.Title>
+      <PageHeader title="Complaints" />
       {error && <Alert
         type='error'
         showIcon
@@ -306,10 +323,10 @@ export default function ComplaintsPage() {
             <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
           </Field>
           <Field label="From">
-            <Input type="datetime-local" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
+            <AppDatePicker picker="datetime" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
           </Field>
           <Field label="To">
-            <Input type="datetime-local" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
+            <AppDatePicker picker="datetime" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
           </Field>
           <Field label="Apartment number">
             <Input value={adminFilters.apartmentNumber} onChange={(e) => setAdminFilters({ ...adminFilters, apartmentNumber: e.target.value })} />
@@ -319,6 +336,10 @@ export default function ComplaintsPage() {
           </Field>
           <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>Search complaints</Button>
         </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           columns={columns}
           rows={items}
