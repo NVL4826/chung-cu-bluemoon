@@ -163,7 +163,7 @@ class ServiceBatch2bTest {
         DonationRepository donations = mock(DonationRepository.class);
         HouseholdRepository households = mock(HouseholdRepository.class);
         DonationCampaignRepository campaigns = mock(DonationCampaignRepository.class);
-        DonationService service = new DonationService(donations, households, campaigns, mock(HistoryRecordService.class));
+        DonationService service = new DonationService(donations, households, campaigns, mock(com.bluemoon.apartment.domain.repository.QrTransactionRepository.class), mock(HistoryRecordService.class));
 
         when(households.findById(1)).thenReturn(Optional.of(household(1)));
         when(campaigns.findById(2)).thenReturn(Optional.of(campaign(2, "Old", LocalDate.of(2020, 1, 1))));
@@ -177,7 +177,9 @@ class ServiceBatch2bTest {
     void donationMonthlyAggregates() {
         DonationRepository donations = mock(DonationRepository.class);
         DonationService service = new DonationService(donations, mock(HouseholdRepository.class),
-                mock(DonationCampaignRepository.class), mock(HistoryRecordService.class));
+                mock(DonationCampaignRepository.class),
+                mock(com.bluemoon.apartment.domain.repository.QrTransactionRepository.class),
+                mock(HistoryRecordService.class));
 
         DonationCampaign trees = campaign(1, "Trees", null);
         LocalDate start = LocalDate.of(2026, 12, 1);

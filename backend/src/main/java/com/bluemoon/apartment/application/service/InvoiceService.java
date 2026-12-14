@@ -47,11 +47,12 @@ public class InvoiceService {
     private final PaymentRecordRepository payments;
     private final PaymentItemRepository paymentItems;
     private final QrTransactionRepository qrTransactions;
+    private final AccountScope accountScope;
 
     public InvoiceService(InvoiceRepository invoices, FeeBatchRepository batches,
                           HouseholdRepository households, FeeCollectionRepository collections,
                           PaymentRecordRepository payments, PaymentItemRepository paymentItems,
-                          QrTransactionRepository qrTransactions) {
+                          QrTransactionRepository qrTransactions, AccountScope accountScope) {
         this.invoices = invoices;
         this.batches = batches;
         this.households = households;
@@ -59,6 +60,7 @@ public class InvoiceService {
         this.payments = payments;
         this.paymentItems = paymentItems;
         this.qrTransactions = qrTransactions;
+        this.accountScope = accountScope;
     }
 
     public InvoiceResponse create(CreateInvoiceRequest request) {
@@ -111,15 +113,43 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public InvoiceResponse getById(Integer id) {
-        return toResponse(load(id));
+        Invoice invoice = load(id);
+        accountScope.requireHouseholdAccess(invoice.getHousehold().getId());
+        return toResponse(invoice);
     }
 
     @Transactional(readOnly = true)
     public List<InvoiceResponse> listByHousehold(Integer householdId) {
+        accountScope.requireHouseholdAccess(householdId);
         if (!households.existsById(householdId)) {
             throw new EntityNotFoundException("Household not found with id: " + householdId);
         }
         return invoices.findAllByHouseholdId(householdId).stream().map(this::toResponse).toList();
+    }
+
+    /** UC040: danh sách hoá đơn có lọc kỳ/đợt/hộ/trạng thái, mới nhất trước. */
+    @Transactional(readOnly = true)
+    public List<InvoiceResponse> list(Integer feeBatchId, Integer householdId, InvoiceStatus status) {
+        Integer scopedHousehold = householdId;
+        if (!accountScope.isAdmin()) {
+            Household own = accountScope.requireHousehold();
+            if (householdId != null && !own.getId().equals(householdId)) {
+                throw new InvalidRequestException("Resource does not belong to your household");
+            }
+            scopedHousehold = own.getId();
+        }
+        final Integer filterHousehold = scopedHousehold;
+        return invoices.findAll().stream()
+                .filter(i -> feeBatchId == null || i.getFeeBatch().getId().equals(feeBatchId))
+                .filter(i -> filterHousehold == null || i.getHousehold().getId().equals(filterHousehold))
+                .filter(i -> status == null || i.getStatus() == status)
+                .sorted(java.util.Comparator
+                        .comparing((Invoice i) -> i.getFeeBatch().getPeriod(),
+                                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                        .thenComparing(Invoice::getCreatedAt,
+                                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .map(this::toResponse)
+                .toList();
     }
 
     /** Các Khoản thu còn hiệu lực (chưa vô hiệu) của hộ trong đợt gắn với hoá đơn. */
@@ -148,7 +178,8 @@ public class InvoiceService {
     }
 
     private InvoiceResponse toResponse(Invoice invoice) {
-        List<FeeCollectionResponse> items = activeItems(invoice.getFeeBatch(), invoice.getHousehold()).stream()
+        List<FeeCollectionResponse> items = collections.findAllByFeeBatchId(invoice.getFeeBatch().getId()).stream()
+                .filter(c -> c.getHousehold().getId().equals(invoice.getHousehold().getId()))
                 .map(ResponseMappers::toFeeCollectionResponse)
                 .toList();
         List<PaymentResponse> paymentResponses = payments.findAllByInvoiceId(invoice.getId()).stream()
@@ -165,6 +196,7 @@ public class InvoiceService {
         return new InvoiceResponse(invoice.getId(), invoice.getCode(), invoice.getFeeBatch().getId(),
                 invoice.getHousehold().getId(), invoice.getHousehold().getHouseholdCode(),
                 invoice.getStatus(), invoice.getTotalAmount(), paid, total - paid, items, paymentResponses,
-                invoice.getCancelledReason(), invoice.getCreatedAt());
+                invoice.getCancelledReason(), invoice.getCancelledBy(), invoice.getCancelledAt(),
+                invoice.getCreatedAt());
     }
 }

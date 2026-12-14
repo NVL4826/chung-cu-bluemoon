@@ -218,6 +218,7 @@ class SrsNv03Test {
         HouseholdRepository households = mock(HouseholdRepository.class);
         DonationCampaignRepository campaigns = mock(DonationCampaignRepository.class);
         DonationService service = new DonationService(donations, households, campaigns,
+                mock(com.bluemoon.apartment.domain.repository.QrTransactionRepository.class),
                 mock(HistoryRecordService.class));
 
         DonationCampaign campaign = DonationCampaign.builder().id(3).name("Trees")

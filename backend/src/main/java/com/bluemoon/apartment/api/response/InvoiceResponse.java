@@ -18,5 +18,7 @@ public record InvoiceResponse(
         List<FeeCollectionResponse> items,
         List<PaymentResponse> payments,
         String cancelledReason,
+        String cancelledBy,
+        LocalDateTime cancelledAt,
         LocalDateTime createdAt) {
 }

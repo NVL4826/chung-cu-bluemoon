@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,6 +63,9 @@ class SrsNv04Test {
         final InvoiceService invoiceService;
         final PaymentService paymentService;
         final QrPaymentService qrService;
+        final AccountScope accountScope;
+        final DonationRepository donationRepo;
+        final InvoiceRepository invoiceRepo;
 
         Fixture() {
             c1 = collection(1, 100_000.0);
@@ -69,7 +73,8 @@ class SrsNv04Test {
             collections.add(c1);
             collections.add(c2);
 
-            InvoiceRepository invoiceRepo = mock(InvoiceRepository.class);
+            this.invoiceRepo = mock(InvoiceRepository.class);
+            InvoiceRepository invoiceRepo = this.invoiceRepo;
             when(invoiceRepo.save(any())).thenAnswer(inv -> {
                 Invoice i = inv.getArgument(0);
                 if (i.getId() == null) i.setId(ids.incrementAndGet());
@@ -145,11 +150,14 @@ class SrsNv04Test {
                     .toList());
             when(qrRepo.findAllByDonationIdAndStatusIn(any(), any())).thenReturn(List.of());
 
+            AccountScope scope = mock(AccountScope.class);
+            this.accountScope = scope;
+            this.donationRepo = mock(DonationRepository.class);
             this.invoiceService = new InvoiceService(invoiceRepo, batchRepo, householdRepo,
-                    collectionRepo, paymentRepo, itemRepo, qrRepo);
+                    collectionRepo, paymentRepo, itemRepo, qrRepo, scope);
             this.paymentService = new PaymentService(invoiceRepo, paymentRepo, itemRepo, collectionRepo);
             this.qrService = new QrPaymentService(qrRepo, invoiceRepo, collectionRepo,
-                    mock(DonationRepository.class), paymentService);
+                    donationRepo, paymentService, scope);
         }
 
         FeeCollection collection(int id, double amount) {
@@ -164,6 +172,67 @@ class SrsNv04Test {
                             : invoices.get(0)
                     : invoices.get(invoices.size() - 1);
         }
+    }
+
+    @Test
+    void invoiceListingFiltersByBatchHouseholdStatusAndResidentScope() {
+        Fixture f = new Fixture();
+        f.invoiceService.create(new CreateInvoiceRequest(1, 1));
+        when(f.invoiceRepo.findAll()).thenReturn(f.invoices);
+
+        when(f.accountScope.isAdmin()).thenReturn(false);
+        when(f.accountScope.requireHousehold()).thenReturn(f.household);
+        assertEquals(1, f.invoiceService.list(null, null, null).size());
+        assertEquals(1, f.invoiceService.list(1, 1, InvoiceStatus.UNPAID).size());
+        assertEquals(0, f.invoiceService.list(1, 1, InvoiceStatus.PAID).size());
+        assertThrows(InvalidRequestException.class,
+                () -> f.invoiceService.list(null, 2, null));
+
+        when(f.accountScope.isAdmin()).thenReturn(true);
+        assertEquals(0, f.invoiceService.list(2, null, null).size());
+    }
+
+    @Test
+    void invoiceDetailKeepsReplacedItemsAndCancellationAudit() {
+        Fixture f = new Fixture();
+        f.batch.setReplacedByBatchId(99);
+        f.collections.add(FeeCollection.builder().id(3).household(f.household).feeType(f.feeType)
+                .feeBatch(f.batch).amount(40_000.0).isPaid(false).voided(true).createdBy("test").build());
+        var created = f.invoiceService.create(new CreateInvoiceRequest(1, 1));
+        assertEquals(150_000.0, created.totalAmount());
+
+        var detail = f.invoiceService.getById(created.id());
+        assertEquals(3, detail.items().size());
+        assertTrue(detail.items().stream().anyMatch(i -> Boolean.TRUE.equals(i.replaced())));
+
+        var cancelled = f.invoiceService.cancel(created.id(), new CancelInvoiceRequest("sai"));
+        assertEquals("sai", cancelled.cancelledReason());
+        assertNotNull(cancelled.cancelledBy());
+        assertNotNull(cancelled.cancelledAt());
+    }
+
+    @Test
+    void invoiceReadsAndQrCreationApplyHouseholdScope() {
+        Fixture f = new Fixture();
+        f.invoiceService.create(new CreateInvoiceRequest(1, 1));
+        Invoice invoice = f.invoices.get(0);
+
+        org.mockito.Mockito.doThrow(new InvalidRequestException("Resource does not belong to your household"))
+                .when(f.accountScope).requireHouseholdAccess(org.mockito.ArgumentMatchers.anyInt());
+        assertThrows(InvalidRequestException.class, () -> f.invoiceService.listByHousehold(2));
+        assertThrows(InvalidRequestException.class, () -> f.invoiceService.getById(invoice.getId()));
+        assertThrows(InvalidRequestException.class, () -> f.qrService.createForInvoice(invoice.getId()));
+
+        org.mockito.Mockito.doThrow(new InvalidRequestException("Resource does not belong to your household"))
+                .when(f.accountScope).requireHouseholdAccess(9);
+        var closedCampaign = com.bluemoon.apartment.domain.entity.DonationCampaign.builder()
+                .id(1).name("Closed").status(
+                        com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus.CLOSED).build();
+        var foreignDonation = com.bluemoon.apartment.domain.entity.Donation.builder()
+                .id(5).household(Household.builder().id(9).build())
+                .donationCampaign(closedCampaign).amount(100_000.0).build();
+        when(f.donationRepo.findById(5)).thenReturn(Optional.of(foreignDonation));
+        assertThrows(InvalidRequestException.class, () -> f.qrService.createForDonation(5));
     }
 
     @Test

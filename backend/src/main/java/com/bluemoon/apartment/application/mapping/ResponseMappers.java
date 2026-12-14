@@ -75,6 +75,9 @@ public final class ResponseMappers {
                 feeCollection.getCreatedAt(),
                 feeCollection.getFeeBatch() == null ? null : feeCollection.getFeeBatch().getId(),
                 feeCollection.getVoided(),
+                Boolean.TRUE.equals(feeCollection.getVoided())
+                        && feeCollection.getFeeBatch() != null
+                        && feeCollection.getFeeBatch().getReplacedByBatchId() != null,
                 feeCollection.getDueDate(),
                 feeCollection.getSnapshotApartmentNumber(),
                 feeCollection.getSnapshotHeadName());

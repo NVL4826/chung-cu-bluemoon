@@ -14,6 +14,7 @@ import com.bluemoon.apartment.domain.repository.DonationRepository;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
 import com.bluemoon.apartment.domain.repository.InvoiceRepository;
 import com.bluemoon.apartment.domain.repository.QrTransactionRepository;
+import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
 import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
 import com.bluemoon.apartment.domain.vocabulary.InvoiceStatus;
 import com.bluemoon.apartment.domain.vocabulary.PaymentMethod;
@@ -21,6 +22,7 @@ import com.bluemoon.apartment.domain.vocabulary.QrTransactionStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -44,20 +46,23 @@ public class QrPaymentService {
     private final FeeCollectionRepository collections;
     private final DonationRepository donations;
     private final PaymentService payments;
+    private final AccountScope accountScope;
 
     public QrPaymentService(QrTransactionRepository qrTransactions, InvoiceRepository invoices,
                             FeeCollectionRepository collections, DonationRepository donations,
-                            PaymentService payments) {
+                            PaymentService payments, AccountScope accountScope) {
         this.qrTransactions = qrTransactions;
         this.invoices = invoices;
         this.collections = collections;
         this.donations = donations;
         this.payments = payments;
+        this.accountScope = accountScope;
     }
 
     public QrTransactionResponse createForInvoice(Integer invoiceId) {
         Invoice invoice = invoices.findById(invoiceId)
                 .orElseThrow(() -> new EntityNotFoundException("Invoice not found with id: " + invoiceId));
+        accountScope.requireHouseholdAccess(invoice.getHousehold().getId());
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new InvalidRequestException("Invoice has been cancelled");
         }
@@ -82,8 +87,20 @@ public class QrPaymentService {
     public QrTransactionResponse createForDonation(Integer donationId) {
         Donation donation = donations.findById(donationId)
                 .orElseThrow(() -> new EntityNotFoundException("Donation not found with id: " + donationId));
+        accountScope.requireHouseholdAccess(donation.getHousehold().getId());
         if (donation.getRegistrationStatus() != DonationRegistrationStatus.REGISTERED) {
             throw new InvalidRequestException("Only a registered donation can be paid by QR");
+        }
+        var campaign = donation.getDonationCampaign();
+        if (campaign == null || campaign.getStatus() != DonationCampaignStatus.OPEN) {
+            throw new InvalidRequestException("Donation campaign is not open");
+        }
+        LocalDate today = LocalDate.now();
+        if (campaign.getStartDate() != null && today.isBefore(campaign.getStartDate())) {
+            throw new InvalidRequestException("Donation campaign has not started");
+        }
+        if (campaign.getEndDate() != null && today.isAfter(campaign.getEndDate())) {
+            throw new InvalidRequestException("Donation campaign has ended");
         }
         boolean open = !qrTransactions.findAllByDonationIdAndStatusIn(donationId,
                 Set.of(QrTransactionStatus.PENDING, QrTransactionStatus.NEEDS_PROCESSING)).isEmpty();
@@ -102,6 +119,12 @@ public class QrPaymentService {
     /** Xử lý callback giả lập từ cổng theo bảng quyết định ba biến ở javadoc lớp. */
     public QrTransactionResponse confirm(Integer qrId, QrConfirmRequest request) {
         QrTransaction qr = load(qrId);
+        Integer householdId = qr.getInvoice() != null
+                ? qr.getInvoice().getHousehold().getId()
+                : qr.getDonation() == null ? null : qr.getDonation().getHousehold().getId();
+        if (householdId != null) {
+            accountScope.requireHouseholdAccess(householdId);
+        }
         if (qr.getStatus() != QrTransactionStatus.PENDING) {
             throw new InvalidRequestException("QR transaction is already finished");
         }

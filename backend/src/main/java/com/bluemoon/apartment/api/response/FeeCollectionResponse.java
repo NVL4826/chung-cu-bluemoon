@@ -21,6 +21,7 @@ public record FeeCollectionResponse(
         LocalDateTime createdAt,
         Integer feeBatchId,
         Boolean voided,
+        Boolean replaced,
         LocalDate dueDate,
         String snapshotApartmentNumber,
         String snapshotHeadName) {

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -39,6 +40,15 @@ public class InvoiceController {
     public ResponseEntity<ApiResponse<InvoiceResponse>> cancel(@PathVariable Integer id,
                                                                @Valid @RequestBody CancelInvoiceRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Invoice cancelled successfully", invoices.cancel(id, request)));
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<InvoiceResponse>>> list(
+            @RequestParam(required = false) Integer feeBatchId,
+            @RequestParam(required = false) Integer householdId,
+            @RequestParam(required = false) com.bluemoon.apartment.domain.vocabulary.InvoiceStatus status) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Invoices retrieved successfully",
+                invoices.list(feeBatchId, householdId, status)));
     }
 
     @GetMapping("/{id}")
