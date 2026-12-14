@@ -192,7 +192,7 @@ export default function FeeManagementPage() {
         {stats && (
           <p>
             {t.pages.fees.expected}: {stats.expectedAmount} · {t.pages.fees.collected}: {stats.collectedAmount} · {t.pages.fees.remaining}:{' '}
-            {stats.remainingAmount} · {t.pages.fees.rate}: {stats.collectionRate}%
+            {stats.remainingAmount} · {t.pages.fees.rate}: {Number((stats.collectionRate ?? 0).toFixed(1))}%
           </p>
         )}
         <ResourceTable

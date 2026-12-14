@@ -52,7 +52,7 @@ export default function DashboardPage() {
           { label: t.pages.dashboard.feesExpected.replace('{month}', month), value: String(feeStats.expectedAmount ?? 0) },
           { label: t.pages.dashboard.feesCollected.replace('{month}', month), value: String(feeStats.collectedAmount ?? 0) },
           {
-            label: t.pages.dashboard.collectionRate.replace('{month}', month), value: `${feeStats.collectionRate ?? 0}%`,
+            label: t.pages.dashboard.collectionRate.replace('{month}', month), value: `${Number((feeStats.collectionRate ?? 0).toFixed(1))}%`,
             ...((feeStats.collectionRate ?? 0) < 100
               ? { shortcutLabel: t.pages.dashboard.viewPaymentStatus, shortcutPath: '/fee-batch-payment-status' }
               : {}),
