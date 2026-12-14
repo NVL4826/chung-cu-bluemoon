@@ -1,18 +1,25 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { householdService } from '../services/household.service';
 import { residentService } from '../services/household.service';
 import { donationCampaignService } from '../services/donation.service';
 import { populationChangeService } from '../services/populationChange.service';
 import { feeCollectionService } from '../services/fee.service';
 import { fetchAllPages } from '../services/api';
-import { Alert, Card, Col, Row, Statistic, Typography } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Col, Row, Statistic } from 'antd';
+import { ArrowRightOutlined } from '@ant-design/icons';
 
 interface Stat {
   label: string;
   value: string;
+  // UX-5 (Mẫu D): lối tắt sang trang xử lý, suy từ chính số liệu đã tải — không thêm API.
+  shortcutLabel?: string;
+  shortcutPath?: string;
 }
 
 export default function DashboardPage() {
+  const navigate = useNavigate();
   const [stats, setStats] = useState<Stat[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,13 +37,24 @@ export default function DashboardPage() {
           feeCollectionService.statistics(month),
         ]);
         setStats([
-          { label: 'Households', value: String(households.totalElements) },
-          { label: 'Residents', value: String(residents.totalElements) },
-          { label: 'Active donation campaigns', value: String(active.length) },
-          { label: 'Pending population changes', value: String(pending.length) },
+          { label: 'Households', value: String(households.totalElements), shortcutLabel: 'Manage households', shortcutPath: '/households' },
+          { label: 'Residents', value: String(residents.totalElements), shortcutLabel: 'Manage residents', shortcutPath: '/residents' },
+          {
+            label: 'Active donation campaigns', value: String(active.length),
+            ...(active.length > 0 ? { shortcutLabel: 'View campaigns', shortcutPath: '/donation-campaigns' } : {}),
+          },
+          {
+            label: 'Pending population changes', value: String(pending.length),
+            ...(pending.length > 0 ? { shortcutLabel: 'Review changes', shortcutPath: '/population-changes' } : {}),
+          },
           { label: `Fees expected (${month})`, value: String(feeStats.expectedAmount ?? 0) },
           { label: `Fees collected (${month})`, value: String(feeStats.collectedAmount ?? 0) },
-          { label: `Collection rate (${month})`, value: `${feeStats.collectionRate ?? 0}%` },
+          {
+            label: `Collection rate (${month})`, value: `${feeStats.collectionRate ?? 0}%`,
+            ...((feeStats.collectionRate ?? 0) < 100
+              ? { shortcutLabel: 'View payment status', shortcutPath: '/fee-batch-payment-status' }
+              : {}),
+          },
         ]);
       } catch {
         setError('Could not load dashboard data. Is the backend running and are you signed in?');
@@ -47,12 +65,7 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Dashboard</Typography.Title>
+      <PageHeader title="Dashboard" />
       {error && <Alert
         type='error'
         showIcon
@@ -65,6 +78,17 @@ export default function DashboardPage() {
           <Col key={stat.label} xs={24} sm={12} lg={8} xl={6}>
             <Card>
               <Statistic title={stat.label} value={stat.value} />
+              {stat.shortcutLabel && stat.shortcutPath && (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<ArrowRightOutlined />}
+                  style={{ paddingInline: 0, marginTop: 8 }}
+                  onClick={() => void navigate(stat.shortcutPath!)}
+                >
+                  {stat.shortcutLabel}
+                </Button>
+              )}
             </Card>
           </Col>
         ))}

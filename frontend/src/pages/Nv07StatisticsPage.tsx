@@ -23,8 +23,10 @@ import type {
 
 import { VEHICLE_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
-import { Alert, Button, Card, Input, Typography, Table, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Input, Typography, Table, Tabs, Checkbox } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 /**
@@ -163,12 +165,16 @@ export default function Nv07StatisticsPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Fee & Parking Statistics</Typography.Title>
+      <PageHeader
+        title="Fee & Parking Statistics"
+        extra={
+          <Field label="Fee batch">
+            <AppSelect value={batchId || undefined} placeholder="Select fee batch" onChange={(e) => setBatchId(Number(e.target.value))}>
+              {batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </AppSelect>
+          </Field>
+        }
+      />
       {error && <Alert
         type='error'
         showIcon
@@ -177,25 +183,21 @@ export default function Nv07StatisticsPage() {
         }}
         title={error}></Alert>}
 
+      <Tabs
+        defaultActiveKey="households"
+        items={[
+          {
+            key: 'households', label: 'Households',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Fee batch</Typography.Title>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Fee batch">
-            <AppSelect value={batchId} onChange={(e) => setBatchId(Number(e.target.value))}>
-              {batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </AppSelect>
-          </Field>
           <Field label="Household filter">
             <AppSelect value={queryForm.householdId} onChange={(e) => setQueryForm({ ...queryForm, householdId: Number(e.target.value) })}>
               <option value={0}>All households</option>
@@ -308,15 +310,14 @@ export default function Nv07StatisticsPage() {
           </>
         )}
       </Card>
-
+            ),
+          },
+          {
+            key: 'by-type', label: 'By fee type',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Totals by fee type</Typography.Title>
         <Button onClick={() => void loadTypeSummary()} htmlType='button' type='primary'>Run type summary</Button>
         {typeView && (
           <>
@@ -351,7 +352,7 @@ export default function Nv07StatisticsPage() {
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12, alignItems: 'end', marginTop: 16 }}>
           <Field label="Counts cutoff date">
-            <Input type="date" value={countsCutoff} onChange={(e) => setCountsCutoff(e.target.value)} />
+            <AppDatePicker value={countsCutoff} onChange={(e) => setCountsCutoff(e.target.value)} />
           </Field>
           <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>Run household counts</Button>
         </div>
@@ -364,15 +365,14 @@ export default function Nv07StatisticsPage() {
           </Typography.Text>
         )}
       </Card>
-
+            ),
+          },
+          {
+            key: 'overdue', label: 'Overdue',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Overdue households</Typography.Title>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -380,7 +380,7 @@ export default function Nv07StatisticsPage() {
           alignItems: 'end'
         }}>
           <Field label="Overdue cutoff date">
-            <Input type="date" value={overdueForm.cutoffDate} onChange={(e) => setOverdueForm({ ...overdueForm, cutoffDate: e.target.value })} />
+            <AppDatePicker value={overdueForm.cutoffDate} onChange={(e) => setOverdueForm({ ...overdueForm, cutoffDate: e.target.value })} />
           </Field>
           <Field label="Overdue household">
             <AppSelect value={overdueForm.householdId} onChange={(e) => setOverdueForm({ ...overdueForm, householdId: Number(e.target.value) })}>
@@ -436,15 +436,14 @@ export default function Nv07StatisticsPage() {
           </>
         )}
       </Card>
-
+            ),
+          },
+          {
+            key: 'donations', label: 'Donations',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Donation statistics</Typography.Title>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -458,10 +457,10 @@ export default function Nv07StatisticsPage() {
             </AppSelect>
           </Field>
           <Field label="Campaigns from">
-            <Input type="date" value={donationFilter.from} onChange={(e) => setDonationFilter({ ...donationFilter, from: e.target.value })} />
+            <AppDatePicker value={donationFilter.from} onChange={(e) => setDonationFilter({ ...donationFilter, from: e.target.value })} />
           </Field>
           <Field label="Campaigns to">
-            <Input type="date" value={donationFilter.to} onChange={(e) => setDonationFilter({ ...donationFilter, to: e.target.value })} />
+            <AppDatePicker value={donationFilter.to} onChange={(e) => setDonationFilter({ ...donationFilter, to: e.target.value })} />
           </Field>
           <Button onClick={() => void loadCampaignOptions()} htmlType='button' type='primary'>Load donation campaigns</Button>
         </div>
@@ -549,15 +548,14 @@ export default function Nv07StatisticsPage() {
           </>
         )}
       </Card>
-
+            ),
+          },
+          {
+            key: 'parking', label: 'Parking',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Parking statistics</Typography.Title>
         <Button onClick={() => void loadParkingStats()} htmlType='button' type='primary'>Run parking statistics</Button>
         {parkingView && (
           <>
@@ -629,6 +627,10 @@ export default function Nv07StatisticsPage() {
           </>
         )}
       </Card>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

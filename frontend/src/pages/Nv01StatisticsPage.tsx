@@ -12,7 +12,8 @@ import type {
 
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
-import { Alert, Button, Card, Table, Typography } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Table, Tabs, Typography } from 'antd';
 
 export function residentValueLabel(criterion: ResidentStatsCriterion, value: string): string {
   if (criterion === 'AGE') {
@@ -119,21 +120,17 @@ export default function Nv01StatisticsPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Population Statistics</Typography.Title>
+      <PageHeader title="Population Statistics" />
 
+      <Tabs
+        defaultActiveKey="residents"
+        items={[
+          {
+            key: 'residents', label: 'Residents',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Population by characteristic</Typography.Title>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -207,15 +204,14 @@ export default function Nv01StatisticsPage() {
           </>
         )}
       </Card>
-
+            ),
+          },
+          {
+            key: 'apartments', label: 'Apartments',
+            children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>Apartments by characteristic</Typography.Title>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -274,6 +270,10 @@ export default function Nv01StatisticsPage() {
           </>
         )}
       </Card>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

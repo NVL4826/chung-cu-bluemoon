@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import Nv01StatisticsPage from '../pages/Nv01StatisticsPage';
 import { nv01StatisticsService } from '../services/nv01Statistics.service';
 
@@ -39,7 +40,9 @@ describe('Nv01StatisticsPage (UC004/UC014)', () => {
 
     expect(await screen.findByText('0–5 years')).toBeInTheDocument();
     expect(screen.getByText('60 years and over')).toBeInTheDocument();
-    expect(screen.getByText('Occupied')).toBeInTheDocument();
+    // UX-5 (Mẫu D): thống kê căn hộ ở tab Apartments riêng.
+    await userEvent.click(screen.getByRole('tab', { name: /Apartments/ }));
+    expect(await screen.findByText('Occupied')).toBeInTheDocument();
     expect(screen.getByText('Empty')).toBeInTheDocument();
     expect(nv01StatisticsService.residents).toHaveBeenCalledWith('AGE', 'RESIDING');
     expect(nv01StatisticsService.apartments).toHaveBeenCalledWith('STATUS');
@@ -56,6 +59,7 @@ describe('Nv01StatisticsPage (UC004/UC014)', () => {
 
     render(<Nv01StatisticsPage />);
 
+    await userEvent.click(await screen.findByRole('tab', { name: /Apartments/ }));
     expect(await screen.findByText(/No apartment data yet/)).toBeInTheDocument();
     expect(screen.queryByText('Occupied')).not.toBeInTheDocument();
   });

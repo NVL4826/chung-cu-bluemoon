@@ -129,14 +129,18 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     expect(await screen.findByText('Tran Van B')).toBeTruthy();
     expect(screen.getByText(/3\.000\.000|3000000/)).toBeTruthy();
 
+    // UX-5 (Mẫu D): tổng hợp theo loại phí + đếm hộ ở tab By fee type.
+    await user.click(screen.getByRole('tab', { name: /By fee type/ }));
     await user.click(screen.getByRole('button', { name: 'Run type summary' }));
     expect(nv07StatisticsService.typeSummary).toHaveBeenCalledWith(7);
     expect((await screen.findAllByText('Parking fee')).length).toBeGreaterThan(0);
 
-    await user.type(screen.getByLabelText('Counts cutoff date'), '2026-12-14');
+    // Ô ngày chốt là DatePicker hiển thị MM/DD/YYYY.
+    await user.type(await screen.findByLabelText('Counts cutoff date'), '12/14/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Run household counts' }));
     expect(nv07StatisticsService.householdCounts).toHaveBeenCalledWith(7, '2026-12-14');
 
+    await user.click(screen.getByRole('tab', { name: /Overdue/ }));
     await user.click(screen.getByLabelText('Overdue only'));
     await user.click(screen.getByRole('button', { name: 'List overdue households' }));
     expect(nv07StatisticsService.overdueHouseholds).toHaveBeenCalledWith(
@@ -148,6 +152,7 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     const user = userEvent.setup();
     render(<Nv07StatisticsPage />);
 
+    await user.click(screen.getByRole('tab', { name: /Donations/ }));
     await user.click(screen.getByRole('button', { name: 'Load donation campaigns' }));
     expect(await screen.findByText('Tet gifts 2026')).toBeTruthy();
 
@@ -160,6 +165,7 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     const user = userEvent.setup();
     render(<Nv07StatisticsPage />);
 
+    await user.click(screen.getByRole('tab', { name: /Parking/ }));
     await user.click(screen.getByRole('button', { name: 'Run parking statistics' }));
     expect(nv07StatisticsService.parkingStats).toHaveBeenCalled();
     expect((await screen.findAllByText('MOTORBIKE')).length).toBeGreaterThan(0);

@@ -12,9 +12,11 @@ import type {
 } from '../types/domain';
 
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Table, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Input, Typography, Table, Tabs, Checkbox } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 export function householdStatusLabel(status: HouseholdAggregateStatus): string {
@@ -132,12 +134,20 @@ export default function HouseholdPaymentStatusPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Household payment status by fee batch</Typography.Title>
+      <PageHeader
+        title="Household payment status by fee batch"
+        extra={
+          <Field label="Fee batch">
+            <AppSelect value={batchId || undefined} placeholder="Select fee batch" onChange={(e) => setBatchId(Number(e.target.value))}>
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}{b.period ? ` (${b.period})` : ''} — {b.status}
+                </option>
+              ))}
+            </AppSelect>
+          </Field>
+        }
+      />
       {error && <Alert
         type='error'
         showIcon
@@ -149,21 +159,19 @@ export default function HouseholdPaymentStatusPage() {
       <Card style={{
         marginBottom: 18
       }}>
+        <Tabs
+          defaultActiveKey="status"
+          items={[
+            {
+              key: 'status', label: 'Payment status',
+              children: (
+                <>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Fee batch">
-            <AppSelect value={batchId} onChange={(e) => setBatchId(Number(e.target.value))}>
-              {batches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}{b.period ? ` (${b.period})` : ''} — {b.status}
-                </option>
-              ))}
-            </AppSelect>
-          </Field>
           <Field label="Household (apartment / head of household)">
             <Input
               placeholder="101 or Nguyen Van A"
@@ -181,30 +189,6 @@ export default function HouseholdPaymentStatusPage() {
           </Field>
           <Button onClick={() => void loadStatus()} htmlType='button' type='primary'>Search</Button>
         </div>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Cutoff date (ngày chốt)">
-            <Input type="date" value={cutoffDate} onChange={(e) => setCutoffDate(e.target.value)} />
-          </Field>
-          <Checkbox checked={overdueScope} onChange={(e) => setOverdueScope(e.target.checked)}>
-            Judge overdue as at cutoff date
-          </Checkbox>
-          <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>Load household counts</Button>
-        </div>
-        {counts && (
-          <p>
-            As at {counts.cutoffDate ?? cutoffDate ?? 'today'}: households{' '}
-            {counts.totalHouseholds ?? '—'} · paid in full{' '}
-            {counts.paidAll ?? '—'} · unpaid{' '}
-            {counts.unpaidAll ?? '—'} · unpaid overdue{' '}
-            {counts.unpaidOverdue ?? '—'} · unpaid not yet overdue{' '}
-            {counts.unpaidNotOverdue ?? '—'}
-          </p>
-        )}
         {viewedAt && <Typography.Text type='secondary'>Data as at {viewedAt}</Typography.Text>}
 
         <ResourceTable
@@ -227,6 +211,42 @@ export default function HouseholdPaymentStatusPage() {
               View
             </Button>
           )}
+        />
+                </>
+              ),
+            },
+            {
+              key: 'counts', label: 'Household counts',
+              children: (
+                <>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+          gap: 12,
+          alignItems: 'end'
+        }}>
+          <Field label="Cutoff date (ngày chốt)">
+            <AppDatePicker value={cutoffDate} onChange={(e) => setCutoffDate(e.target.value)} />
+          </Field>
+          <Checkbox checked={overdueScope} onChange={(e) => setOverdueScope(e.target.checked)}>
+            Judge overdue as at cutoff date
+          </Checkbox>
+          <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>Load household counts</Button>
+        </div>
+        {counts && (
+          <p>
+            As at {counts.cutoffDate ?? cutoffDate ?? 'today'}: households{' '}
+            {counts.totalHouseholds ?? '—'} · paid in full{' '}
+            {counts.paidAll ?? '—'} · unpaid{' '}
+            {counts.unpaidAll ?? '—'} · unpaid overdue{' '}
+            {counts.unpaidOverdue ?? '—'} · unpaid not yet overdue{' '}
+            {counts.unpaidNotOverdue ?? '—'}
+          </p>
+        )}
+                </>
+              ),
+            },
+          ]}
         />
       </Card>
 

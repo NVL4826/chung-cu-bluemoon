@@ -29,6 +29,8 @@ describe('HouseholdPaymentStatusPage overdue cutoff (UC059)', () => {
     const user = userEvent.setup();
     render(<HouseholdPaymentStatusPage />);
 
+    // UX-5 (Mẫu D): đếm hộ theo ngày chốt ở tab Household counts.
+    await user.click(screen.getByRole('tab', { name: /Household counts/ }));
     const overdueToggle = await screen.findByLabelText(/Judge overdue as at cutoff date/);
     await user.click(overdueToggle);
     await user.click(screen.getByRole('button', { name: 'Load household counts' }));
@@ -41,8 +43,10 @@ describe('HouseholdPaymentStatusPage overdue cutoff (UC059)', () => {
     const user = userEvent.setup();
     render(<HouseholdPaymentStatusPage />);
 
+    await user.click(screen.getByRole('tab', { name: /Household counts/ }));
     const cutoff = await screen.findByLabelText(/Cutoff date/);
-    await user.type(cutoff, '2026-12-14');
+    // Ô ngày chốt là DatePicker hiển thị MM/DD/YYYY.
+    await user.type(cutoff, '12/14/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Load household counts' }));
 
     expect(await screen.findByText(/unpaid overdue 1/)).toBeTruthy();
