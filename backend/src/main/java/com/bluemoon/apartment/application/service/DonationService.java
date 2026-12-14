@@ -64,6 +64,25 @@ public class DonationService {
         this.payments = payments;
     }
 
+
+    /** UC044: kèm mã ghi nhận nộp hiệu lực gần nhất để hủy ghi nhận tiền mặt sai (DG-09). */
+    private DonationResponse respond(Donation donation) {
+        var response = ResponseMappers.toDonationResponse(donation);
+        if (payments == null) return response;
+        Integer paymentId = payments.findAllByDonationId(donation.getId()).stream()
+                .filter(p -> p.getStatus() == com.bluemoon.apartment.domain.vocabulary.PaymentStatus.EFFECTIVE)
+                .max(java.util.Comparator.comparing(
+                        com.bluemoon.apartment.domain.entity.PaymentRecord::getRecordedAt,
+                        java.util.Comparator.nullsLast(java.time.LocalDateTime::compareTo)))
+                .map(p -> p.getId())
+                .orElse(null);
+        if (paymentId == null) return response;
+        return new DonationResponse(response.id(), response.householdId(), response.householdCode(),
+                response.apartmentNumber(), response.donationCampaignId(), response.campaignName(),
+                response.amount(), response.donationDate(), response.createdBy(), response.createdAt(),
+                response.registrationStatus(), response.version(), paymentId);
+    }
+
     public DonationResponse create(DonationRequest request) {
         Household household = households.findById(request.householdId())
                 .orElseThrow(() -> new EntityNotFoundException("Household not found with id: " + request.householdId()));
@@ -82,19 +101,19 @@ public class DonationService {
                 .createdBy(CurrentUser.currentUsername())
                 .build());
         history.recordAction("Donation", saved.getId(), "CREATE");
-        return ResponseMappers.toDonationResponse(saved);
+        return respond(saved);
     }
 
     @Transactional(readOnly = true)
     public DonationResponse getById(Integer id) {
         return donations.findById(id)
-                .map(ResponseMappers::toDonationResponse)
+                .map(this::respond)
                 .orElseThrow(() -> new EntityNotFoundException("Donation not found with id: " + id));
     }
 
     @Transactional(readOnly = true)
     public Page<DonationResponse> listAll(Pageable pageable) {
-        return donations.findAll(pageable).map(ResponseMappers::toDonationResponse);
+        return donations.findAll(pageable).map(this::respond);
     }
 
     @Transactional(readOnly = true)
@@ -103,7 +122,7 @@ public class DonationService {
             throw new EntityNotFoundException("Household not found with id: " + householdId);
         }
         return donations.findAllByHouseholdId(householdId).stream()
-                .map(ResponseMappers::toDonationResponse).toList();
+                .map(this::respond).toList();
     }
 
     @Transactional(readOnly = true)
@@ -112,7 +131,7 @@ public class DonationService {
             throw new EntityNotFoundException("Donation campaign not found with id: " + campaignId);
         }
         return donations.findAllByDonationCampaignId(campaignId).stream()
-                .map(ResponseMappers::toDonationResponse).toList();
+                .map(this::respond).toList();
     }
 
     /**
@@ -159,7 +178,7 @@ public class DonationService {
         history.recordAction("Donation", saved.getId(), "REGISTER",
                 "registrationStatus: -> " + saved.getRegistrationStatus()
                         + "; amount: -> " + saved.getAmount() + "; campaign: -> " + campaignId);
-        return ResponseMappers.toDonationResponse(saved);
+        return respond(saved);
     }
 
     /**
@@ -183,7 +202,7 @@ public class DonationService {
                                 (Donation d) -> d.getHousehold() == null || d.getHousehold().getApartmentNumber() == null
                                         ? "" : d.getHousehold().getApartmentNumber(), String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(d -> d.getCreatedAt() == null ? java.time.LocalDateTime.MIN : d.getCreatedAt()))
-                .map(ResponseMappers::toDonationResponse)
+                .map(this::respond)
                 .toList();
     }
 
@@ -217,7 +236,7 @@ public class DonationService {
                             + "; donationId: -> " + saved.getId());
         }
         history.recordAction("Donation", saved.getId(), "PAY");
-        return ResponseMappers.toDonationResponse(saved);
+        return respond(saved);
     }
 
     /** UC043: hủy đăng ký chỉ khi đợt còn mở trong thời gian và không có QR chưa kết thúc. */
@@ -228,7 +247,7 @@ public class DonationService {
         Donation saved = donations.save(donation);
         history.recordAction("Donation", saved.getId(), "CANCEL_REGISTRATION",
                 "registrationStatus: REGISTERED -> CANCELLED; amount: " + saved.getAmount());
-        return ResponseMappers.toDonationResponse(saved);
+        return respond(saved);
     }
 
     /** Cư dân hủy đăng ký của chính hộ mình (UC043). */
@@ -336,7 +355,7 @@ public class DonationService {
         history.recordAction("Donation", saved.getId(), "UPDATE",
                 "amount: " + oldAmount + " -> " + saved.getAmount()
                         + "; donationDate: " + oldDate + " -> " + saved.getDonationDate());
-        return ResponseMappers.toDonationResponse(saved);
+        return respond(saved);
     }
 
     private DonationResponse updateAmount(Donation donation, Long amountVnd) {
@@ -352,7 +371,7 @@ public class DonationService {
         Donation saved = donations.save(donation);
         history.recordAction("Donation", saved.getId(), "UPDATE_REGISTRATION",
                 "amount: " + oldAmount + " -> " + saved.getAmount());
-        return ResponseMappers.toDonationResponse(saved);
+        return respond(saved);
     }
 
     public void delete(Integer id) {

@@ -64,6 +64,7 @@ describe('DonationTypePage (FE-4, UC029-031)', () => {
     render(<DonationTypePage />);
 
     await user.click(await screen.findByRole('button', { name: 'Stop applying' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm stop applying' }));
 
     await waitFor(() => expect(donationTypeService.stopApplying).toHaveBeenCalledWith(3));
   });

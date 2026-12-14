@@ -2,41 +2,60 @@ import { useCallback, useEffect, useState } from 'react';
 import { donationTypeService, type DonationTypeDetail } from '../services/donation.service';
 import { errorMessage } from '../services/api';
 import type { DonationType } from '../types/domain';
+import AppSelect from '../components/AppSelect';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
-import { Alert, Button, Card, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
+import { formatDateDmy } from '../i18n/labels';
+import { Alert, Button, Card, Descriptions, Drawer, Flex, Form, Input, Modal, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
 export default function DonationTypePage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const DT = t.pages.donationTypes;
   const [items, setItems] = useState<DonationType[]>([]);
   const [keyword, setKeyword] = useState('');
-  const [activeOnly, setActiveOnly] = useState(false);
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const [activeFilter, setActiveFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
   const [detail, setDetail] = useState<DonationTypeDetail | null>(null);
-  const [, setForm] = useState({ name: '', description: '' });
-  const [antdForm] = Form.useForm();
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [stopTarget, setStopTarget] = useState<DonationType | null>(null);
+  const [stopBusy, setStopBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [antdForm] = Form.useForm<{ name: string; description?: string }>();
+
+  const campaignStatusLabel = (v: string | null | undefined): string => {
+    const C = t.pages.donationCampaigns;
+    const map: Record<string, string> = {
+      OPEN: C.codeOpen, CLOSED: C.codeClosed, DRAFT: C.codeDraft, DRAFT_CANCELLED: C.codeDraftCancelled ?? C.codeDraft,
+    };
+    return v ? (map[v] ?? `${t.common.unknown} (${v})`) : '';
+  };
 
   const reload = useCallback(async () => {
     setError(null);
     try {
       setItems(await donationTypeService.list({
-        ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
-        ...(activeOnly ? { active: true } : {}),
+        ...(appliedKeyword.trim() ? { keyword: appliedKeyword.trim() } : {}),
+        ...(activeFilter !== '' ? { active: activeFilter === 'true' } : {}),
       }));
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [keyword, activeOnly]);
+  }, [appliedKeyword, activeFilter]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setAppliedKeyword(keyword), 400);
+    return () => clearTimeout(timer);
+  }, [keyword]);
 
   async function onFinish(values: { name: string; description?: string }) {
     setError(null);
@@ -49,14 +68,13 @@ export default function DonationTypePage() {
       };
       if (editingId === null) {
         await donationTypeService.create(payload);
-        setSuccess(t.pages.donationTypes.created);
+        setSuccess(DT.created);
       } else {
         await donationTypeService.update(editingId, payload);
-        setSuccess(t.pages.donationTypes.updatedMsg);
+        setSuccess(DT.updatedMsg);
       }
       setEditingId(null);
       setEditingVersion(undefined);
-      setForm({ name: '', description: '' });
       antdForm.resetFields();
       setFormOpen(false);
       await reload();
@@ -65,15 +83,19 @@ export default function DonationTypePage() {
     }
   }
 
-  async function onStopApplying(id: number) {
+  async function confirmStop() {
+    if (!stopTarget) return;
+    setStopBusy(true);
     setError(null);
-    setSuccess(null);
     try {
-      await donationTypeService.stopApplying(id);
-      setSuccess(t.pages.donationTypes.stopped);
+      await donationTypeService.stopApplying(stopTarget.id);
+      setSuccess(DT.stopped);
+      setStopTarget(null);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setStopBusy(false);
     }
   }
 
@@ -81,6 +103,7 @@ export default function DonationTypePage() {
     setError(null);
     try {
       setDetail(await donationTypeService.getDetail(id));
+      setDetailOpen(true);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -89,7 +112,6 @@ export default function DonationTypePage() {
   function openCreate() {
     setEditingId(null);
     setEditingVersion(undefined);
-    setForm({ name: '', description: '' });
     antdForm.resetFields();
     setFormOpen(true);
   }
@@ -97,7 +119,6 @@ export default function DonationTypePage() {
   function closeForm() {
     setEditingId(null);
     setEditingVersion(undefined);
-    setForm({ name: '', description: '' });
     antdForm.resetFields();
     setFormOpen(false);
   }
@@ -108,67 +129,52 @@ export default function DonationTypePage() {
         title={t.menu.donationTypes}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            {t.pages.donationTypes.newType}
+            {DT.newType}
           </Button>
         }
       />
-      {error && !formOpen && <Alert
-        type='error'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={error}></Alert>}
-      {success && <Alert
-        type='success'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={success}></Alert>}
+      {error && !formOpen && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
 
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          flexWrap: 'wrap'
-        }}>
-          <Input aria-label={t.pages.donationTypes.searchKeyword} placeholder={t.pages.donationTypes.searchKeyword} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-          <Checkbox checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)}>{t.pages.donationTypes.activeOnly}
-                      </Checkbox>
-        </div>
+      <Card style={{ marginBottom: 18 }}>
+        <Flex gap={10} align="flex-end" wrap="wrap">
+          <div style={{ minWidth: 200 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{DT.searchKeyword}</Typography.Text>
+            <Input aria-label={DT.searchKeyword} placeholder={DT.searchKeyword} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          </div>
+          <div style={{ minWidth: 180 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{DT.applying}</Typography.Text>
+            <AppSelect aria-label={DT.applying} value={activeFilter} onChange={(e) => setActiveFilter(e.target.value)}>
+              <option value="">{DT.filterAll}</option>
+              <option value="true">{DT.filterActive}</option>
+              <option value="false">{DT.filterStopped}</option>
+            </AppSelect>
+          </div>
+        </Flex>
       </Card>
 
-      <Card style={{
-        marginBottom: 18
-      }}>
+      <Card style={{ marginBottom: 18 }}>
         <ResourceTable
           columns={[
             { key: 'name', label: t.common.name },
             { key: 'description', label: t.common.description, render: (r) => r.description ?? '' },
-            { key: 'active', label: t.pages.donationTypes.applying, render: (r) => (r.active ? t.common.yes : t.common.no) },
-            { key: 'updatedAt', label: t.pages.donationTypes.updated, render: (r) => r.updatedAt ?? '' },
+            { key: 'active', label: DT.applying, render: (r) => (r.active ? t.pages.fees.statusActiveWord : t.pages.fees.statusStoppedWord) },
+            { key: 'updatedAt', label: DT.updated, render: (r) => formatDateDmy(r.updatedAt, locale) },
           ]}
           rows={items}
           onEdit={(row) => {
             setEditingId(row.id);
             setEditingVersion(row.version);
-            setForm({ name: row.name, description: row.description ?? '' });
             antdForm.setFieldsValue({ name: row.name, description: row.description ?? '' });
             setFormOpen(true);
           }}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onDetail(row.id)} htmlType='button' size='small'>{t.pages.donationTypes.details}</Button>
+              <Button onClick={() => void onDetail(row.id)} htmlType="button" size="small">{DT.details}</Button>
               {row.active ? (
-                <Button
-                  onClick={() => void onStopApplying(row.id)}
-                  htmlType='button'
-                  size='small'
-                  danger>{t.pages.donationTypes.stopApplying}</Button>
+                <Button onClick={() => setStopTarget(row)} htmlType="button" size="small" danger type="text">
+                  {DT.stopApplying}
+                </Button>
               ) : null}
             </>
           )}
@@ -176,60 +182,78 @@ export default function DonationTypePage() {
       </Card>
 
       <Drawer
-        title={editingId === null ? t.pages.donationTypes.createTitle : t.pages.donationTypes.editTitle}
+        title={editingId === null ? DT.createTitle : DT.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
-            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
+            <Button onClick={closeForm} htmlType="button">{t.common.cancel}</Button>
+            <Button type="primary" onClick={() => antdForm.submit()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
-        {error && <Alert
-          type='error'
-          showIcon
-          style={{
-            marginBottom: 14
-          }}
-          title={error}></Alert>}
+        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
         <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)}>
           <Form.Item label={t.common.name} name="name" rules={[{ required: true, message: t.common.name }]}>
             <Input maxLength={100} />
           </Form.Item>
           <Form.Item label={t.common.description} name="description">
-            <Input maxLength={500} />
+            <Input.TextArea rows={4} maxLength={500} />
           </Form.Item>
         </Form>
       </Drawer>
 
-      {detail && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>{t.pages.donationTypes.detailTitle.replace('{name}', detail.donationType.name)}</Typography.Title>
-          <p>
-            {detail.donationType.description ?? '—'} · {t.pages.donationTypes.applying}:{' '}
-            {detail.donationType.active ? t.common.yes : t.common.no}
-          </p>
-          <ResourceTable
-            pagination={false}
-            columns={[
-              { key: 'name', label: t.pages.donationTypes.campaign },
-              { key: 'startDate', label: t.pages.donationTypes.start },
-              { key: 'endDate', label: t.pages.donationTypes.end, render: (r) => r.endDate ?? '' },
-              { key: 'status', label: t.common.status, render: (r) => r.status ?? '' },
-            ]}
-            rows={detail.campaigns}
-          />
-        </Card>
-      )}
+      <Drawer
+        title={detail ? DT.detailTitle.replace('{name}', detail.donationType.name) : DT.detailTitle.replace('{name}', '')}
+        placement="right"
+        size={720}
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        destroyOnHidden
+      >
+        {detail && (
+          <>
+            <Descriptions bordered column={1} size="small" style={{ marginBottom: 16 }}>
+              <Descriptions.Item label={t.common.name}>{detail.donationType.name}</Descriptions.Item>
+              <Descriptions.Item label={t.common.description}>{detail.donationType.description ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label={DT.applying}>
+                {detail.donationType.active ? t.pages.fees.statusActiveWord : t.pages.fees.statusStoppedWord}
+              </Descriptions.Item>
+              <Descriptions.Item label={DT.createdAtWord}>{formatDateDmy(detail.donationType.createdAt, locale) || '—'}</Descriptions.Item>
+              <Descriptions.Item label={DT.updated}>{formatDateDmy(detail.donationType.updatedAt, locale) || '—'}</Descriptions.Item>
+            </Descriptions>
+            <Typography.Title level={4}>{DT.campaign}</Typography.Title>
+            <ResourceTable
+              pagination={false}
+              columns={[
+                { key: 'name', label: DT.campaign },
+                { key: 'startDate', label: DT.start, render: (r) => formatDateDmy(r.startDate, locale) },
+                { key: 'endDate', label: DT.end, render: (r) => formatDateDmy(r.endDate, locale) },
+                { key: 'status', label: t.common.status, render: (r) => campaignStatusLabel(r.status) },
+              ]}
+              rows={detail.campaigns}
+            />
+          </>
+        )}
+      </Drawer>
+
+      <Modal
+        open={stopTarget !== null}
+        title={DT.stopTitle}
+        onCancel={() => setStopTarget(null)}
+        footer={null}
+        destroyOnHidden
+      >
+        <Typography.Text style={{ display: 'block', marginBottom: 16 }}>
+          {stopTarget ? DT.stopBody.replace('{name}', stopTarget.name) : DT.stopTitle}
+        </Typography.Text>
+        <Flex gap={8}>
+          <Button danger type="primary" loading={stopBusy} disabled={stopBusy} onClick={() => void confirmStop()}>{DT.stopConfirm}</Button>
+          <Button onClick={() => setStopTarget(null)} htmlType="button">{t.common.cancel}</Button>
+        </Flex>
+      </Modal>
     </div>
   );
 }

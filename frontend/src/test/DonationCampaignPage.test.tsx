@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickByLabel } from './selectHelper';
 import DonationCampaignPage from '../pages/DonationCampaignPage';
-import { donationCampaignService, donationTypeService } from '../services/donation.service';
+import { donationCampaignService, donationService, donationTypeService } from '../services/donation.service';
 
 vi.mock('../services/donation.service', () => ({
   donationCampaignService: {
@@ -11,6 +11,7 @@ vi.mock('../services/donation.service', () => ({
     open: vi.fn(), close: vi.fn(), cancelDraft: vi.fn(),
   },
   donationTypeService: { listActive: vi.fn() },
+  donationService: { listAll: vi.fn() },
 }));
 
 describe('DonationCampaignPage (FE-1, UC037)', () => {
@@ -23,6 +24,7 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
     vi.clearAllMocks();
     vi.mocked(donationTypeService.listActive).mockResolvedValue(types as never);
     vi.mocked(donationCampaignService.listAll).mockResolvedValue([]);
+    vi.mocked(donationService.listAll).mockResolvedValue([] as never);
     vi.mocked(donationCampaignService.create).mockResolvedValue({} as never);
     vi.mocked(donationCampaignService.update).mockResolvedValue({} as never);
     vi.mocked(donationCampaignService.open).mockResolvedValue({} as never);
@@ -36,10 +38,13 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
 
     // UX-6: form tạo chiến dịch nằm trong Drawer; Start date là DatePicker hiển thị MM/DD/YYYY.
     await user.click(await screen.findByRole('button', { name: /New campaign/ }));
-    await user.type(await screen.findByLabelText('Name'), 'Tet campaign');
-    await user.type(screen.getByLabelText('Description'), 'For residents');
-    await user.type(await screen.findByLabelText('Start date'), '01/01/2026{enter}');
-    await pickByLabel(user, 'Donation type', 'School books');
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(await dialog.findByLabelText('Name'), 'Tet campaign');
+    await user.type(dialog.getByLabelText('Description'), 'For residents');
+    await user.type(await dialog.findByLabelText('Start date'), '01/01/2026{enter}');
+    const endInput = await dialog.findByLabelText('End date');
+    await user.type(endInput, '02/01/2026{enter}');
+    await pickByLabel(user, 'Donation type', 'School books', dialog);
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(donationCampaignService.create).toHaveBeenCalledWith(
@@ -59,7 +64,7 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     // AntD Select hiển thị label của option đã chọn (combobox input không chứa value)
-    expect(screen.getByLabelText('Donation type').closest('.ant-select')?.textContent).toContain('School books');
+    expect(within(await screen.findByRole('dialog')).getByLabelText('Donation type').closest('.ant-select')?.textContent).toContain('School books');
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(donationCampaignService.update).toHaveBeenCalledWith(

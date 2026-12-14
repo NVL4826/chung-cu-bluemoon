@@ -1040,6 +1040,7 @@ export interface Donation {
   version?: number;
   createdBy?: string;
   createdAt?: string;
+  paymentRecordId?: number | null;
 }
 
 export interface HistoryRecord {

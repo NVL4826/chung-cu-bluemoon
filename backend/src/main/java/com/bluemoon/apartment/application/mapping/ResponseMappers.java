@@ -59,7 +59,8 @@ public final class ResponseMappers {
                 donation.getCreatedBy(),
                 donation.getCreatedAt(),
                 donation.getRegistrationStatus(),
-                donation.getVersion());
+                donation.getVersion(),
+                null);
     }
 
     public static FeeCollectionResponse toFeeCollectionResponse(FeeCollection feeCollection) {

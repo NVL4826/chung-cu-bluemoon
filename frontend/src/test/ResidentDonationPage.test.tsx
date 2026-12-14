@@ -46,23 +46,23 @@ describe('ResidentDonationPage (UC043 resident channel)', () => {
 
   it('registers with amount confirmation, then edits the amount sending the known version', async () => {
     const user = userEvent.setup();
+    vi.mocked(residentDonationService.status).mockReset()
+      .mockResolvedValueOnce(notRegistered as never)
+      .mockResolvedValue({
+        ...notRegistered, status: 'REGISTERED', donationId: 21, amount: 300000,
+      } as never);
     render(<ResidentDonationPage />);
 
-    expect(await screen.findByText('Tet gifts 2026')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Load registration status' }));
+    expect((await screen.findAllByText('Tet gifts 2026')).length).toBeGreaterThan(0);
+    // UC043: chọn đợt là trạng thái tự hiển thị, không có nút tải thủ công.
+    expect(await screen.findByText('Not registered')).toBeTruthy();
     expect(residentDonationService.status).toHaveBeenCalledWith(9);
-    expect(await screen.findByText(/NOT_REGISTERED|not registered/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Load registration status' })).toBeNull();
 
     await user.type(screen.getByLabelText('Your donation amount'), '300000');
     await user.click(screen.getByLabelText(/confirm the amount/));
     await user.click(screen.getByRole('button', { name: 'Register donation' }));
     expect(residentDonationService.register).toHaveBeenCalledWith(9, 300000);
-
-    vi.mocked(residentDonationService.status).mockResolvedValue({
-      ...notRegistered, status: 'REGISTERED', donationId: 21, amount: 300000,
-    } as never);
-    await user.click(screen.getByRole('button', { name: 'Load registration status' }));
-    await screen.findByText(/REGISTERED/);
 
     const amount = screen.getByLabelText('Your donation amount');
     await user.clear(amount);
@@ -79,9 +79,8 @@ describe('ResidentDonationPage (UC043 resident channel)', () => {
     const user = userEvent.setup();
     render(<ResidentDonationPage />);
 
-    await screen.findByText('Tet gifts 2026');
-    await user.click(screen.getByRole('button', { name: 'Load registration status' }));
-    await screen.findByText(/REGISTERED/);
+    await screen.findAllByText('Tet gifts 2026');
+    await screen.findByText(/Registered/);
 
     await user.click(screen.getByRole('button', { name: 'Cancel registration' }));
     // UX-6: huỷ đăng ký phải xác nhận qua Modal.

@@ -79,11 +79,11 @@ export const donationTypeService = {
 };
 
 export const donationCampaignService = {
-  list: (page = 0, size = 20) =>
-    unwrap<Page<DonationCampaign>>(api.get('/donation-campaigns', { params: { page, size } })),
+  list: (page = 0, size = 20, params?: { name?: string; donationTypeId?: number; status?: string; startFrom?: string; startTo?: string }) =>
+    unwrap<Page<DonationCampaign>>(api.get('/donation-campaigns', { params: { page, size, ...params } })),
   listActive: () => unwrap<DonationCampaign[]>(api.get('/donation-campaigns/active')),
-  listAll: (): Promise<DonationCampaign[]> =>
-    fetchAllPages<DonationCampaign>((page, size) => donationCampaignService.list(page, size)),
+  listAll: (params?: { name?: string; donationTypeId?: number; status?: string; startFrom?: string; startTo?: string }): Promise<DonationCampaign[]> =>
+    fetchAllPages<DonationCampaign>((page, size) => donationCampaignService.list(page, size, params)),
   create: (data: DonationCampaignRequest) =>
     unwrap<DonationCampaign>(api.post('/donation-campaigns', data)),
   update: (id: number, data: DonationCampaignRequest) =>
