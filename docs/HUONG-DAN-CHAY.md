@@ -40,7 +40,7 @@ docker compose version
 | `MYSQL_ROOT_PASSWORD` | Mật khẩu root MySQL trong compose | Deploy |
 | `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_EMAIL` | Tạo tài khoản `SUPER_ADMIN` ở lần khởi động đầu khi DB chưa có root nào; mật khẩu bị bắt buộc đổi ở lần đăng nhập đầu và phải đạt chính sách mật khẩu (≥ 15 ký tự). Đặt thiếu/sai một trong ba giá trị khi chưa có root sẽ khiến backend dừng khởi động với thông báo nêu đúng biến. Để trống cả ba khi DB đã có root | Lần đầu |
 | `DB_NAME`, `DB_PORT`, `HTTP_PORT` | Tên database / cổng MySQL (loopback) / cổng HTTP của frontend | Không |
-| `CORS_ALLOWED_ORIGINS` | Origin được gọi cross-origin tới API (phân tách bằng dấu phẩy). Deploy thường để trống vì đã cùng origin qua nginx | Không |
+| `CORS_ALLOWED_ORIGINS` | Origin được gọi tới API (phân tách bằng dấu phẩy). Để trống: backend cho phép mọi origin (fallback cho deploy same-origin qua nginx; khai tường minh để thu hẹp) | Không |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Gửi mail; để trống để tắt | Không |
 | `JWT_EXPIRATION_MS`, `JAVA_OPTS` | Hạn token (ms) / tuỳ chọn JVM backend | Không |
 
