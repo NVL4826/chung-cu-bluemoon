@@ -1,0 +1,78 @@
+package com.bluemoon.apartment.api.controller;
+
+import com.bluemoon.apartment.api.request.CreateComplaintRequest;
+import com.bluemoon.apartment.api.request.ProcessComplaintRequest;
+import com.bluemoon.apartment.api.response.ApiResponse;
+import com.bluemoon.apartment.api.response.ComplaintResponse;
+import com.bluemoon.apartment.application.service.ComplaintService;
+import com.bluemoon.apartment.domain.vocabulary.ComplaintStatus;
+import com.bluemoon.apartment.domain.vocabulary.ComplaintType;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/** SRS NV06/UC054-056: cư dân gửi/xem của hộ mình; Ban quản trị tra cứu, tiếp nhận và xử lý. */
+@RestController
+@RequestMapping("/api/v1/complaints")
+public class ComplaintController {
+    private final ComplaintService complaints;
+
+    public ComplaintController(ComplaintService complaints) {
+        this.complaints = complaints;
+    }
+
+    @PostMapping
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<ComplaintResponse>> submit(
+            @Valid @RequestBody CreateComplaintRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.submit(request)));
+    }
+
+    @GetMapping("/my")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<List<ComplaintResponse>>> listForResident() {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.listForResident()));
+    }
+
+    @GetMapping("/my/{id}")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<ComplaintResponse>> getForResident(@PathVariable Integer id) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.getForResident(id)));
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<ComplaintResponse>>> listForAdmin(
+            @RequestParam(required = false) ComplaintStatus status,
+            @RequestParam(required = false) ComplaintType type) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.listForAdmin(status, type)));
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<ComplaintResponse>> getForAdmin(@PathVariable Integer id) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.getForAdmin(id)));
+    }
+
+    @PostMapping("/{id}/receive")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<ComplaintResponse>> receive(@PathVariable Integer id) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.receive(id)));
+    }
+
+    @PostMapping("/{id}/process")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<ComplaintResponse>> process(@PathVariable Integer id,
+                                                                  @Valid @RequestBody ProcessComplaintRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(complaints.process(id, request)));
+    }
+}

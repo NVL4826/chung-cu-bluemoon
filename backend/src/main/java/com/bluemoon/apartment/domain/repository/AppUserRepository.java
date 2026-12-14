@@ -24,4 +24,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, String> {
 
     List<AppUser> findAllByUsernameContainingOrNameContainingOrEmailContaining(
             String username, String name, String email);
+
+    List<AppUser> findAllByStatus(AccountStatus status);
+
+    List<AppUser> findAllByResidentHouseholdIdAndStatus(Integer householdId, AccountStatus status);
 }

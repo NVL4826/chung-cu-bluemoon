@@ -9,16 +9,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class VehiclePendingCleanup {
     private final VehicleService vehicles;
+    private final NotificationService notifications;
 
-    public VehiclePendingCleanup(VehicleService vehicles) {
+    public VehiclePendingCleanup(VehicleService vehicles, NotificationService notifications) {
         this.vehicles = vehicles;
+        this.notifications = notifications;
     }
 
     @Scheduled(cron = "0 0 2 * * *")
     public void cleanupExpiredPendingVehicles() {
-        int cancelled = vehicles.autoCancelExpiredPending();
-        if (cancelled > 0) {
-            log.info("Auto-cancelled {} pending vehicle registrations after 30 days", cancelled);
+        var cancelled = vehicles.cancelExpiredPendingVehicles();
+        cancelled.forEach(notifications::notifyVehicleAutoCancelled);
+        if (!cancelled.isEmpty()) {
+            log.info("Auto-cancelled {} pending vehicle registrations after 30 days", cancelled.size());
         }
     }
 }

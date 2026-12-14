@@ -177,8 +177,13 @@ public class VehicleService {
      * cho cư dân được nối ở đợt NV06). Trả số đăng ký đã tự huỷ.
      */
     public int autoCancelExpiredPending() {
+        return cancelExpiredPendingVehicles().size();
+    }
+
+    /** Như {@link #autoCancelExpiredPending()} nhưng trả danh sách để NV06 phát thông báo hệ thống. */
+    public java.util.List<Vehicle> cancelExpiredPendingVehicles() {
         LocalDate cutoff = LocalDate.now().minusDays(30);
-        int cancelled = 0;
+        java.util.List<Vehicle> cancelled = new java.util.ArrayList<>();
         for (Vehicle vehicle : vehicles.findAllByStatus(VehicleStatus.PENDING_VERIFICATION)) {
             if (vehicle.getRegisteredDate() != null && vehicle.getRegisteredDate().isBefore(cutoff)) {
                 vehicle.setParkingSlot(null);
@@ -186,7 +191,7 @@ public class VehicleService {
                         "Automatically cancelled after 30 days awaiting verification");
                 vehicle.setIsActive(false);
                 vehicles.save(vehicle);
-                cancelled++;
+                cancelled.add(vehicle);
             }
         }
         return cancelled;
