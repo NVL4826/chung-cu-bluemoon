@@ -53,7 +53,7 @@ export default function RegisterPage() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Card style={{ width: 'min(420px, 92vw)' }}>
         <Typography.Title level={1} style={{ marginTop: 0 }}>Create account</Typography.Title>
-        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} message={error} />}
+        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
         <Form layout="vertical" onFinish={(values) => void onFinish(values)}>
           <Form.Item label="Username" name="username" rules={required('Username')}>
             <Input autoComplete="username" />

@@ -350,14 +350,14 @@ export default function VehiclePage() {
           style={{
             marginBottom: 14
           }}
-          message={error}></Alert>}
+          title={error}></Alert>}
         {success && <Alert
           type='success'
           showIcon
           style={{
             marginBottom: 14
           }}
-          message={success}></Alert>}
+          title={success}></Alert>}
         {plateWarning && (
           <Alert
             role="alert"
@@ -366,7 +366,7 @@ export default function VehiclePage() {
             style={{
               marginBottom: 14
             }}
-            message={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
+            title={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
                 Continue with this plate
               </Button>{' '}<Button
                 onClick={() => { setPlateWarning(null); setResidentPending(null); }}
@@ -572,14 +572,14 @@ export default function VehiclePage() {
         style={{
           marginBottom: 14
         }}
-        message={error}></Alert>}
+        title={error}></Alert>}
       {success && <Alert
         type='success'
         showIcon
         style={{
           marginBottom: 14
         }}
-        message={success}></Alert>}
+        title={success}></Alert>}
       {plateWarning && (
         <Alert
           role="alert"
@@ -588,7 +588,7 @@ export default function VehiclePage() {
           style={{
             marginBottom: 14
           }}
-          message={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
+          title={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
               Continue with this plate
             </Button>{' '}<Button
               onClick={() => { setPlateWarning(null); setPendingPlateConfirm(null); }}

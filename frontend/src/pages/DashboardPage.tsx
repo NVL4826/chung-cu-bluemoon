@@ -59,7 +59,7 @@ export default function DashboardPage() {
         style={{
           marginBottom: 14
         }}
-        message={error}></Alert>}
+        title={error}></Alert>}
       <Row gutter={[16, 16]}>
         {stats.map((stat) => (
           <Col key={stat.label} xs={24} sm={12} lg={8} xl={6}>

@@ -176,7 +176,7 @@ export default function Nv01StatisticsPage() {
           style={{
             marginBottom: 14
           }}
-          message={residentError}></Alert>}
+          title={residentError}></Alert>}
         {residentView && (
           <>
             <Typography.Text type='secondary'>
@@ -241,7 +241,7 @@ export default function Nv01StatisticsPage() {
           style={{
             marginBottom: 14
           }}
-          message={apartmentError}></Alert>}
+          title={apartmentError}></Alert>}
         {apartmentView && apartmentView.empty && (
           <Typography.Text type='secondary'>No apartment data yet. Add apartments first.</Typography.Text>
         )}

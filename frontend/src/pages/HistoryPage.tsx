@@ -97,7 +97,7 @@ export default function HistoryPage() {
         style={{
           marginBottom: 14
         }}
-        message={error}></Alert>}
+        title={error}></Alert>}
       <Card style={{
         marginBottom: 18
       }}>

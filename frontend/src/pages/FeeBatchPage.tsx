@@ -176,14 +176,14 @@ export default function FeeBatchPage() {
         style={{
           marginBottom: 14
         }}
-        message={error}></Alert>}
+        title={error}></Alert>}
       {success && <Alert
         type='success'
         showIcon
         style={{
           marginBottom: 14
         }}
-        message={success}></Alert>}
+        title={success}></Alert>}
 
       <Card style={{
         marginBottom: 18
@@ -440,7 +440,7 @@ export default function FeeBatchPage() {
               style={{
                 marginBottom: 14
               }}
-              message={preview.conflicts.map((conflict) => <p key={conflict}>{conflict}</p>)}></Alert>
+              title={preview.conflicts.map((conflict) => <p key={conflict}>{conflict}</p>)}></Alert>
           )}
           <Typography.Title
             level={3}

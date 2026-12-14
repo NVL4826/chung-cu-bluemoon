@@ -48,7 +48,7 @@ export default function LoginPage() {
       <Card style={{ width: 'min(380px, 92vw)' }}>
         <Typography.Title level={1} style={{ marginTop: 0 }}>Blue Moon</Typography.Title>
         <Typography.Text type="secondary">{t.auth.signInSubtitle}</Typography.Text>
-        {error && <Alert type="error" showIcon style={{ margin: '12px 0' }} message={error} />}
+        {error && <Alert type="error" showIcon style={{ margin: '12px 0' }} title={error} />}
         <Form layout="vertical" onFinish={(values) => void onFinish(values)} style={{ marginTop: 12 }}>
           <Form.Item label={t.auth.username} name="username" rules={[{ required: true, message: t.auth.username }]}>
             <Input autoComplete="username" />

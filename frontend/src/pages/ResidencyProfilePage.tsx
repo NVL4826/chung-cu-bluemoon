@@ -138,14 +138,14 @@ export default function ResidencyProfilePage() {
         style={{
           marginBottom: 14
         }}
-        message={error}></Alert>}
+        title={error}></Alert>}
       {success && <Alert
         type='success'
         showIcon
         style={{
           marginBottom: 14
         }}
-        message={success}></Alert>}
+        title={success}></Alert>}
 
       <Card style={{
         marginBottom: 18

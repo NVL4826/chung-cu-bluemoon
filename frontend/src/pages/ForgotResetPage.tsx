@@ -48,8 +48,8 @@ export default function ForgotResetPage() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Card style={{ width: 'min(420px, 92vw)' }}>
         <Typography.Title level={1} style={{ marginTop: 0 }}>Reset password</Typography.Title>
-        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} message={error} />}
-        {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} message={success} />}
+        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+        {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
         <Form name="sendCode" layout="vertical" onFinish={(values) => void sendCode(values)}>
           <Form.Item label="Username" name="username" rules={required('Username')}>
             <Input autoComplete="username" onChange={(e) => setUsername(e.target.value)} />

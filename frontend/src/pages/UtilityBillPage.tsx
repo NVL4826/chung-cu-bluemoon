@@ -69,7 +69,7 @@ export default function UtilityBillPage() {
         style={{
           marginBottom: 14
         }}
-        message={error}></Alert>}
+        title={error}></Alert>}
       <Card style={{
         marginBottom: 18
       }}>

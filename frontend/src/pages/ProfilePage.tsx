@@ -117,11 +117,11 @@ export default function ProfilePage() {
           type="warning"
           showIcon
           style={{ marginBottom: 14 }}
-          message={<><strong>{t.profile.restrictedTitle}</strong>{' '}{t.profile.restrictedBody}</>}
+          title={<><strong>{t.profile.restrictedTitle}</strong>{' '}{t.profile.restrictedBody}</>}
         />
       )}
-      {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} message={error} />}
-      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} message={success} />}
+      {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
       {loadNote && <Typography.Text type="secondary">{loadNote}</Typography.Text>}
       {account && (
         <Typography.Text type="secondary">

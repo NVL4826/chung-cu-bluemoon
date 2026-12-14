@@ -210,6 +210,11 @@ Layout/Login), chunk `table` ~192 kB tách riêng, các chunk trang 4–25 kB. C
   (bấm `.ant-select-item-option` theo `title`); assertion hành vi/payload giữ nguyên.
 - Đợt rà soát bổ sung (Modal + Form): chạy lại toàn bộ cổng — frontend 146/146,
   build xanh, backend 296/296 — sau khi chuyển dialog/form ở trên.
+- Kiểm tra bằng Ant Design CLI (`@ant-design/cli` 6.7.4, skill `antd` đã cài trong
+  `frontend/.agents/skills/antd`): `antd lint ./src` phát hiện 57 prop
+  `Alert.message` deprecated ở antd 6 — đã đổi toàn bộ sang `Alert.title`
+  (cùng kiểu `ReactNode`), lint về 0; `antd doctor` 14/14 checks pass
+  (React 19.3 tương thích antd 6.7.4, không trùng lặp bản cài).
 
 ### Giới hạn còn lại (ghi rõ)
 
