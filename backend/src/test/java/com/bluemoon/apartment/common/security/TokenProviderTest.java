@@ -74,4 +74,21 @@ class TokenProviderTest {
                 () -> new TokenProvider("", 1_000));
         assertTrue(ex.getMessage().contains("JWT_SECRET"));
     }
+
+    @Test
+    void secretShorterThan64CharsFailsFastAtStartup() {
+        // HS512 đòi khoá >= 512 bit: secret 63 ký tự phải bị từ chối ngay khi tạo provider
+        // (thay vì khởi động "healthy" rồi vỡ ở lần đăng nhập đầu tiên).
+        String tooShort = "x".repeat(63);
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> new TokenProvider(tooShort, 1_000));
+        assertTrue(ex.getMessage().contains("64"), ex.getMessage());
+    }
+
+    @Test
+    void secretOfExactly64CharsWorks() {
+        TokenProvider provider = new TokenProvider("y".repeat(64), 60_000);
+        String token = provider.createToken("alice", Set.of(UserRole.USER));
+        assertEquals("alice", provider.subjectOf(token));
+    }
 }

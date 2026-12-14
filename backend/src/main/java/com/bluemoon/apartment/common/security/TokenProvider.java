@@ -29,6 +29,15 @@ public class TokenProvider {
             throw new IllegalStateException(
                     "JWT signing key is not configured: set JWT_SECRET (app.jwt.signer-key)");
         }
+        // HS512 (jjwt Jwts.SIG.HS512) đòi khoá >= 512 bit = 64 byte: secret ngắn hơn sẽ qua được
+        // khâu khởi tạo nhưng vỡ ở lần ký token đầu tiên (đăng nhập 500) trong khi healthcheck
+        // cổng vẫn xanh. Chặn ngay từ khởi động với thông báo rõ nguyên nhân.
+        int keyBytes = signerKey.getBytes(StandardCharsets.UTF_8).length;
+        if (keyBytes < 64) {
+            throw new IllegalStateException(
+                    "JWT_SECRET must be at least 64 characters for HS512 signing (configured length: "
+                            + keyBytes + " bytes); generate one with: openssl rand -hex 40");
+        }
         this.signingKey = Keys.hmacShaKeyFor(signerKey.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
     }

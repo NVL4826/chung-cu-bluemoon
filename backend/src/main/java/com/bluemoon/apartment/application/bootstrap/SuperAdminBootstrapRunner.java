@@ -1,5 +1,6 @@
 package com.bluemoon.apartment.application.bootstrap;
 
+import com.bluemoon.apartment.common.security.PasswordPolicy;
 import com.bluemoon.apartment.common.security.UsernameValidator;
 import com.bluemoon.apartment.common.validation.ContactValidator;
 import com.bluemoon.apartment.domain.entity.AppUser;
@@ -16,16 +17,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Bootstrap tài khoản SUPER_ADMIN root lúc khởi động: chỉ tạo khi DB chưa có SUPER_ADMIN nào
- * và đủ biến môi trường BOOTSTRAP_ADMIN_USERNAME / BOOTSTRAP_ADMIN_PASSWORD /
- * BOOTSTRAP_ADMIN_EMAIL. Đã có root thì bỏ qua hoàn toàn — khởi động lại không tạo trùng,
- * không ghi đè mật khẩu. Mật khẩu tạo lần đầu phải đổi ngay (mustChangePassword) nên không
- * áp thêm chính sách độ dài ở đây; giá trị cấu hình sai định dạng thì bỏ qua kèm cảnh báo
- * thay vì làm ứng dụng không khởi động được.
+ * Bootstrap tài khoản SUPER_ADMIN root lúc khởi động (kiểm tra deploy ban đầu, fail-fast như
+ * JWT_SECRET): chỉ tạo khi DB chưa có SUPER_ADMIN nào và đủ ba biến môi trường
+ * BOOTSTRAP_ADMIN_USERNAME / BOOTSTRAP_ADMIN_PASSWORD / BOOTSTRAP_ADMIN_EMAIL hợp lệ.
+ * Đã có root thì bỏ qua hoàn toàn trước mọi kiểm tra env — khởi động lại không tạo trùng,
+ * không ghi đè mật khẩu, kể cả khi env bootstrap đang để rác. Khi chưa có root mà env đặt
+ * một phần, sai định dạng, trùng tài khoản sẵn có hoặc mật khẩu chưa đạt chính sách
+ * (xem {@link PasswordPolicy}) thì dừng khởi động với thông báo nêu đúng biến cần sửa,
+ * thay vì bỏ qua lặng khiến hệ thống không có root để đăng nhập. Không đặt biến nào cả thì
+ * chỉ cảnh báo (ứng dụng vẫn chạy; root có thể được tạo bằng quy trình khác).
  */
 @Component
 public class SuperAdminBootstrapRunner implements ApplicationRunner {
@@ -56,32 +62,65 @@ public class SuperAdminBootstrapRunner implements ApplicationRunner {
             log.info("A SUPER_ADMIN account already exists; bootstrap skipped");
             return;
         }
-        if (isBlank(bootstrapUsername) || isBlank(bootstrapPassword) || isBlank(bootstrapEmail)) {
-            log.info("Bootstrap SUPER_ADMIN env vars are not fully set; bootstrap skipped");
+
+        List<String> missing = new ArrayList<>();
+        if (isBlank(bootstrapUsername)) {
+            missing.add("BOOTSTRAP_ADMIN_USERNAME");
+        }
+        if (isBlank(bootstrapPassword)) {
+            missing.add("BOOTSTRAP_ADMIN_PASSWORD");
+        }
+        if (isBlank(bootstrapEmail)) {
+            missing.add("BOOTSTRAP_ADMIN_EMAIL");
+        }
+        if (missing.size() == 3) {
+            log.warn("No SUPER_ADMIN account exists and BOOTSTRAP_ADMIN_* are not set; "
+                    + "no root account will be created. Set all three to bootstrap the first super admin");
             return;
+        }
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException(
+                    "Incomplete bootstrap configuration: set " + String.join(", ", missing)
+                            + " (all three BOOTSTRAP_ADMIN_* vars are required while no SUPER_ADMIN exists)");
         }
 
         String username;
-        String email;
         try {
             username = UsernameValidator.validate(bootstrapUsername);
-            email = ContactValidator.normalizeEmail(bootstrapEmail);
-            if (email == null) {
-                throw new IllegalArgumentException("BOOTSTRAP_ADMIN_EMAIL is not a valid email");
-            }
         } catch (RuntimeException ex) {
-            log.warn("Bootstrap SUPER_ADMIN not created: invalid configuration ({})", ex.getMessage());
-            return;
+            throw new IllegalStateException("BOOTSTRAP_ADMIN_USERNAME is invalid: " + ex.getMessage(), ex);
         }
-        if (users.existsByUsername(username) || users.existsByEmail(email)) {
-            log.warn("Bootstrap SUPER_ADMIN not created: username or email already in use");
-            return;
+        String email;
+        try {
+            email = ContactValidator.normalizeEmail(bootstrapEmail);
+        } catch (RuntimeException ex) {
+            throw new IllegalStateException("BOOTSTRAP_ADMIN_EMAIL is invalid: " + ex.getMessage(), ex);
+        }
+        if (email == null) {
+            throw new IllegalStateException("BOOTSTRAP_ADMIN_EMAIL is invalid: value is blank");
+        }
+        String validatedPassword;
+        try {
+            validatedPassword = PasswordPolicy.validate(bootstrapPassword, username, "Super Admin");
+        } catch (RuntimeException ex) {
+            throw new IllegalStateException(
+                    "BOOTSTRAP_ADMIN_PASSWORD does not meet the password policy: " + ex.getMessage(), ex);
+        }
+        if (users.existsByUsername(username)) {
+            throw new IllegalStateException(
+                    "BOOTSTRAP_ADMIN_USERNAME is already in use by another account; "
+                            + "fix BOOTSTRAP_ADMIN_* or remove them if that account should become the root");
+        }
+        if (users.existsByEmail(email)) {
+            throw new IllegalStateException(
+                    "BOOTSTRAP_ADMIN_EMAIL is already in use by another account; "
+                            + "fix BOOTSTRAP_ADMIN_* or remove them if that account should become the root");
         }
 
         users.save(AppUser.builder()
                 .id(UUID.randomUUID().toString())
                 .username(username)
-                .password(passwordEncoder.encode(bootstrapPassword))
+                .password(passwordEncoder.encode(validatedPassword))
                 .email(email)
                 .name("Super Admin")
                 .roles(Set.of(UserRole.SUPER_ADMIN))
