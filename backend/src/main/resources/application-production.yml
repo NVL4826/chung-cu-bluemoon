@@ -1,0 +1,16 @@
+# Profile production (Docker Compose đặt SPRING_PROFILES_ACTIVE=production):
+# tắt các bề mặt chỉ dành cho dev, giữ log ở mức INFO.
+spring:
+  jpa:
+    show-sql: false
+  graphql:
+    graphiql:
+      enabled: false
+  h2:
+    console:
+      enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.bluemoon.apartment: INFO

@@ -1,36 +1,67 @@
+# Deploy production bằng Docker Compose: MySQL (volume bền vững) + backend + frontend (nginx).
+# Chuẩn bị: cp .env.example .env rồi điền giá trị thật (xem HUONG-DAN-CHAY.md mục Deploy).
 services:
   mysql:
     image: mysql:8.4
-    container_name: apartment-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: bluemoon_db
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${DB_NAME:-bluemoon_db}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    # Chỉ mở cho máy chủ tự truy cập quản trị khi cần; ứng dụng nối qua mạng nội bộ.
     ports:
-      - "3306:3306"
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 12
+      start_period: 30s
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: apartment-backend
     restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
     environment:
-      DB_URL: jdbc:mysql://mysql:3306/bluemoon_db?createDatabaseIfNotExist=true
+      SPRING_PROFILES_ACTIVE: production
+      DB_URL: jdbc:mysql://mysql:3306/${DB_NAME:-bluemoon_db}?createDatabaseIfNotExist=true
       DB_USERNAME: root
-      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required and must be at least 64 characters}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+      # Chỉ tạo tài khoản SUPER_ADMIN ở lần khởi động đầu khi DB chưa có root nào.
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      # Frontend đi cùng origin qua nginx proxy nên mặc định trống; chỉ khai khi gọi API cross-origin.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0}
+    # Backend không mở cổng ra ngoài: chỉ frontend (nginx) trong mạng nội bộ gọi tới.
+    expose:
+      - "8081"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Đường dẫn tương đối: nginx proxy /api/v1 sang backend cùng origin.
+        VITE_API_BASE_URL: /api/v1
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
     ports:
-      - "8081:8081"
+      - "${HTTP_PORT:-80}:80"
+
+volumes:
+  mysql-data:
