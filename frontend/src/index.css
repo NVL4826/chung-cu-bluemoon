@@ -10,11 +10,19 @@ body {
   width: calc(100% - 24px);
   margin-inline: 12px;
   border-radius: 10px;
+  /* Padding nội bộ mặc định của AntD (28px hai bên) được tính theo chiều rộng gốc
+     nên lệch tâm icon khi item bị thu hẹp bằng width/margin ở trên — bỏ padding,
+     canh giữa bằng flex để icon luôn nằm đúng tâm cột 80px. */
+  padding-inline: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
 }
 
 .app-sider .ant-menu-inline-collapsed .ant-menu-item-icon {
   font-size: 18px;
+  margin-inline-end: 0;
 }
 
 .app-sider .ant-menu-inline-collapsed .ant-menu-item-group-title {
