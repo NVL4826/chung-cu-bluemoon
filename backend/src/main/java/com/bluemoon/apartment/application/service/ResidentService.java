@@ -95,6 +95,38 @@ public class ResidentService {
     public Page<ResidentResponse> searchResidents(String apartmentNumber, String name, String phone,
                                                   String scope, ResidencyStatus residencyStatus,
                                                   Pageable pageable) {
+        return searchInternal(apartmentNumber, name, phone, scope, residencyStatus, null, pageable);
+    }
+
+    /**
+     * UC001: lọc theo một trạng thái cư trú duy nhất ở dạng thô — gồm cả Đã mất (DECEASED)
+     * và Đã chuyển đi (MOVED_OUT) tách riêng, vốn không phải giá trị của enum ResidencyStatus.
+     * Đã mất = biến động gần nhất có hiệu lực là DEATH; Đã chuyển đi = đã kết thúc cư trú không phải do mất.
+     */
+    @Transactional(readOnly = true)
+    public Page<ResidentResponse> searchResidentsRaw(String apartmentNumber, String name, String phone,
+                                                     String scope, String residencyStatusRaw,
+                                                     Pageable pageable) {
+        ResidencyStatus status = null;
+        String endedKind = null;
+        if (residencyStatusRaw != null && !residencyStatusRaw.isBlank()) {
+            String raw = residencyStatusRaw.trim().toUpperCase(java.util.Locale.ROOT);
+            if (raw.equals("DECEASED") || raw.equals("MOVED_OUT")) {
+                endedKind = raw;
+            } else {
+                try {
+                    status = ResidencyStatus.valueOf(raw);
+                } catch (IllegalArgumentException ex) {
+                    throw new InvalidRequestException("Residency status must be PERMANENT, TEMPORARY_RESIDENCE, TEMPORARY_ABSENCE, ENDED, DECEASED or MOVED_OUT");
+                }
+            }
+        }
+        return searchInternal(apartmentNumber, name, phone, scope, status, endedKind, pageable);
+    }
+
+    private Page<ResidentResponse> searchInternal(String apartmentNumber, String name, String phone,
+                                                  String scope, ResidencyStatus residencyStatus,
+                                                  String endedKind, Pageable pageable) {
         requirePageSize(pageable);
         String phoneFilter = TextSearch.trimToNull(phone);
         if (phoneFilter != null && (!phoneFilter.chars().allMatch(Character::isDigit) || phoneFilter.length() < 3)) {
@@ -105,20 +137,73 @@ public class ResidentService {
             throw new InvalidRequestException("Residency scope must be RESIDING, ENDED or ALL");
         }
         String apartmentFilter = TextSearch.trimToNull(apartmentNumber);
+        java.time.LocalDate today = java.time.LocalDate.now();
         List<ResidentResponse> filtered = residents.findAll().stream()
-                .map(r -> enrich(r, changesOf(r.getId())))
-                .filter(r -> residencyStatus != null ? r.residencyStatus() == residencyStatus
-                        : group.equals("ALL") || (group.equals("RESIDING") == r.residencyStatus().isResiding()))
+                .map(r -> {
+                    var changes = changesOf(r.getId());
+                    var enriched = enrich(r, changes);
+                    return new Object[]{enriched, latestEffectiveChangeType(changes, today)};
+                })
+                .filter(pair -> {
+                    ResidentResponse r = (ResidentResponse) pair[0];
+                    Object latestType = pair[1];
+                    if (endedKind != null) {
+                        if (r.residencyStatus().isResiding()) return false;
+                        boolean deceased = latestType == com.bluemoon.apartment.domain.vocabulary.ChangeType.DEATH;
+                        return endedKind.equals("DECEASED") == deceased;
+                    }
+                    return residencyStatus != null ? r.residencyStatus() == residencyStatus
+                        : group.equals("ALL") || (group.equals("RESIDING") == r.residencyStatus().isResiding());
+                })
+                .map(pair -> (ResidentResponse) pair[0])
                 .filter(r -> apartmentFilter == null
                         || apartmentFilter.equalsIgnoreCase(r.apartmentNumber() == null ? "" : r.apartmentNumber().trim()))
                 .filter(r -> TextSearch.containsNormalized(r.fullName(), name))
                 .filter(r -> phoneFilter == null
                         || (r.phoneNumber() != null && r.phoneNumber().contains(phoneFilter)))
-                .sorted(Comparator.comparing(ResidentResponse::apartmentNumber,
-                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
-                        .thenComparing(ResidentResponse::fullName, String.CASE_INSENSITIVE_ORDER))
-                .toList();
+                .collect(java.util.stream.Collectors.toList());
+        applyResidentSort(filtered, pageable);
         return paginate(filtered, pageable);
+    }
+
+    private static Object latestEffectiveChangeType(List<PopulationChange> changes, java.time.LocalDate today) {
+        return changes.stream()
+                .filter(c -> c.getChangeType() != null && c.getChangeType() != com.bluemoon.apartment.domain.vocabulary.ChangeType.CHANGE_INFO)
+                .filter(c -> c.getStartDate() != null && !c.getStartDate().isAfter(today))
+                .max(Comparator.comparing(PopulationChange::getStartDate)
+                        .thenComparing(c -> c.getCreatedAt() == null ? java.time.LocalDateTime.MIN : c.getCreatedAt()))
+                .map(PopulationChange::getChangeType)
+                .orElse(null);
+    }
+
+    /** DC-35: sắp xếp theo cột khi người dùng bấm tiêu đề cột (field thuộc danh sách cho phép). */
+    private static void applyResidentSort(List<ResidentResponse> rows, Pageable pageable) {
+        var sort = pageable.getSort();
+        Comparator<ResidentResponse> cmp = null;
+        if (!sort.isUnsorted()) {
+            for (var order : sort) {
+                Comparator<ResidentResponse> c = switch (order.getProperty()) {
+                    case "fullName" -> Comparator.comparing(ResidentResponse::fullName,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                    case "apartmentNumber" -> Comparator.comparing(ResidentResponse::apartmentNumber,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                    case "dateOfBirth" -> Comparator.comparing(ResidentResponse::dateOfBirth,
+                            Comparator.nullsLast(java.time.LocalDate::compareTo));
+                    case "phoneNumber" -> Comparator.comparing(ResidentResponse::phoneNumber,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                    default -> null;
+                };
+                if (c != null) cmp = cmp == null ? (order.isDescending() ? c.reversed() : c)
+                        : cmp.thenComparing(order.isDescending() ? c.reversed() : c);
+            }
+        }
+        if (cmp != null) {
+            rows.sort(cmp);
+        } else {
+            rows.sort(Comparator.comparing(ResidentResponse::apartmentNumber,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                    .thenComparing(ResidentResponse::fullName, String.CASE_INSENSITIVE_ORDER));
+        }
     }
 
     /**

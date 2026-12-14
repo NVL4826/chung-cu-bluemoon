@@ -50,9 +50,9 @@ public class ResidentController {
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String phone,
             @RequestParam(required = false) String scope,
-            @RequestParam(required = false) com.bluemoon.apartment.domain.vocabulary.ResidencyStatus residencyStatus) {
+            @RequestParam(required = false) String residencyStatus) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Residents retrieved successfully",
-                residents.searchResidents(apartmentNumber, name, phone, scope, residencyStatus, pageable)));
+                residents.searchResidentsRaw(apartmentNumber, name, phone, scope, residencyStatus, pageable)));
     }
 
     /** UC002: chi tiết cư dân kèm khối hộ cư trú và lịch sử biến động có phân trang. */

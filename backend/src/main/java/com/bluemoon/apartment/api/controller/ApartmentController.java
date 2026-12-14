@@ -55,9 +55,10 @@ public class ApartmentController {
             @RequestParam(required = false) Double areaFrom,
             @RequestParam(required = false) Double areaTo,
             @RequestParam(required = false) String ownerName,
-            @RequestParam(required = false) Boolean occupied) {
+            @RequestParam(required = false) Boolean occupied,
+            @RequestParam(required = false) String sort) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Apartments retrieved successfully",
-                apartments.list(page, size, apartmentNumber, code, floor, type, areaFrom, areaTo, ownerName, occupied)));
+                apartments.list(page, size, apartmentNumber, code, floor, type, areaFrom, areaTo, ownerName, occupied, sort)));
     }
 
     /** UC011: chi tiết căn hộ với khối hộ đang sinh sống và lịch sử sở hữu phân trang. */

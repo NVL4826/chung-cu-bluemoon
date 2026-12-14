@@ -167,7 +167,7 @@ export default function Layout() {
             <Button size="small" onClick={() => { logout(); navigate('/login', { replace: true, state: { notice: t.auth.loggedOut } }); }}>{t.common.logout}</Button>
           </Space>
         </AntLayout.Header>
-        <AntLayout.Content style={{ padding: '24px 28px', maxWidth: 1280, marginInline: 'auto', width: '100%' }}>
+        <AntLayout.Content style={{ padding: '24px 28px', maxWidth: 1600, marginInline: 'auto', width: '100%' }}>
           <Outlet />
         </AntLayout.Content>
       </AntLayout>

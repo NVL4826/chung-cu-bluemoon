@@ -7,6 +7,7 @@ export interface OwnershipRequest {
   phoneNumber?: string;
   email?: string;
   startDate: string;
+  reason?: string;
   version?: number;
 }
 
@@ -22,7 +23,7 @@ export interface ApartmentRequest {
 
 export interface EndOwnershipRequest {
   endDate?: string;
-  reason: string;
+  reason?: string;
   version?: number;
 }
 
@@ -32,7 +33,7 @@ export interface ReplaceOwnershipRequest {
   phoneNumber?: string;
   email?: string;
   startDate: string;
-  reason: string;
+  reason?: string;
   version?: number;
 }
 
@@ -45,6 +46,7 @@ export interface ApartmentListParams {
   areaTo?: number;
   ownerName?: string;
   occupied?: boolean;
+  sort?: string;
 }
 
 export const apartmentService = {

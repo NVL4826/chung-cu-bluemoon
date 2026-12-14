@@ -279,16 +279,45 @@ public class HouseholdService {
                 .filter(h -> apartmentFilter == null
                         || apartmentFilter.equalsIgnoreCase(h.apartmentNumber() == null ? "" : h.apartmentNumber().trim()))
                 .filter(h -> TextSearch.containsNormalized(h.headName(), headName))
-                .sorted(Comparator.comparing(HouseholdResponse::apartmentNumber,
-                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
-                        .thenComparing(h -> h.status() == HouseholdStatus.ACTIVE ? 0 : 1)
-                        .thenComparing(HouseholdResponse::endedDate,
-                                Comparator.nullsLast(Comparator.reverseOrder())))
-                .toList();
+                .collect(java.util.stream.Collectors.toList());
+        applyHouseholdSort(filtered, pageable);
         int from = Math.min((int) pageable.getOffset(), filtered.size());
         int to = Math.min(from + pageable.getPageSize(), filtered.size());
         return new PageImpl<>(filtered.subList(from, to),
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()), filtered.size());
+    }
+
+    /** DC-35: sắp xếp theo cột khi người dùng bấm tiêu đề cột (field thuộc danh sách cho phép). */
+    private static void applyHouseholdSort(List<HouseholdResponse> rows, Pageable pageable) {
+        var sort = pageable.getSort();
+        Comparator<HouseholdResponse> cmp = null;
+        if (!sort.isUnsorted()) {
+            for (var order : sort) {
+                Comparator<HouseholdResponse> c = switch (order.getProperty()) {
+                    case "apartmentNumber" -> Comparator.comparing(HouseholdResponse::apartmentNumber,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                    case "headName", "ownerName" -> Comparator.comparing(HouseholdResponse::headName,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                    case "householdCode" -> Comparator.comparing(HouseholdResponse::householdCode,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                    case "endedDate" -> Comparator.comparing(HouseholdResponse::endedDate,
+                            Comparator.nullsLast(java.time.LocalDate::compareTo));
+                    case "status" -> Comparator.comparing(h -> h.status() == HouseholdStatus.ACTIVE ? 0 : 1);
+                    default -> null;
+                };
+                if (c != null) cmp = cmp == null ? (order.isDescending() ? c.reversed() : c)
+                        : cmp.thenComparing(order.isDescending() ? c.reversed() : c);
+            }
+        }
+        if (cmp != null) {
+            rows.sort(cmp);
+        } else {
+            rows.sort(Comparator.comparing(HouseholdResponse::apartmentNumber,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                    .thenComparing(h -> h.status() == HouseholdStatus.ACTIVE ? 0 : 1)
+                    .thenComparing(HouseholdResponse::endedDate,
+                            Comparator.nullsLast(Comparator.reverseOrder())));
+        }
     }
 
     /**

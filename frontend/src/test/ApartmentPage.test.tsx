@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ApartmentPage from '../pages/ApartmentPage';
 import { apartmentService } from '../services/apartment.service';
@@ -24,6 +24,7 @@ const apartment = {
 
 const detail = {
   ...apartment,
+  activeOwners: [...apartment.activeOwners, { id: 22, apartmentId: 10, ownerType: 'INDIVIDUAL', name: 'Second Owner', startDate: '2026-02-01', version: 2 }],
   currentHouseholdId: 7, currentHeadName: 'Nguyen Van A',
   currentHouseholdPhoneNumber: '0901234567',
   ownershipHistory: {
@@ -38,6 +39,7 @@ const detail = {
 describe('ApartmentPage (FE-3, UC010-013)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(apartmentService.listAll).mockResolvedValue([] as never);
     vi.mocked(apartmentService.list).mockResolvedValue({
       content: [apartment], totalElements: 1, totalPages: 1, number: 0, size: 20,
     } as never);
@@ -57,11 +59,15 @@ describe('ApartmentPage (FE-3, UC010-013)', () => {
     await screen.findByText('CH0101');
     // UX-3: form tạo nằm trong Drawer; ô ngày là DatePicker hiển thị MM/DD/YYYY.
     await user.click(screen.getByRole('button', { name: /New apartment/ }));
-    await user.type(await screen.findByLabelText('Apartment number'), '202');
-    await user.type(screen.getByLabelText('Floor'), '2');
-    await user.type(screen.getByLabelText('Area (m²)'), '75');
-    await user.type(screen.getByLabelText('Owner name'), 'Tran Van B');
-    await user.type(await screen.findByLabelText('Start date'), '02/01/2026{enter}');
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(await dialog.findByLabelText('Apartment number'), '202');
+    await user.type(dialog.getByLabelText('Floor'), '2');
+    await user.type(dialog.getByLabelText('Area (m²)'), '75');
+    await user.type(dialog.getByLabelText('Type'), '2BR');
+    await user.type(dialog.getByLabelText('Owner name'), 'Tran Van B');
+    const effInput = await dialog.findByLabelText('Owners effective date');
+    await user.clear(effInput);
+    await user.type(effInput, '02/01/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Create apartment' }));
 
     await waitFor(() => expect(apartmentService.create).toHaveBeenCalledWith(
@@ -80,13 +86,17 @@ describe('ApartmentPage (FE-3, UC010-013)', () => {
 
     await screen.findByText('CH0101');
     await user.click(screen.getByRole('button', { name: /New apartment/ }));
-    await user.type(await screen.findByLabelText('Apartment number'), '203');
-    await user.type(screen.getByLabelText('Area (m²)'), '60');
-    await user.type(screen.getByLabelText('Owner name'), 'Owner One');
-    await user.type(await screen.findByLabelText('Start date'), '02/01/2026{enter}');
-    await user.click(screen.getByRole('button', { name: 'Add owner' }));
-    await user.type(screen.getAllByLabelText('Owner name')[1], 'Owner Two');
-    await user.type(screen.getAllByLabelText('Start date')[1], '02/01/2026{enter}');
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(await dialog.findByLabelText('Apartment number'), '203');
+    await user.type(dialog.getByLabelText('Area (m²)'), '60');
+    await user.type(dialog.getByLabelText('Floor'), '2');
+    await user.type(dialog.getByLabelText('Type'), '2BR');
+    await user.type(dialog.getByLabelText('Owner name'), 'Owner One');
+    const effInput2 = await dialog.findByLabelText('Owners effective date');
+    await user.clear(effInput2);
+    await user.type(effInput2, '02/01/2026{enter}');
+    await user.click(dialog.getByRole('button', { name: 'Add owner' }));
+    await user.type(dialog.getAllByLabelText('Owner name')[1], 'Owner Two');
     await user.click(screen.getByRole('button', { name: 'Create apartment' }));
 
     await waitFor(() => expect(apartmentService.create).toHaveBeenCalledWith(
@@ -124,9 +134,12 @@ describe('ApartmentPage (FE-3, UC010-013)', () => {
     expect(await screen.findByText('First Owner')).toBeTruthy();
     expect(screen.getByText(/Nguyen Van A/)).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'End ownership' }));
-    await user.type(screen.getByLabelText('Ownership end date'), '06/01/2026');
-    await user.type(screen.getByLabelText('End reason'), 'Sold to another buyer');
+    await user.click((await screen.findAllByRole('button', { name: 'End ownership' }))[0]);
+    const endDateInput = screen.getByLabelText('Ownership end date');
+    await user.clear(endDateInput);
+    await user.type(endDateInput, '06/01/2026{enter}');
+    await user.type(screen.getByLabelText('Reason'), 'Sold to another buyer');
+    await user.click(screen.getByRole('button', { name: 'Confirm end ownership' }));
     await user.click(screen.getByRole('button', { name: 'Confirm end ownership' }));
 
     await waitFor(() => expect(apartmentService.endOwnership).toHaveBeenCalledWith(10, 21, {
@@ -140,7 +153,7 @@ describe('ApartmentPage (FE-3, UC010-013)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
     await screen.findByText('First Owner');
-    await user.click(screen.getByRole('button', { name: 'Replace ownership' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Replace ownership' }))[0]);
     const newName = screen.getByLabelText('New owner name');
     await user.clear(newName);
     await user.type(newName, 'New Owner');
@@ -149,7 +162,8 @@ describe('ApartmentPage (FE-3, UC010-013)', () => {
     // DatePicker đã có giá trị: đặt trực tiếp chuỗi hiển thị rồi blur để chốt (clear+gõ không thay được trong jsdom).
     fireEvent.change(startDate, { target: { value: '06/02/2026' } });
     fireEvent.blur(startDate);
-    await user.type(screen.getByLabelText('End reason'), 'Owner changed');
+    await user.type(screen.getByLabelText('Reason'), 'Owner changed');
+    await user.click(screen.getByRole('button', { name: 'Confirm replace ownership' }));
     await user.click(screen.getByRole('button', { name: 'Confirm replace ownership' }));
 
     await waitFor(() => expect(apartmentService.replaceOwnership).toHaveBeenCalledWith(

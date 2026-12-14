@@ -435,6 +435,7 @@ export interface Ownership {
   createdAt?: string;
   effectiveEndDate?: string | null;
   version?: number;
+  reason?: string | null;
 }
 
 export interface Apartment {

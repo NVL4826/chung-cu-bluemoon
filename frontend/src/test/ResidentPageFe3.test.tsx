@@ -27,7 +27,7 @@ describe('ResidentPage (FE-3, UC001/002)', () => {
       content: [resident], totalElements: 1, totalPages: 1, number: 0, size: 20,
     } as never);
     vi.mocked(householdService.listAll).mockResolvedValue([
-      { id: 3, householdCode: 'HH03' },
+      { id: 3, householdCode: 'HH03', apartmentNumber: '101', ownerName: 'Nguyen Van A', status: 'ACTIVE' },
     ] as never);
     vi.mocked(residentService.update).mockResolvedValue({} as never);
     vi.mocked(residentService.getDetail).mockResolvedValue({
@@ -45,20 +45,29 @@ describe('ResidentPage (FE-3, UC001/002)', () => {
     } as never);
   });
 
-  it('filters by apartment, scope and residency status through list params', async () => {
+  it('filters by single residency status through list params (auto-applies)', async () => {
     const user = userEvent.setup();
     render(<ResidentPage />);
 
     await screen.findByText('Nguyen Van A');
-    await user.type(screen.getByPlaceholderText(/Apartment number/), '101');
-    await pickByLabel(user, 'Residency scope', 'Ended');
-    await pickByLabel(user, 'Residency status', 'Ended');
-    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await pickByLabel(user, 'Apartment number', '101');
+    await pickByLabel(user, 'Residency status', 'Ended residency');
+    await user.type(screen.getByPlaceholderText(/Phone/), '090');
 
     await waitFor(() => expect(residentService.list).toHaveBeenCalledWith(
       0, 20,
-      expect.objectContaining({ apartmentNumber: '101', scope: 'ENDED', residencyStatus: 'ENDED' }),
-    ));
+      expect.objectContaining({ apartmentNumber: '101', scope: 'ENDED', phone: '090' }),
+    ), { timeout: 3000 });
+  });
+
+  it('blocks applying a phone filter with fewer than 3 digits at the field', async () => {
+    const user = userEvent.setup();
+    render(<ResidentPage />);
+    await screen.findByText('Nguyen Van A');
+    vi.mocked(residentService.list).mockClear();
+    await user.type(screen.getByPlaceholderText(/Phone/), '09');
+    expect(await screen.findByText(/Phone \(digits, min 3\)/)).toBeTruthy();
+    expect(residentService.list).not.toHaveBeenCalled();
   });
 
   it('shows resident detail with household block and population history', async () => {
@@ -67,7 +76,7 @@ describe('ResidentPage (FE-3, UC001/002)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByText(/Moved in/)).toBeTruthy();
-    expect(screen.getByText(/MOVE_IN/)).toBeTruthy();
+    expect(screen.getByText(/Move in/)).toBeTruthy();
     expect(residentService.getDetail).toHaveBeenCalledWith(9, 0, 20);
   });
 

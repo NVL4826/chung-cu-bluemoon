@@ -1,115 +1,205 @@
-import { useCallback, useEffect, useState } from 'react';
-import { householdService, residentService } from '../services/household.service';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { householdService, residentService, type HouseholdListParams } from '../services/household.service';
 import { apartmentService } from '../services/apartment.service';
 import { errorMessage } from '../services/api';
-import type { Apartment, Gender, Household, HouseholdDetail, Resident } from '../types/domain';
+import type { Apartment, Gender, Household, HouseholdDetail, Resident, ResidentDetail } from '../types/domain';
 import { GENDERS } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import ServerPager from '../components/ServerPager';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
-import { Alert, Button, Card, Divider, Drawer, Flex, Input, Typography, Modal, Form } from 'antd';
+import { birthYearOf, changeTypeLabel, genderLabel, householdRoleLabel, isAdultAt, residencyStatusLabel, todayIso } from '../i18n/labels';
+import { Alert, Button, Card, Descriptions, Divider, Drawer, Flex, Input, Modal, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+
 type HeadSource = 'new' | 'existing';
+
+interface EndState {
+  household: Household;
+  endDate: string;
+  reason: string;
+  step: 'form' | 'confirm';
+  members: Resident[];
+}
 
 export default function HouseholdPage() {
   const { t } = useLocale();
-  const genderLabel = (g: string): string => (g === 'MALE' ? t.common.male : g === 'FEMALE' ? t.common.female : g);
-  const householdStatusLabel = (s: string | null | undefined): string =>
-    (s === 'ACTIVE' ? t.pages.households.statusActive : s === 'ENDED' ? t.pages.households.statusEnded : s ?? '');
+  const H = t.pages.households;
+  const householdStatusLabel = (status: string | null | undefined): string =>
+    (status === 'ACTIVE' ? H.statusActive : status === 'ENDED' ? H.statusEnded : status ?? '');
   const [items, setItems] = useState<Household[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
-  const [keyword, setKeyword] = useState('');
-  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const [pageSize, setPageSize] = useState(20);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // UC005: lọc theo số căn (danh mục), tên chủ hộ, trạng thái hộ — mặc định chỉ hộ đang sinh sống.
+  const [filters, setFilters] = useState({ apartmentNumber: '', headName: '', status: 'ACTIVE' });
+  const [appliedFilters, setAppliedFilters] = useState<HouseholdListParams>({ status: 'ACTIVE' });
+  const [sortState, setSortState] = useState<{ field: string; order: 'asc' | 'desc' } | null>(null);
+
   const [emptyApartments, setEmptyApartments] = useState<Apartment[]>([]);
+  const [allApartments, setAllApartments] = useState<Apartment[]>([]);
   const [formerResidents, setFormerResidents] = useState<Resident[]>([]);
+  const [formerKeyword, setFormerKeyword] = useState('');
   const [createForm, setCreateForm] = useState({
-    householdCode: '', apartmentId: 0, headSource: 'new' as HeadSource, headResidentId: 0,
+    apartmentId: 0, headSource: 'new' as HeadSource, headResidentId: 0,
     headFullName: '', headDateOfBirth: '', headGender: 'MALE' as Gender,
     headPhoneNumber: '', headEmail: '', contactPhoneNumber: '', contactEmail: '',
-    moveInDate: '', moveInReason: '',
+    moveInDate: todayIso(), moveInReason: '',
   });
+  const [dupCandidates, setDupCandidates] = useState<Resident[]>([]);
+  const [dupOpen, setDupOpen] = useState(false);
 
   const [contactEdit, setContactEdit] = useState<Household | null>(null);
   const [contactForm, setContactForm] = useState({ phoneNumber: '', email: '' });
 
   const [selected, setSelected] = useState<HouseholdDetail | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailPage, setDetailPage] = useState(0);
+  const [detailSize, setDetailSize] = useState(20);
   const [householdMembers, setHouseholdMembers] = useState<Resident[]>([]);
   const [headChange, setHeadChange] = useState<{ household: Household; residentId: number } | null>(null);
-  const [endForm, setEndForm] = useState<{ household: Household; endDate: string; reason: string } | null>(null);
+  const [endForm, setEndForm] = useState<EndState | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [memberDetail, setMemberDetail] = useState<ResidentDetail | null>(null);
 
   const reload = useCallback(async () => {
     setError(null);
     try {
-      if (appliedKeyword.trim()) {
-        const results = await householdService.search(appliedKeyword.trim());
-        setItems(results);
-        setTotal(results.length);
-      } else {
-        const result = await householdService.list(page, 20);
-        setItems(result.content);
-        setTotal(result.totalElements);
-      }
+      const params: HouseholdListParams = {
+        ...appliedFilters,
+        ...(sortState ? { sort: `${sortState.field},${sortState.order}` } : {}),
+      };
+      const result = await householdService.list(page, pageSize, params);
+      setItems(result.content);
+      setTotal(result.totalElements);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [page, appliedKeyword]);
+  }, [page, pageSize, appliedFilters, sortState]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
+  // DC-22: tự truy vấn khi điều kiện đổi (debounce cho ô text), không bắt bấm thêm nút Tìm.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(0);
+      setAppliedFilters({
+        ...(filters.apartmentNumber ? { apartmentNumber: filters.apartmentNumber } : {}),
+        ...(filters.headName.trim() ? { headName: filters.headName.trim() } : {}),
+        status: filters.status,
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [filters]);
+
   useEffect(() => {
     (async () => {
       try {
-        const [apartments, former] = await Promise.all([
+        const [apartments, all, former] = await Promise.all([
           apartmentService.listAll({ occupied: false }),
+          apartmentService.listAll(),
           residentService.listAll({ scope: 'ENDED' }),
         ]);
-        setEmptyApartments(apartments);
-        setFormerResidents(former);
-        setCreateForm((current) => ({
-          ...current,
-          apartmentId: current.apartmentId || apartments[0]?.id || 0,
-          headResidentId: current.headResidentId || former[0]?.id || 0,
-        }));
+        setEmptyApartments(Array.isArray(apartments) ? apartments : []);
+        setAllApartments(Array.isArray(all) ? all : []);
+        setFormerResidents(Array.isArray(former) ? former : []);
       } catch (err) {
         setError(errorMessage(err));
       }
     })();
   }, []);
 
-  async function save() {
+  const selectedApartmentNumber = useMemo(() => {
+    const found = [...emptyApartments, ...allApartments].find((a) => a.id === createForm.apartmentId);
+    return found?.apartmentNumber ?? '';
+  }, [emptyApartments, allApartments, createForm.apartmentId]);
+
+  const selectedFormer = useMemo(
+    () => formerResidents.find((r) => r.id === createForm.headResidentId) ?? null,
+    [formerResidents, createForm.headResidentId],
+  );
+
+  const filteredFormer = useMemo(() => {
+    const kw = formerKeyword.trim().toLowerCase();
+    if (!kw) return formerResidents;
+    return formerResidents.filter((r) => r.fullName.toLowerCase().includes(kw));
+  }, [formerResidents, formerKeyword]);
+
+  function formerEligible(r: Resident): boolean {
+    // Đã chuyển đi (không còn cư trú) và đủ 18 tuổi; người đang cư trú bị khóa kèm căn hiện tại.
+    const residing = r.residencyStatus != null && r.residencyStatus !== 'ENDED';
+    return !residing && isAdultAt(r.dateOfBirth);
+  }
+
+  function fillFromApartmentOwner() {
+    const apartment = emptyApartments.find((a) => a.id === createForm.apartmentId);
+    const owner = apartment?.activeOwners?.find((o) => o.ownerType === 'INDIVIDUAL') ?? apartment?.activeOwners?.[0];
+    if (!owner) return;
+    setCreateForm((current) => ({
+      ...current,
+      headFullName: current.headFullName || owner.name,
+      headPhoneNumber: current.headPhoneNumber || (owner.phoneNumber ?? ''),
+      headEmail: current.headEmail || (owner.email ?? ''),
+    }));
+  }
+
+  async function doCreate() {
+    const created = await householdService.create({
+      apartmentId: createForm.apartmentId,
+      ...(createForm.headSource === 'existing'
+        ? { headResidentId: createForm.headResidentId }
+        : {
+            headFullName: createForm.headFullName,
+            headDateOfBirth: createForm.headDateOfBirth,
+            headGender: createForm.headGender,
+            headPhoneNumber: createForm.headPhoneNumber ? createForm.headPhoneNumber : undefined,
+            headEmail: createForm.headEmail ? createForm.headEmail : undefined,
+          }),
+      contactPhoneNumber: createForm.contactPhoneNumber ? createForm.contactPhoneNumber : undefined,
+      contactEmail: createForm.contactEmail ? createForm.contactEmail : undefined,
+      moveInDate: createForm.moveInDate ? createForm.moveInDate : undefined,
+      moveInReason: createForm.moveInReason ? createForm.moveInReason : undefined,
+    });
+    const headName = createForm.headSource === 'existing'
+      ? (selectedFormer?.fullName ?? created.ownerName ?? '')
+      : createForm.headFullName;
+    setSuccess(H.createdSummary
+      .replace('{apartment}', created.apartmentNumber ?? selectedApartmentNumber)
+      .replace('{head}', headName));
+    setFormOpen(false);
+    await reload();
+  }
+
+  async function save(bypassDuplicateCheck = false) {
     setError(null);
     setSuccess(null);
     try {
-      await householdService.create({
-        householdCode: createForm.householdCode.trim() ? createForm.householdCode : undefined,
-        apartmentId: createForm.apartmentId,
-        ...(createForm.headSource === 'existing'
-          ? { headResidentId: createForm.headResidentId }
-          : {
-              headFullName: createForm.headFullName,
-              headDateOfBirth: createForm.headDateOfBirth,
-              headGender: createForm.headGender,
-              headPhoneNumber: createForm.headPhoneNumber ? createForm.headPhoneNumber : undefined,
-              headEmail: createForm.headEmail ? createForm.headEmail : undefined,
-            }),
-        contactPhoneNumber: createForm.contactPhoneNumber ? createForm.contactPhoneNumber : undefined,
-        contactEmail: createForm.contactEmail ? createForm.contactEmail : undefined,
-        moveInDate: createForm.moveInDate ? createForm.moveInDate : undefined,
-        moveInReason: createForm.moveInReason ? createForm.moveInReason : undefined,
-      });
-      setSuccess(t.pages.households.created);
-      setFormOpen(false);
-      await reload();
+      if (!bypassDuplicateCheck && createForm.headSource === 'new' && createForm.headFullName.trim()) {
+        let candidates: Resident[] = [];
+        try {
+          candidates = await residentService.search(createForm.headFullName.trim());
+        } catch {
+          candidates = [];
+        }
+        const dup = (Array.isArray(candidates) ? candidates : []).filter((c) =>
+          (birthYearOf(c.dateOfBirth) && birthYearOf(c.dateOfBirth) === birthYearOf(createForm.headDateOfBirth)
+            && c.fullName.trim().toLowerCase() === createForm.headFullName.trim().toLowerCase())
+          || (createForm.headPhoneNumber.trim() && c.phoneNumber === createForm.headPhoneNumber.trim()));
+        if (dup.length > 0) {
+          setDupCandidates(dup);
+          setDupOpen(true);
+          return;
+        }
+      }
+      await doCreate();
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -125,7 +215,7 @@ export default function HouseholdPage() {
         email: contactForm.email ? contactForm.email : undefined,
         version: contactEdit.version,
       });
-      setSuccess(t.pages.households.contactUpdated);
+      setSuccess(H.contactUpdated);
       setContactEdit(null);
       await reload();
     } catch (err) {
@@ -137,15 +227,21 @@ export default function HouseholdPage() {
     setError(null);
     try {
       const members = await residentService.listByHousehold(household.id);
-      setHouseholdMembers(members);
-      setHeadChange({ household, residentId: members[0]?.id ?? 0 });
+      setHouseholdMembers(Array.isArray(members) ? members : []);
+      // Không tự chọn người đầu danh sách — người dùng tự chọn chủ hộ mới đủ điều kiện.
+      setHeadChange({ household, residentId: 0 });
     } catch (err) {
       setError(errorMessage(err));
     }
   }
 
+  function headEligible(r: Resident): boolean {
+    const residing = r.residencyStatus == null || r.residencyStatus !== 'ENDED';
+    return residing && !r.isOwner && isAdultAt(r.dateOfBirth);
+  }
+
   async function onChangeHead() {
-    if (!headChange) return;
+    if (!headChange || headChange.residentId === 0) return;
     setError(null);
     setSuccess(null);
     try {
@@ -153,11 +249,22 @@ export default function HouseholdPage() {
         residentId: headChange.residentId,
         version: headChange.household.version,
       });
-      setSuccess(t.pages.households.headChanged);
+      setSuccess(H.headChanged);
       setHeadChange(null);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
+    }
+  }
+
+  async function openEndForm(household: Household) {
+    setEndForm({ household, endDate: todayIso(), reason: '', step: 'form', members: [] });
+    try {
+      const members = await residentService.listByHousehold(household.id);
+      setEndForm((current) => (current && current.household.id === household.id
+        ? { ...current, members: Array.isArray(members) ? members : [] } : current));
+    } catch {
+      // Danh sách cư dân chỉ để xác nhận hậu quả; backend vẫn là nơi chặn nếu sai.
     }
   }
 
@@ -171,7 +278,7 @@ export default function HouseholdPage() {
         reason: endForm.reason,
         version: endForm.household.version,
       });
-      setSuccess(t.pages.households.ended);
+      setSuccess(H.endSummary.replace('{code}', endForm.household.householdCode).replace('{date}', endForm.endDate));
       setEndForm(null);
       await reload();
     } catch (err) {
@@ -179,20 +286,25 @@ export default function HouseholdPage() {
     }
   }
 
-  async function onDelete(row: Household) {
-    if (!window.confirm(`Delete household ${row.householdCode}?`)) return;
+  async function loadDetail(id: number, nextPage = detailPage, nextSize = detailSize) {
+    setError(null);
     try {
-      await householdService.remove(row.id);
-      await reload();
+      setSelected(await householdService.getDetail(id, nextPage, nextSize));
+      setDetailOpen(true);
     } catch (err) {
       setError(errorMessage(err));
     }
   }
 
   async function onSelect(row: Household) {
+    setDetailPage(0);
+    await loadDetail(row.id, 0, detailSize);
+  }
+
+  async function onViewMember(residentId: number) {
     setError(null);
     try {
-      setSelected(await householdService.getDetail(row.id, 0, 20));
+      setMemberDetail(await residentService.getDetail(residentId, 0, 5));
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -200,11 +312,12 @@ export default function HouseholdPage() {
 
   function openCreate() {
     setCreateForm((current) => ({
-      householdCode: '', apartmentId: current.apartmentId, headSource: 'new' as HeadSource,
+      apartmentId: current.apartmentId, headSource: 'new' as HeadSource,
       headResidentId: current.headResidentId, headFullName: '', headDateOfBirth: '',
       headGender: 'MALE' as Gender, headPhoneNumber: '', headEmail: '',
-      contactPhoneNumber: '', contactEmail: '', moveInDate: '', moveInReason: '',
+      contactPhoneNumber: '', contactEmail: '', moveInDate: todayIso(), moveInReason: '',
     }));
+    setFormerKeyword('');
     setFormOpen(true);
   }
 
@@ -212,308 +325,441 @@ export default function HouseholdPage() {
     setFormOpen(false);
   }
 
+  const filtersDirty = filters.apartmentNumber !== '' || filters.headName.trim() !== '' || filters.status !== 'ACTIVE';
+  const emptyText = total === 0
+    ? (filters.apartmentNumber || filters.headName.trim() ? H.emptyNoMatch
+      : filters.status !== 'ACTIVE' ? H.emptyStatus : H.emptyNone)
+    : undefined;
+
   return (
     <div>
       <PageHeader
         title={t.menu.households}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            {t.pages.households.newHousehold}
+            {H.newHousehold}
           </Button>
         }
       />
-      {error && !formOpen && <Alert
-        type='error'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={error}></Alert>}
-      {success && <Alert
-        type='success'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={success}></Alert>}
+      {error && !formOpen && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
 
       <Drawer
-        title={t.pages.households.createTitle}
+        title={H.createTitle}
         placement="right"
+        size={720}
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
-            <Button type='primary' onClick={() => void save()}>{t.pages.households.createTitle}</Button>
+            <Button onClick={closeForm} htmlType="button">{t.common.cancel}</Button>
+            <Button type="primary" onClick={() => void save()}>{H.createTitle}</Button>
           </Flex>
         }
       >
-        {error && <Alert
-          type='error'
-          showIcon
-          style={{
-            marginBottom: 14
-          }}
-          title={error}></Alert>}
-        <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <Divider>{t.common.household}</Divider>
-          <Field label={t.pages.households.householdCodeLabel}>
-            <Input value={createForm.householdCode} onChange={(e) => setCreateForm({ ...createForm, householdCode: e.target.value })} />
-          </Field>
           <Field label={t.common.apartment}>
-            <AppSelect value={createForm.apartmentId || undefined} placeholder={t.pages.households.selectApartment} onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value) })} required>
+            <AppSelect value={createForm.apartmentId || undefined} placeholder={H.selectApartment} onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value), headFullName: '', headPhoneNumber: '', headEmail: '' })} required>
               {emptyApartments.map((a) => (
                 <option key={a.id} value={a.id}>{a.apartmentNumber}{a.areaM2 ? ` (${a.areaM2} m²)` : ''}</option>
               ))}
             </AppSelect>
           </Field>
-          <Divider>{t.pages.households.headOfHousehold}</Divider>
-          <Field label={t.pages.households.headSource}>
+          <Divider>{H.headOfHousehold}</Divider>
+          <Field label={H.headSource}>
             <AppSelect
               value={createForm.headSource}
               onChange={(e) => setCreateForm({ ...createForm, headSource: e.target.value as HeadSource })}
             >
-              <option value="new">{t.pages.households.newHeadProfile}</option>
-              <option value="existing">{t.pages.households.formerResidentProfile}</option>
+              <option value="new">{H.newHeadProfile}</option>
+              <option value="existing">{H.formerResidentProfile}</option>
             </AppSelect>
           </Field>
           {createForm.headSource === 'new' ? (
             <>
-              <Field label={t.pages.households.headFullName}>
+              <Field label={H.headFullName}>
                 <Input value={createForm.headFullName} onChange={(e) => setCreateForm({ ...createForm, headFullName: e.target.value })} required />
               </Field>
-              <Field label={t.pages.households.headDateOfBirth}>
-                <AppDatePicker value={createForm.headDateOfBirth} onChange={(e) => setCreateForm({ ...createForm, headDateOfBirth: e.target.value })} required />
+              <Field label={H.headDateOfBirth}>
+                <Input
+                  type="number" min="1900" max={String(new Date().getFullYear())}
+                  value={birthYearOf(createForm.headDateOfBirth)}
+                  onChange={(e) => {
+                    const y = e.target.value;
+                    setCreateForm({ ...createForm, headDateOfBirth: /^\d{4}$/.test(y) ? `${y}-01-01` : y });
+                  }}
+                  required
+                />
               </Field>
-              <Field label={t.pages.households.headGender}>
+              <Field label={H.headGender}>
                 <AppSelect value={createForm.headGender} onChange={(e) => setCreateForm({ ...createForm, headGender: e.target.value as Gender })}>
-                  {GENDERS.map((g) => <option key={g} value={g}>{genderLabel(g)}</option>)}
+                  {GENDERS.map((g) => <option key={g} value={g}>{genderLabel(t, g)}</option>)}
                 </AppSelect>
               </Field>
-              <Field label={t.pages.households.headPhone}>
+              <Field label={H.headPhone}>
                 <Input value={createForm.headPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, headPhoneNumber: e.target.value })} />
               </Field>
-              <Field label={t.pages.households.headEmail}>
+              <Field label={H.headEmail}>
                 <Input value={createForm.headEmail} onChange={(e) => setCreateForm({ ...createForm, headEmail: e.target.value })} />
               </Field>
+              <Button type="text" onClick={fillFromApartmentOwner} htmlType="button">{H.fillFromOwner}</Button>
             </>
           ) : (
-            <Field label={t.pages.households.formerResident}>
-              <AppSelect value={createForm.headResidentId || undefined} placeholder={t.pages.households.selectFormerResident} onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
-                {formerResidents.map((r) => (
-                  <option key={r.id} value={r.id}>{r.fullName}{r.apartmentNumber ? ` (${r.apartmentNumber})` : ''}</option>
-                ))}
-              </AppSelect>
-            </Field>
+            <>
+              <Field label={H.formerSearch}>
+                <Input value={formerKeyword} onChange={(e) => setFormerKeyword(e.target.value)} placeholder={H.formerSearch} />
+              </Field>
+              <Field label={H.formerResident}>
+                <AppSelect value={createForm.headResidentId || undefined} placeholder={H.selectFormerResident} onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
+                  {filteredFormer.map((r) => (
+                    <option key={r.id} value={r.id} disabled={!formerEligible(r)}>
+                      {r.fullName}{r.apartmentNumber ? ` (${r.apartmentNumber})` : ''} · {birthYearOf(r.dateOfBirth)} · {residencyStatusLabel(t, r.residencyStatus)}
+                      {r.isOwner ? H.currentHeadMark : ''}
+                    </option>
+                  ))}
+                </AppSelect>
+              </Field>
+              {selectedFormer && (
+                <Typography.Text type="secondary">
+                  {selectedFormer.fullName} · {H.birthYear}: {birthYearOf(selectedFormer.dateOfBirth)} · {t.common.apartment}: {selectedFormer.apartmentNumber ?? '—'} · {H.residencyStatus}: {residencyStatusLabel(t, selectedFormer.residencyStatus)}
+                </Typography.Text>
+              )}
+            </>
           )}
-          <Divider>{t.pages.households.moveIn}</Divider>
-          <Field label={t.pages.households.moveInDate}>
+          <Divider>{H.moveIn}</Divider>
+          <Field label={H.moveInDate} help={H.moveInHint}>
             <AppDatePicker value={createForm.moveInDate} onChange={(e) => setCreateForm({ ...createForm, moveInDate: e.target.value })} required />
           </Field>
-          <Field label={t.pages.households.moveInReason}>
+          <Field label={H.moveInReason}>
             <Input value={createForm.moveInReason} onChange={(e) => setCreateForm({ ...createForm, moveInReason: e.target.value })} required />
           </Field>
-          <Divider>{t.pages.households.contact}</Divider>
-          <Field label={t.pages.households.contactPhone}>
+          <Divider>{H.contact}</Divider>
+          <Field label={H.contactPhone}>
             <Input value={createForm.contactPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, contactPhoneNumber: e.target.value })} />
           </Field>
-          <Field label={t.pages.households.contactEmail}>
+          <Field label={H.contactEmail}>
             <Input value={createForm.contactEmail} onChange={(e) => setCreateForm({ ...createForm, contactEmail: e.target.value })} />
           </Field>
-        </Form>
+        </div>
       </Drawer>
+
+      <Modal
+        open={dupOpen}
+        title={H.duplicateTitle}
+        onCancel={() => setDupOpen(false)}
+        destroyOnHidden
+        footer={null}
+      >
+        <Typography.Paragraph>{H.duplicateBody}</Typography.Paragraph>
+        {dupCandidates.map((c) => (
+          <Flex key={c.id} justify="space-between" align="center" style={{ marginBottom: 8 }}>
+            <Typography.Text>{c.fullName} · {H.birthYear}: {birthYearOf(c.dateOfBirth)} · {t.common.apartment}: {c.apartmentNumber ?? '—'}</Typography.Text>
+            <Button
+              size="small" type="primary" htmlType="button"
+              onClick={() => {
+                setCreateForm((current) => ({ ...current, headSource: 'existing', headResidentId: c.id }));
+                setDupOpen(false);
+              }}
+            >
+              {H.useExistingProfile}
+            </Button>
+          </Flex>
+        ))}
+        <Flex justify="flex-end" style={{ marginTop: 12 }}>
+          <Button htmlType="button" onClick={() => { setDupOpen(false); void save(true); }}>{H.keepNewProfile}</Button>
+        </Flex>
+      </Modal>
 
       {contactEdit && (
         <Modal
           open
-          title={t.pages.households.editContactTitle.replace('{code}', contactEdit.householdCode)}
+          title={H.editContactTitle.replace('{code}', contactEdit.householdCode)}
           onCancel={() => setContactEdit(null)}
           footer={null}
-          destroyOnHidden>
-
-          <Form name="onSaveContact" layout="vertical" onFinish={() => void onSaveContact()} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label={t.pages.households.contactPhoneNumber}>
+          destroyOnHidden
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Field label={H.contactPhoneNumber}>
               <Input value={contactForm.phoneNumber} onChange={(e) => setContactForm({ ...contactForm, phoneNumber: e.target.value })} />
             </Field>
-            <Field label={t.pages.households.contactEmail}>
+            <Field label={H.contactEmail}>
               <Input value={contactForm.email} onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} />
             </Field>
-            <Button htmlType='submit' type='primary'>{t.pages.households.saveContact}</Button>
-            <Button onClick={() => setContactEdit(null)} htmlType='button'>{t.common.cancel}</Button>
-          </Form>
+            <Flex gap={8}>
+              <Button type="primary" onClick={() => void onSaveContact()}>{H.saveContact}</Button>
+              <Button onClick={() => setContactEdit(null)} htmlType="button">{t.common.cancel}</Button>
+            </Flex>
+          </div>
         </Modal>
       )}
 
       {headChange && (
         <Modal
           open
-          title={t.pages.households.changeHeadTitle.replace('{code}', headChange.household.householdCode)}
+          title={H.changeHeadTitle.replace('{code}', headChange.household.householdCode)}
           onCancel={() => setHeadChange(null)}
           footer={null}
-          destroyOnHidden>
-
-          <Form name="onChangeHead" layout="vertical" onFinish={() => void onChangeHead()} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label={t.pages.households.newHeadResident}>
-              <AppSelect value={headChange.residentId} onChange={(e) => setHeadChange({ ...headChange, residentId: Number(e.target.value) })} required>
-                {householdMembers.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
+          destroyOnHidden
+        >
+          {householdMembers.filter((r) => headEligible(r)).length === 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={H.noEligibleHead} />
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Field label={H.newHeadResident}>
+              <AppSelect value={headChange.residentId || undefined} placeholder={H.newHeadResident} onChange={(e) => setHeadChange({ ...headChange, residentId: Number(e.target.value) })} required>
+                {householdMembers.map((r) => (
+                  <option key={r.id} value={r.id} disabled={!headEligible(r)}>
+                    {r.fullName} · {birthYearOf(r.dateOfBirth)} · {residencyStatusLabel(t, r.residencyStatus)}
+                    {r.isOwner ? H.currentHeadMark : ''}
+                  </option>
+                ))}
               </AppSelect>
             </Field>
-            <Button htmlType='submit' type='primary'>{t.pages.households.confirmChangeHead}</Button>
-            <Button onClick={() => setHeadChange(null)} htmlType='button'>{t.common.cancel}</Button>
-          </Form>
+            <Flex gap={8}>
+              <Button type="primary" disabled={headChange.residentId === 0} onClick={() => void onChangeHead()}>{H.confirmChangeHead}</Button>
+              <Button onClick={() => setHeadChange(null)} htmlType="button">{t.common.cancel}</Button>
+            </Flex>
+          </div>
         </Modal>
       )}
 
       {endForm && (
         <Modal
           open
-          title={t.pages.households.endTitle.replace('{code}', endForm.household.householdCode)}
+          title={endForm.step === 'form'
+            ? H.endTitle.replace('{code}', endForm.household.householdCode)
+            : H.endConfirmTitle}
           onCancel={() => setEndForm(null)}
           footer={null}
-          destroyOnHidden>
-
-          <Form name="onEndHousehold" layout="vertical" onFinish={() => void onEndHousehold()} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label={t.pages.households.endDate}>
-              <AppDatePicker value={endForm.endDate} onChange={(e) => setEndForm({ ...endForm, endDate: e.target.value })} />
-            </Field>
-            <Field label={t.pages.households.endReason}>
-              <Input
-                maxLength={500} value={endForm.reason}
-                onChange={(e) => setEndForm({ ...endForm, reason: e.target.value })} required
-              />
-            </Field>
-            <Button htmlType='submit' danger>{t.pages.households.confirmEnd}</Button>
-            <Button onClick={() => setEndForm(null)} htmlType='button'>{t.common.cancel}</Button>
-          </Form>
+          destroyOnHidden
+        >
+          {error && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={error} />}
+          {endForm.step === 'form' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <Field label={H.endDate} help={H.moveInHint}>
+                <AppDatePicker value={endForm.endDate} onChange={(e) => setEndForm({ ...endForm, endDate: e.target.value })} required />
+              </Field>
+              <Field label={H.endReason}>
+                <Input
+                  maxLength={500} value={endForm.reason}
+                  onChange={(e) => setEndForm({ ...endForm, reason: e.target.value })} required
+                />
+              </Field>
+              <Flex gap={8}>
+                <Button danger type="primary" disabled={!endForm.reason.trim()} onClick={() => setEndForm({ ...endForm, step: 'confirm' })}>{H.endConfirmTitle}</Button>
+                <Button onClick={() => setEndForm(null)} htmlType="button">{t.common.cancel}</Button>
+              </Flex>
+            </div>
+          ) : (
+            <div>
+              <Typography.Paragraph>{H.endConfirmBody}</Typography.Paragraph>
+              <Descriptions column={1} size="small" bordered style={{ marginBottom: 12 }}>
+                <Descriptions.Item label={t.common.code}>{endForm.household.householdCode}</Descriptions.Item>
+                <Descriptions.Item label={t.common.apartment}>{endForm.household.apartmentNumber}</Descriptions.Item>
+                <Descriptions.Item label={H.endDate}>{endForm.endDate}</Descriptions.Item>
+                <Descriptions.Item label={H.endReason}>{endForm.reason}</Descriptions.Item>
+              </Descriptions>
+              {endForm.members.length > 0 ? (
+                <ul style={{ marginTop: 0 }}>
+                  {endForm.members.map((m) => <li key={m.id}>{m.fullName}</li>)}
+                </ul>
+              ) : (
+                <Typography.Text type="secondary">—</Typography.Text>
+              )}
+              <Flex gap={8} style={{ marginTop: 12 }}>
+                <Button danger type="primary" onClick={() => void onEndHousehold()}>{H.confirmEnd}</Button>
+                <Button onClick={() => setEndForm({ ...endForm, step: 'form' })} htmlType="button">{H.endBackToForm}</Button>
+              </Flex>
+            </div>
+          )}
         </Modal>
       )}
 
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          marginBottom: 12,
-          flexWrap: 'wrap'
-        }}>
-          <Input aria-label={t.pages.households.searchKeyword} placeholder={t.pages.households.searchKeyword} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-          <Button onClick={() => { setAppliedKeyword(keyword); setPage(0); }} htmlType='button' type='primary'>{t.common.search}</Button>
-          {appliedKeyword && (
-            <Button
-              onClick={() => { setKeyword(''); setAppliedKeyword(''); }}
-              htmlType='button'>{t.common.clear}</Button>
-          )}
-        </div>
+      <Card style={{ marginBottom: 18 }}>
+        <Flex gap={10} align="flex-end" wrap="wrap">
+          <div style={{ minWidth: 180 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{t.common.apartment}</Typography.Text>
+            <AppSelect aria-label={t.common.apartment} value={filters.apartmentNumber || undefined} placeholder={t.common.apartment} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })}>
+              {allApartments.map((a) => <option key={a.id} value={a.apartmentNumber}>{a.apartmentNumber}</option>)}
+            </AppSelect>
+          </div>
+          <div style={{ minWidth: 180 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{H.headNameFilter}</Typography.Text>
+            <Input aria-label={H.headNameFilter} placeholder={H.headNameFilter} value={filters.headName} onChange={(e) => setFilters({ ...filters, headName: e.target.value })} />
+          </div>
+          <div style={{ minWidth: 180 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{H.statusFilter}</Typography.Text>
+            <AppSelect aria-label={H.statusFilter} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
+              <option value="ACTIVE">{H.statusResiding}</option>
+              <option value="ENDED">{H.statusEndedOpt}</option>
+              <option value="ALL">{H.statusAll}</option>
+            </AppSelect>
+          </div>
+          <Button
+            onClick={() => {
+              setFilters({ apartmentNumber: '', headName: '', status: 'ACTIVE' });
+              setAppliedFilters({ status: 'ACTIVE' });
+              setPage(0);
+            }}
+            disabled={!filtersDirty}
+            htmlType="button"
+          >
+            {t.common.clear}
+          </Button>
+        </Flex>
       </Card>
-      <Card style={{
-        marginBottom: 18
-      }}>
+      <Card style={{ marginBottom: 18 }}>
         <ResourceTable
           pagination={false}
+          emptyText={emptyText}
+          sortField={sortState?.field ?? null}
+          sortOrder={sortState?.order ?? null}
+          onSortChange={(field, order) => {
+            setPage(0);
+            setSortState(field && order ? { field, order } : null);
+          }}
           columns={[
-            { key: 'householdCode', label: t.common.code },
-            { key: 'apartmentNumber', label: t.common.apartment },
-            { key: 'areaM2', label: t.pages.households.areaM2 },
-            { key: 'ownerName', label: t.pages.households.owner },
-            { key: 'phoneNumber', label: t.common.phone },
-            { key: 'residentCount', label: t.common.residents },
-            { key: 'status', label: t.common.status, render: (r) => householdStatusLabel(r.status) },
+            { key: 'householdCode', label: t.common.code, sortable: true },
+            { key: 'apartmentNumber', label: t.common.apartment, sortable: true },
+            { key: 'headName', label: H.owner, sortable: true, render: (r) => r.headName ?? r.ownerName ?? '' },
+            { key: 'phoneNumber', label: t.common.phone, render: (r) => r.phoneNumber ?? '' },
+            { key: 'residentCount', label: t.common.residents, render: (r) => (r.status === 'ENDED' ? '' : (r.residentCount ?? '')) },
+            { key: 'endedDate', label: H.endedDate, sortable: true, render: (r) => r.endedDate ?? '' },
+            { key: 'status', label: t.common.status, sortable: true, render: (r) => householdStatusLabel(r.status) },
           ]}
           rows={items}
-          onDelete={onDelete}
           extraActions={(row) => (
             <>
-              <Button
-                onClick={() => {
-                  setContactEdit(row);
-                  setContactForm({ phoneNumber: row.phoneNumber ?? '', email: row.contactEmail ?? '' });
-                }} htmlType='button'
-                size='small'
-              >
-                {t.common.edit}
-              </Button>
-              <Button onClick={() => void onSelect(row)} htmlType='button' size='small'>{t.pages.households.details}</Button>
-              <Button
-                onClick={() => void openHeadChange(row)}
-                htmlType='button'
-                size='small'
-                type='primary'>{t.pages.households.changeHead}</Button>
-              <Button
-                onClick={() => setEndForm({ household: row, endDate: '', reason: '' })}
-                htmlType='button'
-                size='small'
-                danger>
-                {t.pages.households.endHousehold}
-              </Button>
+              {row.status !== 'ENDED' && (
+                <Button
+                  onClick={() => {
+                    setContactEdit(row);
+                    setContactForm({ phoneNumber: row.phoneNumber ?? '', email: row.contactEmail ?? '' });
+                  }}
+                  htmlType="button"
+                  size="small"
+                >
+                  {t.common.edit}
+                </Button>
+              )}
+              <Button onClick={() => void onSelect(row)} htmlType="button" size="small">{H.details}</Button>
+              {row.status !== 'ENDED' && (
+                <>
+                  <Button
+                    onClick={() => void openHeadChange(row)}
+                    htmlType="button"
+                    size="small"
+                    type="primary"
+                  >
+                    {H.changeHead}
+                  </Button>
+                  <Button
+                    onClick={() => void openEndForm(row)}
+                    htmlType="button"
+                    size="small"
+                    danger
+                  >
+                    {H.endHousehold}
+                  </Button>
+                </>
+              )}
             </>
           )}
         />
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          marginTop: 12,
-          fontSize: 14
-        }}>
-          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>{t.common.previous}</Button>
-          <span>{t.pages.households.pageOf.replace('{page}', String(page + 1)).replace('{total}', String(total))}</span>
-          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>{t.common.next}</Button>
-        </div>
+        <ServerPager
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
+        />
       </Card>
 
-      {selected && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>{t.pages.households.detailTitle.replace('{code}', selected.householdCode)}</Typography.Title>
-          <p>
-            {t.common.apartment}: {selected.apartmentNumber} · {t.common.status}: {householdStatusLabel(selected.status) || '—'} · {t.pages.households.endedDate}:{' '}
-            {selected.endedDate ?? '—'} · {t.pages.households.head}: {selected.headName ?? '—'}
-            {selected.headIsCurrent ? t.pages.households.currentHead : t.pages.households.lastHead} · {t.pages.households.contactPhoneColon}{' '}
-            {selected.contactPhoneNumber ?? '—'} · {t.pages.households.contactEmailColon} {selected.contactEmail ?? '—'}
-          </p>
-          <ResourceTable
-          pagination={false}
-            columns={[
-              { key: 'memberName', label: t.pages.households.member, render: (r) => r.resident.fullName },
-              { key: 'memberRelationship', label: t.pages.households.relationship, render: (r) => r.resident.relationshipWithOwner },
-              { key: 'memberOwner', label: t.pages.households.owner, render: (r) => (r.resident.isOwner ? t.common.yes : t.common.no) },
-              {
-                key: 'latestChangeInHousehold', label: t.pages.households.latestChange,
-                render: (r) => (r.latestChangeInHousehold ? `${r.latestChangeInHousehold.changeType} (${r.latestChangeInHousehold.startDate})` : ''),
-              },
-              {
-                key: 'leaveChange', label: t.pages.households.leaveChange,
-                render: (r) => (r.leaveChange ? `${r.leaveChange.changeType} (${r.leaveChange.startDate})` : ''),
-              },
-            ]}
-            rows={selected.members.content}
-          />
-        </Card>
-      )}
+      <Drawer
+        title={selected ? H.detailTitle.replace('{code}', selected.householdCode) : ''}
+        placement="right"
+        size={800}
+        open={detailOpen && selected !== null}
+        onClose={() => setDetailOpen(false)}
+        destroyOnHidden
+      >
+        {selected && (
+          <>
+            <Descriptions column={2} size="small" bordered style={{ marginBottom: 16 }}>
+              <Descriptions.Item label={t.common.apartment}>{selected.apartmentNumber}</Descriptions.Item>
+              <Descriptions.Item label={t.common.status}>{householdStatusLabel(selected.status) || '—'}</Descriptions.Item>
+              <Descriptions.Item label={H.endedDate}>{selected.endedDate ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label={H.head}>
+                {selected.headName ?? '—'}{selected.headIsCurrent ? H.currentHead : H.lastHead}
+              </Descriptions.Item>
+              <Descriptions.Item label={H.contactPhoneColon.replace(':', '')}>{selected.contactPhoneNumber ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label={H.contactEmailColon.replace(':', '')}>{selected.contactEmail ?? '—'}</Descriptions.Item>
+            </Descriptions>
+            <ResourceTable
+              pagination={false}
+              columns={[
+                { key: 'memberName', label: H.member, render: (r) => r.resident.fullName },
+                { key: 'birthYear', label: H.birthYear, render: (r) => birthYearOf(r.resident.dateOfBirth) },
+                { key: 'gender', label: H.gender, render: (r) => genderLabel(t, r.resident.gender) },
+                { key: 'phoneNumber', label: t.common.phone, render: (r) => r.resident.phoneNumber ?? '' },
+                { key: 'email', label: t.common.email, render: (r) => r.resident.email ?? '' },
+                { key: 'role', label: H.role, render: (r) => householdRoleLabel(t, r.resident.householdRole, r.resident.isOwner) },
+                {
+                  key: 'residencyStatus', label: H.residencyStatus,
+                  render: (r) => `${residencyStatusLabel(t, r.resident.residencyStatus)}${r.resident.expectedEndDate ? ` · ${H.expectedEnd}: ${r.resident.expectedEndDate}` : ''}`,
+                },
+                {
+                  key: 'change', label: H.changeTypeCol,
+                  render: (r) => {
+                    const change = selected.status === 'ENDED' ? r.leaveChange : r.latestChangeInHousehold;
+                    if (!change) return '';
+                    return `${changeTypeLabel(t, change.changeType)} (${change.startDate})${change.createdBy ? ` · ${H.recordedBy}: ${change.createdBy}` : ''}${change.reason ? ` · ${change.reason}` : ''}${change.expectedEndDate ? ` · ${H.expectedEnd}: ${change.expectedEndDate}` : ''}`;
+                  },
+                },
+              ]}
+              rows={selected.members.content}
+              extraActions={(r) => (
+                <Button onClick={() => void onViewMember(r.resident.id)} htmlType="button" size="small">{t.common.view}</Button>
+              )}
+            />
+            <ServerPager
+              page={detailPage}
+              pageSize={detailSize}
+              total={selected.members.totalElements}
+              onChange={(nextPage, nextSize) => {
+                setDetailPage(nextPage);
+                setDetailSize(nextSize);
+                void loadDetail(selected.id, nextPage, nextSize);
+              }}
+            />
+          </>
+        )}
+      </Drawer>
+
+      <Drawer
+        title={memberDetail ? `${t.common.view} — ${memberDetail.resident.fullName}` : ''}
+        placement="right"
+        size={560}
+        open={memberDetail !== null}
+        onClose={() => setMemberDetail(null)}
+        destroyOnHidden
+      >
+        {memberDetail && (
+          <Descriptions column={1} size="small" bordered>
+            <Descriptions.Item label={t.common.name}>{memberDetail.resident.fullName}</Descriptions.Item>
+            <Descriptions.Item label={H.birthYear}>{birthYearOf(memberDetail.resident.dateOfBirth)}</Descriptions.Item>
+            <Descriptions.Item label={H.gender}>{genderLabel(t, memberDetail.resident.gender)}</Descriptions.Item>
+            <Descriptions.Item label={t.common.phone}>{memberDetail.resident.phoneNumber ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={t.common.email}>{memberDetail.resident.email ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={H.residencyStatus}>{residencyStatusLabel(t, memberDetail.resident.residencyStatus) || '—'}</Descriptions.Item>
+            <Descriptions.Item label={t.common.apartment}>{memberDetail.apartmentNumber ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={H.head}>{memberDetail.headName ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={H.role}>{householdRoleLabel(t, memberDetail.householdRole, memberDetail.resident.isOwner) || '—'}</Descriptions.Item>
+          </Descriptions>
+        )}
+      </Drawer>
     </div>
   );
 }

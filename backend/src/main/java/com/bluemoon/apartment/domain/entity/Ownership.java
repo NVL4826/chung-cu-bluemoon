@@ -61,6 +61,10 @@ public class Ownership {
 
     private String endReason;
 
+    /** Lý do gán chủ sở hữu (tùy chọn, UC013) — hiển thị trong lịch sử UC011. */
+    @Column(length = 500)
+    private String reason;
+
     private String createdBy;
 
     @CreationTimestamp

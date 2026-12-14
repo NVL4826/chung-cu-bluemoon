@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickByLabel } from './selectHelper';
 import HouseholdPage from '../pages/HouseholdPage';
@@ -11,7 +11,7 @@ vi.mock('../services/household.service', () => ({
     list: vi.fn(), listAll: vi.fn(), getById: vi.fn(), getDetail: vi.fn(), search: vi.fn(),
     create: vi.fn(), updateContact: vi.fn(), changeHead: vi.fn(), end: vi.fn(), remove: vi.fn(),
   },
-  residentService: { listAll: vi.fn(), listByHousehold: vi.fn() },
+  residentService: { listAll: vi.fn(), listByHousehold: vi.fn(), search: vi.fn() },
 }));
 
 vi.mock('../services/apartment.service', () => ({
@@ -57,11 +57,12 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
       { id: 10, apartmentNumber: '101', areaM2: 80, occupied: false },
     ] as never);
     vi.mocked(residentService.listAll).mockResolvedValue([
-      { id: 44, fullName: 'Former Head', apartmentNumber: '099' },
+      { id: 44, fullName: 'Former Head', apartmentNumber: '099', dateOfBirth: '1985-01-01', residencyStatus: 'ENDED', isOwner: false },
     ] as never);
+    vi.mocked(residentService.search).mockResolvedValue([] as never);
     vi.mocked(residentService.listByHousehold).mockResolvedValue([
-      { id: 9, fullName: 'Nguyen Van A' },
-      { id: 12, fullName: 'Tran Thi C' },
+      { id: 9, fullName: 'Nguyen Van A', dateOfBirth: '1990-01-01', residencyStatus: 'PERMANENT', isOwner: true },
+      { id: 12, fullName: 'Tran Thi C', dateOfBirth: '1995-01-01', residencyStatus: 'PERMANENT', isOwner: false },
     ] as never);
   });
 
@@ -69,9 +70,12 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     await screen.findByText('HH03');
     // UX-3: form tạo hộ nằm trong Drawer; ô ngày là DatePicker hiển thị MM/DD/YYYY.
     await user.click(screen.getByRole('button', { name: /New household/ }));
-    await pickByLabel(user, 'Apartment', '101 (80 m²)');
-    await user.type(await screen.findByLabelText('Move-in date'), '01/05/2026{enter}');
-    await user.type(screen.getByLabelText('Move-in reason'), 'Moved in for work');
+    const dialog = within(await screen.findByRole('dialog'));
+    await pickByLabel(user, 'Apartment', '101 (80 m²)', dialog);
+    const moveInInput = await dialog.findByLabelText('Move-in date');
+    await user.clear(moveInInput);
+    await user.type(moveInInput, '01/05/2026{enter}');
+    await user.type(dialog.getByLabelText('Move-in reason'), 'Moved in for work');
   }
 
   it('creates a household in an empty apartment with a new head profile', async () => {
@@ -80,14 +84,14 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     await fillCommon(user);
 
     await user.type(screen.getByLabelText('Head full name'), 'Le Van D');
-    await user.type(screen.getByLabelText('Head date of birth'), '03/04/1992{enter}');
+    await user.type(screen.getByLabelText('Head birth year'), '1992');
     await user.click(screen.getByRole('button', { name: 'Create household' }));
 
     await waitFor(() => expect(householdService.create).toHaveBeenCalledWith(
       expect.objectContaining({
         apartmentId: 10,
         headFullName: 'Le Van D',
-        headDateOfBirth: '1992-03-04',
+        headDateOfBirth: '1992-01-01',
         moveInDate: '2026-01-05',
         moveInReason: 'Moved in for work',
       }),
@@ -103,7 +107,7 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     await fillCommon(user);
 
     await pickByLabel(user, 'Head source', 'Former resident profile');
-    await pickByLabel(user, 'Former resident', 'Former Head (099)');
+    await pickByLabel(user, 'Former resident', 'Former Head (099) · 1985 · Ended residency');
     await user.click(screen.getByRole('button', { name: 'Create household' }));
 
     await waitFor(() => expect(householdService.create).toHaveBeenCalledWith(
@@ -131,7 +135,7 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     render(<HouseholdPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Change head' }));
-    await pickByLabel(user, 'New head resident', 'Tran Thi C');
+    await pickByLabel(user, 'New head resident', 'Tran Thi C · 1995 · Permanent');
     await user.click(screen.getByRole('button', { name: 'Confirm change head' }));
 
     await waitFor(() => expect(householdService.changeHead).toHaveBeenCalledWith(3, {
@@ -144,8 +148,11 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     render(<HouseholdPage />);
 
     await user.click(await screen.findByRole('button', { name: 'End household' }));
-    await user.type(screen.getByLabelText('End date'), '06/01/2026');
+    const endDateInput = screen.getByLabelText('End date');
+    await user.clear(endDateInput);
+    await user.type(endDateInput, '06/01/2026{enter}');
     await user.type(screen.getByLabelText('End reason'), 'Whole household moved away');
+    await user.click(screen.getByRole('button', { name: 'Confirm ending household' }));
     await user.click(screen.getByRole('button', { name: 'Confirm end household' }));
 
     await waitFor(() => expect(householdService.end).toHaveBeenCalledWith(3, {
@@ -159,7 +166,7 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Details' }));
     expect((await screen.findAllByText('Nguyen Van A')).length).toBeGreaterThan(0);
-    expect(screen.getByText(/MOVE_IN/)).toBeTruthy();
+    expect(screen.getByText(/Move in/)).toBeTruthy();
     expect(householdService.getDetail).toHaveBeenCalledWith(3, 0, 20);
   });
 });

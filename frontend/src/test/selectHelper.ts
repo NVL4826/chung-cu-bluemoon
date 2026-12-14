@@ -30,6 +30,11 @@ export async function pickFromCombobox(user: User, control: HTMLElement, optionT
 }
 
 /** Như pickFromCombobox nhưng tìm combobox theo label/aria-label của field. */
-export async function pickByLabel(user: User, label: string, optionText: string): Promise<void> {
-  await pickFromCombobox(user, screen.getByLabelText(label), optionText);
+export async function pickByLabel(
+  user: User,
+  label: string,
+  optionText: string,
+  container: { getByLabelText: (text: string) => HTMLElement } = screen,
+): Promise<void> {
+  await pickFromCombobox(user, container.getByLabelText(label), optionText);
 }

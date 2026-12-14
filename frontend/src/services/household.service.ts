@@ -31,6 +31,7 @@ export interface HouseholdListParams {
   apartmentNumber?: string;
   headName?: string;
   status?: string;
+  sort?: string;
 }
 
 export const householdService = {
@@ -59,6 +60,7 @@ export interface ResidentListParams {
   phone?: string;
   scope?: 'RESIDING' | 'ENDED' | 'ALL';
   residencyStatus?: ResidencyStatus | string;
+  sort?: string;
 }
 
 export const residentService = {

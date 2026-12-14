@@ -113,7 +113,7 @@ describe('PopulationChangePage (FE-1)', () => {
 
     await screen.findAllByText('HH01');
     await user.click(screen.getByRole('button', { name: /New population change/ }));
-    await pickByLabel(user, 'Type', 'DEATH');
+    await pickByLabel(user, 'Type', 'Death');
     expect(await screen.findByLabelText('New head of household')).toBeTruthy();
     await user.type(screen.getByLabelText('Start date'), '02/01/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Submit request' }));

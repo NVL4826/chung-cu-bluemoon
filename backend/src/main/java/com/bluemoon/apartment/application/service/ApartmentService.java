@@ -205,6 +205,13 @@ public class ApartmentService {
     public Page<ApartmentResponse> list(int page, int size, String apartmentNumber, String code,
                                         Integer floor, String type, Double areaFrom, Double areaTo,
                                         String ownerName, Boolean occupied) {
+        return list(page, size, apartmentNumber, code, floor, type, areaFrom, areaTo, ownerName, occupied, null);
+    }
+
+    /** UC010 + sắp xếp theo cột (DC-35): sort dạng "field,asc|desc" với field thuộc danh sách cho phép. */
+    public Page<ApartmentResponse> list(int page, int size, String apartmentNumber, String code,
+                                        Integer floor, String type, Double areaFrom, Double areaTo,
+                                        String ownerName, Boolean occupied, String sort) {
         if (size != 5 && size != 10 && size != 20) {
             throw new InvalidRequestException("Page size must be one of 5, 10, 20");
         }
@@ -241,10 +248,32 @@ public class ApartmentService {
                         .thenComparing(Apartment::getApartmentNumber, String.CASE_INSENSITIVE_ORDER))
                 .map(this::toResponse)
                 .filter(r -> occupied == null || r.occupied() == occupied)
-                .toList();
+                .collect(java.util.stream.Collectors.toList());
+        applyApartmentSort(filtered, sort);
         int from = Math.min(page * size, filtered.size());
         int to = Math.min(from + size, filtered.size());
         return new PageImpl<>(filtered.subList(from, to), PageRequest.of(page, size), filtered.size());
+    }
+
+    private static void applyApartmentSort(List<ApartmentResponse> rows, String sort) {
+        if (sort == null || sort.isBlank()) return;
+        String[] parts = sort.split(",", 2);
+        String field = parts[0].trim();
+        boolean desc = parts.length > 1 && parts[1].trim().equalsIgnoreCase("desc");
+        Comparator<ApartmentResponse> cmp = switch (field) {
+            case "apartmentNumber" -> Comparator.comparing(ApartmentResponse::apartmentNumber,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "code" -> Comparator.comparing(ApartmentResponse::code,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "floor" -> Comparator.comparing(ApartmentResponse::floor,
+                    Comparator.nullsLast(Integer::compareTo));
+            case "areaM2" -> Comparator.comparing(ApartmentResponse::areaM2,
+                    Comparator.nullsLast(Double::compareTo));
+            case "type" -> Comparator.comparing(ApartmentResponse::type,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            default -> null;
+        };
+        if (cmp != null) rows.sort(desc ? cmp.reversed() : cmp);
     }
 
     /** UC011: chi tiết căn hộ — chủ đang hiệu lực, khối hộ đang sinh sống và lịch sử sở hữu phân trang 5/10/20. */
@@ -285,6 +314,7 @@ public class ApartmentService {
                 .phoneNumber(normalizePhone(request.ownerType(), request.phoneNumber()))
                 .email(ContactValidator.normalizeEmail(request.email()))
                 .startDate(start)
+                .reason(request.reason() == null || request.reason().isBlank() ? null : request.reason().trim())
                 .createdBy(CurrentUser.currentUsername())
                 .build());
         record("Ownership", saved.getId(), "CREATE",
@@ -348,7 +378,7 @@ public class ApartmentService {
                     "End date must not be before the latest start date of the remaining ownerships");
         }
         ownership.setEndDate(end);
-        ownership.setEndReason(request.reason().trim());
+        ownership.setEndReason(request.reason() == null || request.reason().isBlank() ? null : request.reason().trim());
         Ownership saved = ownerships.save(ownership);
         record("Ownership", saved.getId(), "END",
                 "endDate: -> " + end + "; reason: " + saved.getEndReason());
@@ -373,7 +403,7 @@ public class ApartmentService {
         String name = requireName(request.name());
         requireNoDuplicateActiveOwner(apartmentId, name, ownershipId);
         old.setEndDate(start.equals(old.getStartDate()) ? start : start.minusDays(1));
-        old.setEndReason(request.reason().trim());
+        old.setEndReason(request.reason() == null || request.reason().isBlank() ? null : request.reason().trim());
         ownerships.save(old);
         Ownership saved = ownerships.save(Ownership.builder()
                 .apartment(apartment)
@@ -499,6 +529,6 @@ public class ApartmentService {
         }
         return new OwnershipResponse(o.getId(), o.getApartment().getId(), o.getOwnerType(), o.getName(),
                 o.getPhoneNumber(), o.getEmail(), o.getStartDate(), o.getEndDate(), o.getEndReason(),
-                o.getCreatedBy(), o.getCreatedAt(), effectiveEnd, o.getVersion());
+                o.getCreatedBy(), o.getCreatedAt(), effectiveEnd, o.getVersion(), o.getReason());
     }
 }
