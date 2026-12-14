@@ -175,6 +175,17 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
     expect(userService.updateRoles).toHaveBeenCalledWith('active.user', expect.arrayContaining(['USER', 'ADMIN']));
   });
 
+  it('shows a placeholder instead of an empty resident dropdown when no residents exist', async () => {
+    vi.mocked(residentService.listAll).mockResolvedValue([] as never);
+    render(
+      <AuthProvider>
+        <UserManagementPage />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('No residents available')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Preview resident' })).toHaveProperty('disabled', true);
+  });
+
   it('junior admin is not offered administrator roles in the create form', async () => {
     const payload = btoa(JSON.stringify({ roles: ['ADMIN'] })).replace(/=+$/g, '');
     localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);

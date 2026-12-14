@@ -20,7 +20,10 @@ export default function ResourceTable<T extends object>({
   if (rows.length === 0) {
     return <p className="empty">No records yet.</p>;
   }
+  // Bảng nhiều cột (vd Users/History với cột Actions nowrap) cuộn ngang trong panel
+  // thay vì tràn ra ngoài viền panel.
   return (
+    <div style={{ overflowX: 'auto' }}>
     <table className="table">
       <thead>
         <tr>
@@ -51,5 +54,6 @@ export default function ResourceTable<T extends object>({
         ))}
       </tbody>
     </table>
+    </div>
   );
 }

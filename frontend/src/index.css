@@ -25,7 +25,7 @@ a { color: #1464c0; }
 .field input, .field select, .field textarea { padding: 8px 10px; border: 1px solid #c3cfdc; border-radius: 6px; font-size: 14px; background: #fff; color: #1c2733; }
 .checkbox-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 14px; }
 
-.btn { background: #1464c0; color: #fff; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px; }
+.btn { background: #1464c0; color: #fff; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px; text-decoration: none; }
 .btn:hover { background: #0f549f; }
 .btn.secondary { background: #2b435c; }
 .btn.small { padding: 4px 10px; font-size: 13px; margin-right: 6px; }

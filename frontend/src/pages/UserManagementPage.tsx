@@ -251,7 +251,9 @@ export default function UserManagementPage() {
               value={residentAccount.residentId}
               onChange={(e) => { setResidentAccount({ ...residentAccount, residentId: Number(e.target.value) }); setPreview(null); }}
             >
-              {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
+              {residents.length === 0
+                ? <option value={0} disabled>No residents available</option>
+                : residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
             </select>
           </Field>
           <Field label="Resident account username">
@@ -260,7 +262,10 @@ export default function UserManagementPage() {
               onChange={(e) => setResidentAccount({ ...residentAccount, username: e.target.value })}
             />
           </Field>
-          <button className="btn secondary" type="button" onClick={() => void onPreviewResident()}>
+          <button
+            className="btn secondary" type="button" onClick={() => void onPreviewResident()}
+            disabled={!residentAccount.residentId}
+          >
             Preview resident
           </button>
         </div>
