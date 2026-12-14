@@ -5,12 +5,16 @@ import type { VehicleFeeConfig } from '../types/domain';
 import { VEHICLE_TYPES } from '../types/domain';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Drawer, Flex, Form, InputNumber, Select } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
 const INITIAL_VALUES: VehicleFeeConfigRequest = { vehicleType: 'MOTORBIKE', ticketType: 'MONTHLY', price: 0 };
 
 export default function VehicleFeeConfigPage() {
+  const { t } = useLocale();
+  const ticketTypeLabel = (v: string): string =>
+    (v === 'MONTHLY' ? t.pages.vehicleFeeConfigs.monthly : v === 'DAILY' ? t.pages.vehicleFeeConfigs.daily : v);
   const [items, setItems] = useState<VehicleFeeConfig[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -63,10 +67,10 @@ export default function VehicleFeeConfigPage() {
   return (
     <div>
       <PageHeader
-        title="Vehicle Fee Configs"
+        title={t.menu.vehicleFeeConfigs}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New config
+            {t.pages.vehicleFeeConfigs.newConfig}
           </Button>
         }
       />
@@ -82,9 +86,9 @@ export default function VehicleFeeConfigPage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'vehicleType', label: 'Vehicle type' },
-            { key: 'ticketType', label: 'Ticket type' },
-            { key: 'price', label: 'Price' },
+            { key: 'vehicleType', label: t.pages.vehicleFeeConfigs.vehicleType },
+            { key: 'ticketType', label: t.pages.vehicleFeeConfigs.ticketType, render: (r) => ticketTypeLabel(r.ticketType) },
+            { key: 'price', label: t.pages.vehicleFeeConfigs.price },
           ]}
           rows={items}
           onEdit={(row) => {
@@ -104,15 +108,15 @@ export default function VehicleFeeConfigPage() {
       </Card>
 
       <Drawer
-        title={editingId === null ? 'Create config' : 'Edit config'}
+        title={editingId === null ? t.pages.vehicleFeeConfigs.createTitle : t.pages.vehicleFeeConfigs.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -129,13 +133,13 @@ export default function VehicleFeeConfigPage() {
           initialValues={INITIAL_VALUES}
           onFinish={(v) => void onFinish(v)}
         >
-          <Form.Item label="Vehicle type" name="vehicleType" rules={[{ required: true, message: 'Vehicle type' }]}>
+          <Form.Item label={t.pages.vehicleFeeConfigs.vehicleType} name="vehicleType" rules={[{ required: true, message: t.pages.vehicleFeeConfigs.vehicleType }]}>
             <Select options={VEHICLE_TYPES.map((t) => ({ value: t, label: t }))} />
           </Form.Item>
-          <Form.Item label="Ticket type" name="ticketType" rules={[{ required: true, message: 'Ticket type' }]}>
-            <Select options={[{ value: 'MONTHLY', label: 'MONTHLY' }, { value: 'DAILY', label: 'DAILY' }]} />
+          <Form.Item label={t.pages.vehicleFeeConfigs.ticketType} name="ticketType" rules={[{ required: true, message: t.pages.vehicleFeeConfigs.ticketType }]}>
+            <Select options={[{ value: 'MONTHLY', label: t.pages.vehicleFeeConfigs.monthly }, { value: 'DAILY', label: t.pages.vehicleFeeConfigs.daily }]} />
           </Form.Item>
-          <Form.Item label="Price" name="price" rules={[{ required: true, message: 'Price' }]}>
+          <Form.Item label={t.pages.vehicleFeeConfigs.price} name="price" rules={[{ required: true, message: t.pages.vehicleFeeConfigs.price }]}>
             <InputNumber min={0} step={0.01} style={{ width: '100%' }} />
           </Form.Item>
         </Form>

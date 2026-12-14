@@ -4,6 +4,7 @@ import { errorMessage } from '../services/api';
 import type { ParkingSlot } from '../types/domain';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
@@ -15,6 +16,13 @@ function slotStatus(slot: ParkingSlot): string {
 }
 
 export default function ParkingSlotPage() {
+  const { t } = useLocale();
+  const slotStatusLabel = (slot: ParkingSlot): string => {
+    const s = slotStatus(slot);
+    return s === 'STOPPED' ? t.pages.parkingSlots.statusStopped
+      : s === 'OCCUPIED' ? t.pages.parkingSlots.statusOccupied
+        : s === 'EMPTY' ? t.pages.parkingSlots.statusEmpty : s;
+  };
   const [items, setItems] = useState<ParkingSlot[]>([]);
   const [codeFilter, setCodeFilter] = useState('');
   const [freeOnly, setFreeOnly] = useState(false);
@@ -53,10 +61,10 @@ export default function ParkingSlotPage() {
       };
       if (editingId === null) {
         await parkingSlotService.create(payload);
-        setSuccess('Parking slot created.');
+        setSuccess(t.pages.parkingSlots.created);
       } else {
         await parkingSlotService.update(editingId, payload);
-        setSuccess('Parking slot updated.');
+        setSuccess(t.pages.parkingSlots.updatedMsg);
       }
       setEditingId(null);
       setForm({ code: '', area: '', description: '' });
@@ -73,7 +81,7 @@ export default function ParkingSlotPage() {
     setSuccess(null);
     try {
       await parkingSlotService.stopUsing(id);
-      setSuccess('Parking slot stopped.');
+      setSuccess(t.pages.parkingSlots.stopped);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -106,10 +114,10 @@ export default function ParkingSlotPage() {
   return (
     <div>
       <PageHeader
-        title="Parking Slots"
+        title={t.menu.parkingSlots}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New parking slot
+            {t.pages.parkingSlots.newSlot}
           </Button>
         }
       />
@@ -137,10 +145,10 @@ export default function ParkingSlotPage() {
           alignItems: 'center',
           flexWrap: 'wrap'
         }}>
-          <Input aria-label="Slot code contains" placeholder="Slot code contains" value={codeFilter} onChange={(e) => setCodeFilter(e.target.value)} />
-          <Checkbox checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)}>Free slots only
+          <Input aria-label={t.pages.parkingSlots.slotCodeContains} placeholder={t.pages.parkingSlots.slotCodeContains} value={codeFilter} onChange={(e) => setCodeFilter(e.target.value)} />
+          <Checkbox checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)}>{t.pages.parkingSlots.freeSlotsOnly}
                       </Checkbox>
-          <Button onClick={() => void reload()} htmlType='button' type='primary'>Search</Button>
+          <Button onClick={() => void reload()} htmlType='button' type='primary'>{t.common.search}</Button>
         </div>
       </Card>
 
@@ -149,11 +157,11 @@ export default function ParkingSlotPage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'code', label: 'Code' },
-            { key: 'area', label: 'Area', render: (r) => r.area ?? '' },
-            { key: 'description', label: 'Description', render: (r) => r.description ?? '' },
-            { key: 'occupancyStatus', label: 'Status', render: (r) => slotStatus(r) },
-            { key: 'currentVehiclePlate', label: 'Current vehicle', render: (r) => r.currentVehiclePlate ?? '' },
+            { key: 'code', label: t.common.code },
+            { key: 'area', label: t.pages.parkingSlots.area, render: (r) => r.area ?? '' },
+            { key: 'description', label: t.common.description, render: (r) => r.description ?? '' },
+            { key: 'occupancyStatus', label: t.common.status, render: (r) => slotStatusLabel(r) },
+            { key: 'currentVehiclePlate', label: t.pages.parkingSlots.currentVehicle, render: (r) => r.currentVehiclePlate ?? '' },
           ]}
           rows={items}
           onEdit={(row) => {
@@ -164,13 +172,13 @@ export default function ParkingSlotPage() {
           }}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onViewVehicle(row.id)} htmlType='button' size='small'>View vehicle</Button>
+              <Button onClick={() => void onViewVehicle(row.id)} htmlType='button' size='small'>{t.pages.parkingSlots.viewVehicle}</Button>
               {!row.stopped && (
                 <Button
                   onClick={() => void onStopUsing(row.id)}
                   htmlType='button'
                   size='small'
-                  danger>Stop using</Button>
+                  danger>{t.pages.parkingSlots.stopUsing}</Button>
               )}
             </>
           )}
@@ -178,15 +186,15 @@ export default function ParkingSlotPage() {
       </Card>
 
       <Drawer
-        title={editingId === null ? 'Create parking slot' : 'Edit parking slot'}
+        title={editingId === null ? t.pages.parkingSlots.createTitle : t.pages.parkingSlots.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? 'Create slot' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? t.pages.parkingSlots.createSlot : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -198,13 +206,13 @@ export default function ParkingSlotPage() {
           }}
           title={error}></Alert>}
         <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)}>
-          <Form.Item label="Code" name="code" rules={[{ required: true, message: 'Code' }]}>
+          <Form.Item label={t.common.code} name="code" rules={[{ required: true, message: t.common.code }]}>
             <Input maxLength={20} />
           </Form.Item>
-          <Form.Item label="Area" name="area">
+          <Form.Item label={t.pages.parkingSlots.area} name="area">
             <Input maxLength={200} />
           </Form.Item>
-          <Form.Item label="Description" name="description">
+          <Form.Item label={t.common.description} name="description">
             <Input maxLength={200} />
           </Form.Item>
         </Form>
@@ -218,15 +226,15 @@ export default function ParkingSlotPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Vehicle at slot {slotVehicle.slot.code}</Typography.Title>
+            }}>{t.pages.parkingSlots.vehicleAtSlot.replace('{code}', slotVehicle.slot.code)}</Typography.Title>
           {slotVehicle.vehicle ? (
             <p>
-              Plate: {slotVehicle.vehicle.licensePlate} · Type: {slotVehicle.vehicle.type} · Status:{' '}
-              {slotVehicle.vehicle.status ?? '—'} · Apartment: {slotVehicle.vehicle.apartmentNumber ?? '—'} ·
-              Head of household: {slotVehicle.vehicle.householdHeadName ?? '—'}
+              {t.pages.parkingSlots.plate}: {slotVehicle.vehicle.licensePlate} · {t.common.type}: {slotVehicle.vehicle.type} · {t.common.status}:{' '}
+              {slotVehicle.vehicle.status ?? '—'} · {t.pages.parkingSlots.apartment}: {slotVehicle.vehicle.apartmentNumber ?? '—'} ·
+              {t.pages.parkingSlots.headOfHousehold}: {slotVehicle.vehicle.householdHeadName ?? '—'}
             </p>
           ) : (
-            <Typography.Text type='secondary'>No vehicle is currently parked here.</Typography.Text>
+            <Typography.Text type='secondary'>{t.pages.parkingSlots.noVehicle}</Typography.Text>
           )}
         </Card>
       )}

@@ -9,6 +9,7 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Drawer, Flex, Form, Input } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
@@ -17,6 +18,9 @@ const EMPTY_FORM: UtilityBillRequest = {
 };
 
 export default function UtilityBillPage() {
+  const { t } = useLocale();
+  const utilityTypeLabel = (v: string): string =>
+    (v === 'ELECTRICITY' ? t.pages.utilityBills.typeElectricity : v === 'WATER' ? t.pages.utilityBills.typeWater : v === 'INTERNET' ? t.pages.utilityBills.typeInternet : v);
   const [items, setItems] = useState<UtilityBill[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -75,10 +79,10 @@ export default function UtilityBillPage() {
   return (
     <div>
       <PageHeader
-        title="Utility Bills"
+        title={t.menu.utilityBills}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New bill
+            {t.pages.utilityBills.newBill}
           </Button>
         }
       />
@@ -94,12 +98,12 @@ export default function UtilityBillPage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'householdId', label: 'Household ID' },
-            { key: 'monthYear', label: 'Month' },
-            { key: 'type', label: 'Type' },
-            { key: 'amount', label: 'Amount' },
-            { key: 'isPaid', label: 'Paid', render: (r) => (r.isPaid ? 'Yes' : 'No') },
-            { key: 'paidDate', label: 'Paid date' },
+            { key: 'householdId', label: t.pages.utilityBills.householdId },
+            { key: 'monthYear', label: t.common.month },
+            { key: 'type', label: t.common.type, render: (r) => utilityTypeLabel(r.type) },
+            { key: 'amount', label: t.common.amount },
+            { key: 'isPaid', label: t.pages.utilityBills.paid, render: (r) => (r.isPaid ? t.common.yes : t.common.no) },
+            { key: 'paidDate', label: t.pages.utilityBills.paidDate },
           ]}
           rows={items}
           onEdit={(row) => {
@@ -121,22 +125,22 @@ export default function UtilityBillPage() {
               htmlType='button'
               size='small'
               type='primary'>
-              Mark paid
+              {t.pages.utilityBills.markPaid}
             </Button>
           ) : null}
         />
       </Card>
 
       <Drawer
-        title={editingId === null ? 'Create bill' : 'Edit bill'}
+        title={editingId === null ? t.pages.utilityBills.createTitle : t.pages.utilityBills.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -148,20 +152,20 @@ export default function UtilityBillPage() {
           }}
           title={error}></Alert>}
         <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Field label="Household">
+          <Field label={t.common.household}>
             <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Month (yyyy-MM)">
+          <Field label={t.pages.utilityBills.monthLabel}>
             <AppDatePicker picker="month" placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} required />
           </Field>
-          <Field label="Type">
+          <Field label={t.common.type}>
             <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as UtilityBillRequest['type'] })}>
-              {UTILITY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              {UTILITY_TYPES.map((ut) => <option key={ut} value={ut}>{utilityTypeLabel(ut)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Amount">
+          <Field label={t.common.amount}>
             <Input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} required />
           </Field>
         </Form>

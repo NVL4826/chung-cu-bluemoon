@@ -4,10 +4,12 @@ import { errorMessage } from '../services/api';
 import type { DonationType } from '../types/domain';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
 export default function DonationTypePage() {
+  const { t } = useLocale();
   const [items, setItems] = useState<DonationType[]>([]);
   const [keyword, setKeyword] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
@@ -47,10 +49,10 @@ export default function DonationTypePage() {
       };
       if (editingId === null) {
         await donationTypeService.create(payload);
-        setSuccess('Donation type created.');
+        setSuccess(t.pages.donationTypes.created);
       } else {
         await donationTypeService.update(editingId, payload);
-        setSuccess('Donation type updated.');
+        setSuccess(t.pages.donationTypes.updatedMsg);
       }
       setEditingId(null);
       setEditingVersion(undefined);
@@ -68,7 +70,7 @@ export default function DonationTypePage() {
     setSuccess(null);
     try {
       await donationTypeService.stopApplying(id);
-      setSuccess('Donation type stopped applying.');
+      setSuccess(t.pages.donationTypes.stopped);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -103,10 +105,10 @@ export default function DonationTypePage() {
   return (
     <div>
       <PageHeader
-        title="Donation Types"
+        title={t.menu.donationTypes}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New donation type
+            {t.pages.donationTypes.newType}
           </Button>
         }
       />
@@ -134,8 +136,8 @@ export default function DonationTypePage() {
           alignItems: 'center',
           flexWrap: 'wrap'
         }}>
-          <Input aria-label="Search keyword" placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-          <Checkbox checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)}>Active only
+          <Input aria-label={t.pages.donationTypes.searchKeyword} placeholder={t.pages.donationTypes.searchKeyword} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <Checkbox checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)}>{t.pages.donationTypes.activeOnly}
                       </Checkbox>
         </div>
       </Card>
@@ -145,10 +147,10 @@ export default function DonationTypePage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'name', label: 'Name' },
-            { key: 'description', label: 'Description', render: (r) => r.description ?? '' },
-            { key: 'active', label: 'Applying', render: (r) => (r.active ? 'Yes' : 'No') },
-            { key: 'updatedAt', label: 'Updated', render: (r) => r.updatedAt ?? '' },
+            { key: 'name', label: t.common.name },
+            { key: 'description', label: t.common.description, render: (r) => r.description ?? '' },
+            { key: 'active', label: t.pages.donationTypes.applying, render: (r) => (r.active ? t.common.yes : t.common.no) },
+            { key: 'updatedAt', label: t.pages.donationTypes.updated, render: (r) => r.updatedAt ?? '' },
           ]}
           rows={items}
           onEdit={(row) => {
@@ -160,13 +162,13 @@ export default function DonationTypePage() {
           }}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onDetail(row.id)} htmlType='button' size='small'>Details</Button>
+              <Button onClick={() => void onDetail(row.id)} htmlType='button' size='small'>{t.pages.donationTypes.details}</Button>
               {row.active ? (
                 <Button
                   onClick={() => void onStopApplying(row.id)}
                   htmlType='button'
                   size='small'
-                  danger>Stop applying</Button>
+                  danger>{t.pages.donationTypes.stopApplying}</Button>
               ) : null}
             </>
           )}
@@ -174,15 +176,15 @@ export default function DonationTypePage() {
       </Card>
 
       <Drawer
-        title={editingId === null ? 'Create donation type' : 'Edit donation type'}
+        title={editingId === null ? t.pages.donationTypes.createTitle : t.pages.donationTypes.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -194,10 +196,10 @@ export default function DonationTypePage() {
           }}
           title={error}></Alert>}
         <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)}>
-          <Form.Item label="Name" name="name" rules={[{ required: true, message: 'Name' }]}>
+          <Form.Item label={t.common.name} name="name" rules={[{ required: true, message: t.common.name }]}>
             <Input maxLength={100} />
           </Form.Item>
-          <Form.Item label="Description" name="description">
+          <Form.Item label={t.common.description} name="description">
             <Input maxLength={500} />
           </Form.Item>
         </Form>
@@ -211,18 +213,18 @@ export default function DonationTypePage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Detail — {detail.donationType.name}</Typography.Title>
+            }}>{t.pages.donationTypes.detailTitle.replace('{name}', detail.donationType.name)}</Typography.Title>
           <p>
-            {detail.donationType.description ?? '—'} · Applying:{' '}
-            {detail.donationType.active ? 'Yes' : 'No'}
+            {detail.donationType.description ?? '—'} · {t.pages.donationTypes.applying}:{' '}
+            {detail.donationType.active ? t.common.yes : t.common.no}
           </p>
           <ResourceTable
             pagination={false}
             columns={[
-              { key: 'name', label: 'Campaign' },
-              { key: 'startDate', label: 'Start' },
-              { key: 'endDate', label: 'End', render: (r) => r.endDate ?? '' },
-              { key: 'status', label: 'Status', render: (r) => r.status ?? '' },
+              { key: 'name', label: t.pages.donationTypes.campaign },
+              { key: 'startDate', label: t.pages.donationTypes.start },
+              { key: 'endDate', label: t.pages.donationTypes.end, render: (r) => r.endDate ?? '' },
+              { key: 'status', label: t.common.status, render: (r) => r.status ?? '' },
             ]}
             rows={detail.campaigns}
           />

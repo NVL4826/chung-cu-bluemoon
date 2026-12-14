@@ -7,10 +7,14 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Divider, Drawer, Flex, Form } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
 export default function VehicleFeePage() {
+  const { t } = useLocale();
+  const ticketTypeLabel = (v: string): string =>
+    (v === 'MONTHLY' ? t.pages.vehicleFees.monthly : v === 'DAILY' ? t.pages.vehicleFees.daily : v);
   const [items, setItems] = useState<VehicleFee[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -92,10 +96,10 @@ export default function VehicleFeePage() {
   return (
     <div>
       <PageHeader
-        title="Vehicle Fees"
+        title={t.menu.vehicleFees}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New fee
+            {t.pages.vehicleFees.newFee}
           </Button>
         }
       />
@@ -115,16 +119,16 @@ export default function VehicleFeePage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Query vehicle">
-            <AppSelect value={queryForm.vehicleId || undefined} placeholder="Select vehicle" onChange={(e) => setQueryForm({ ...queryForm, vehicleId: Number(e.target.value) })}>
+          <Field label={t.pages.vehicleFees.queryVehicle}>
+            <AppSelect value={queryForm.vehicleId || undefined} placeholder={t.pages.vehicleFees.selectVehicle} onChange={(e) => setQueryForm({ ...queryForm, vehicleId: Number(e.target.value) })}>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Query month (yyyy-MM)">
+          <Field label={t.pages.vehicleFees.queryMonth}>
             <AppDatePicker picker="month" placeholder="2026-12" value={queryForm.monthYear} onChange={(e) => setQueryForm({ ...queryForm, monthYear: e.target.value })} />
           </Field>
-          <Button onClick={() => void onQueryByVehicle()} htmlType='button' type='primary'>Search by vehicle</Button>
-          <Button onClick={() => void reload()} htmlType='button'>Show all</Button>
+          <Button onClick={() => void onQueryByVehicle()} htmlType='button' type='primary'>{t.pages.vehicleFees.searchByVehicle}</Button>
+          <Button onClick={() => void reload()} htmlType='button'>{t.pages.vehicleFees.showAll}</Button>
         </div>
       </Card>
       <Card style={{
@@ -132,13 +136,13 @@ export default function VehicleFeePage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'vehicleId', label: 'Vehicle ID' },
-            { key: 'monthYear', label: 'Month' },
-            { key: 'ticketType', label: 'Ticket' },
-            { key: 'amount', label: 'Amount' },
-            { key: 'validFrom', label: 'Valid from' },
-            { key: 'validTo', label: 'Valid to' },
-            { key: 'isPaid', label: 'Paid', render: (r) => (r.isPaid ? 'Yes' : 'No') },
+            { key: 'vehicleId', label: t.pages.vehicleFees.vehicleId },
+            { key: 'monthYear', label: t.common.month },
+            { key: 'ticketType', label: t.pages.vehicleFees.ticket, render: (r) => ticketTypeLabel(r.ticketType ?? '') },
+            { key: 'amount', label: t.common.amount },
+            { key: 'validFrom', label: t.pages.vehicleFees.validFrom },
+            { key: 'validTo', label: t.pages.vehicleFees.validTo },
+            { key: 'isPaid', label: t.pages.utilityBills.paid, render: (r) => (r.isPaid ? t.common.yes : t.common.no) },
           ]}
           rows={items}
           onEdit={(row) => {
@@ -165,7 +169,7 @@ export default function VehicleFeePage() {
                   htmlType='button'
                   size='small'
                   type='primary'>
-                  Mark paid
+                  {t.pages.vehicleFees.markPaid}
                 </Button>
               )}
               {row.ticketType === 'MONTHLY' && (
@@ -173,7 +177,7 @@ export default function VehicleFeePage() {
                   onClick={() => vehicleFeeService.renew(row.id).then(reload).catch((err) => setError(errorMessage(err)))} htmlType='button'
                   size='small'
                 >
-                  Renew
+                  {t.pages.vehicleFees.renew}
                 </Button>
               )}
             </>
@@ -182,15 +186,15 @@ export default function VehicleFeePage() {
       </Card>
 
       <Drawer
-        title={editingId === null ? 'Create fee' : 'Edit fee'}
+        title={editingId === null ? t.pages.vehicleFees.createTitle : t.pages.vehicleFees.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create fee' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? t.pages.vehicleFees.createTitle : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -202,22 +206,22 @@ export default function VehicleFeePage() {
           }}
           title={error}></Alert>}
         <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Divider>Vehicle fee</Divider>
-          <Field label="Vehicle">
-            <AppSelect value={form.vehicleId || undefined} placeholder="Select vehicle" onChange={(e) => setForm({ ...form, vehicleId: Number(e.target.value) })} required>
+          <Divider>{t.pages.vehicleFees.divider}</Divider>
+          <Field label={t.pages.vehicleFees.vehicle}>
+            <AppSelect value={form.vehicleId || undefined} placeholder={t.pages.vehicleFees.selectVehicle} onChange={(e) => setForm({ ...form, vehicleId: Number(e.target.value) })} required>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Month (yyyy-MM)">
+          <Field label={t.pages.vehicleFees.monthLabel}>
             <AppDatePicker picker="month" placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} />
           </Field>
-          <Field label="Ticket type">
+          <Field label={t.pages.vehicleFees.ticketType}>
             <AppSelect value={form.ticketType} onChange={(e) => setForm({ ...form, ticketType: e.target.value })}>
-              <option value="MONTHLY">MONTHLY</option>
-              <option value="DAILY">DAILY</option>
+              <option value="MONTHLY">{t.pages.vehicleFees.monthly}</option>
+              <option value="DAILY">{t.pages.vehicleFees.daily}</option>
             </AppSelect>
           </Field>
-          <Field label="Day (for daily)">
+          <Field label={t.pages.vehicleFees.dayForDaily}>
             <AppDatePicker value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} />
           </Field>
         </Form>

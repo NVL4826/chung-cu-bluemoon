@@ -7,6 +7,7 @@ import { populationChangeService } from '../services/populationChange.service';
 import { feeCollectionService } from '../services/fee.service';
 import { fetchAllPages } from '../services/api';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Col, Row, Statistic } from 'antd';
 import { ArrowRightOutlined } from '@ant-design/icons';
 
@@ -19,6 +20,7 @@ interface Stat {
 }
 
 export default function DashboardPage() {
+  const { t } = useLocale();
   const navigate = useNavigate();
   const [stats, setStats] = useState<Stat[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -37,35 +39,36 @@ export default function DashboardPage() {
           feeCollectionService.statistics(month),
         ]);
         setStats([
-          { label: 'Households', value: String(households.totalElements), shortcutLabel: 'Manage households', shortcutPath: '/households' },
-          { label: 'Residents', value: String(residents.totalElements), shortcutLabel: 'Manage residents', shortcutPath: '/residents' },
+          { label: t.menu.households, value: String(households.totalElements), shortcutLabel: t.pages.dashboard.manageHouseholds, shortcutPath: '/households' },
+          { label: t.menu.residents, value: String(residents.totalElements), shortcutLabel: t.pages.dashboard.manageResidents, shortcutPath: '/residents' },
           {
-            label: 'Active donation campaigns', value: String(active.length),
-            ...(active.length > 0 ? { shortcutLabel: 'View campaigns', shortcutPath: '/donation-campaigns' } : {}),
+            label: t.pages.dashboard.activeDonationCampaigns, value: String(active.length),
+            ...(active.length > 0 ? { shortcutLabel: t.pages.dashboard.viewCampaigns, shortcutPath: '/donation-campaigns' } : {}),
           },
           {
-            label: 'Pending population changes', value: String(pending.length),
-            ...(pending.length > 0 ? { shortcutLabel: 'Review changes', shortcutPath: '/population-changes' } : {}),
+            label: t.pages.dashboard.pendingPopulationChanges, value: String(pending.length),
+            ...(pending.length > 0 ? { shortcutLabel: t.pages.dashboard.reviewChanges, shortcutPath: '/population-changes' } : {}),
           },
-          { label: `Fees expected (${month})`, value: String(feeStats.expectedAmount ?? 0) },
-          { label: `Fees collected (${month})`, value: String(feeStats.collectedAmount ?? 0) },
+          { label: t.pages.dashboard.feesExpected.replace('{month}', month), value: String(feeStats.expectedAmount ?? 0) },
+          { label: t.pages.dashboard.feesCollected.replace('{month}', month), value: String(feeStats.collectedAmount ?? 0) },
           {
-            label: `Collection rate (${month})`, value: `${feeStats.collectionRate ?? 0}%`,
+            label: t.pages.dashboard.collectionRate.replace('{month}', month), value: `${feeStats.collectionRate ?? 0}%`,
             ...((feeStats.collectionRate ?? 0) < 100
-              ? { shortcutLabel: 'View payment status', shortcutPath: '/fee-batch-payment-status' }
+              ? { shortcutLabel: t.pages.dashboard.viewPaymentStatus, shortcutPath: '/fee-batch-payment-status' }
               : {}),
           },
         ]);
       } catch {
-        setError('Could not load dashboard data. Is the backend running and are you signed in?');
+        setError(t.pages.dashboard.loadError);
       }
     }
     void load();
-  }, []);
+    // Nhãn thẻ số theo locale hiện tại — đổi ngôn ngữ thì tải lại để nhãn đổi theo.
+  }, [t]);
 
   return (
     <div>
-      <PageHeader title="Dashboard" />
+      <PageHeader title={t.menu.dashboard} />
       {error && <Alert
         type='error'
         showIcon
