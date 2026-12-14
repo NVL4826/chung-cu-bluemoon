@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickByLabel } from './selectHelper';
 import UserManagementPage from '../pages/UserManagementPage';
@@ -102,7 +102,9 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
     );
     await screen.findByText('PENDING_ACTIVATION');
 
-    await user.click(screen.getByRole('button', { name: 'Preview resident' }));
+    // UX-4: tạo tài khoản cư dân nằm ở tab Create account.
+    await user.click(screen.getByRole('tab', { name: /Create account/ }));
+    await user.click(await screen.findByRole('button', { name: 'Preview resident' }));
     expect(userService.residentAccountPreview).toHaveBeenCalledWith(5);
     expect(await screen.findByText(/36 years/)).toBeTruthy();
 
@@ -141,12 +143,15 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
     );
     await screen.findByText('PENDING_ACTIVATION');
 
-    await user.click(screen.getByRole('button', { name: 'Reject account' }));
+    // UX-4: reject/lock/cancel nằm trong Dropdown thao tác của từng dòng (mở modal lý do như cũ).
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[0]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Reject account' }));
     await user.type(screen.getByLabelText('Account reason'), 'Cannot verify identity');
     await user.click(screen.getByRole('button', { name: 'Confirm rejection' }));
     expect(userService.reject).toHaveBeenCalledWith('pending.user', 'Cannot verify identity');
 
-    await user.click(screen.getByRole('button', { name: 'Lock account' }));
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[1]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Lock account' }));
     await user.type(screen.getByLabelText('Account reason'), 'Misuse reported');
     await user.click(screen.getByRole('button', { name: 'Confirm lock' }));
     expect(userService.lock).toHaveBeenCalledWith('active.user', 'Misuse reported');
@@ -154,7 +159,14 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
     await user.click(screen.getByRole('button', { name: 'Unlock account' }));
     expect(userService.unlock).toHaveBeenCalledWith('locked.user');
 
-    await user.click(screen.getAllByRole('button', { name: 'Cancel account' })[0]);
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[0]);
+    // Dropdown cũ của dòng trước vẫn còn trong DOM (ẩn) — bấm menuitem "Cancel account" hiện tại (cuối cùng).
+    const cancelItems = await screen.findAllByRole('menuitem', { name: 'Cancel account' });
+    // Menu cũ vẫn trong DOM ở trạng thái leave — chọn menuitem thuộc Dropdown không leave (đang mở).
+    const visibleCancel = cancelItems.find(
+      (el) => !el.closest('.ant-dropdown')?.classList.contains('ant-slide-up-leave'),
+    ) ?? cancelItems[0];
+    fireEvent.click(visibleCancel);
     await user.type(screen.getByLabelText('Account reason'), 'Resident moved away');
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }));
     expect(userService.cancel).toHaveBeenCalledWith('pending.user', 'Resident moved away');
@@ -169,7 +181,8 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
     );
     await screen.findByText('PENDING_ACTIVATION');
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit roles' })[1]);
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[1]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit roles' }));
     await user.click(screen.getByLabelText('Role ADMIN'));
     await user.click(screen.getByRole('button', { name: 'Save roles' }));
 
@@ -183,6 +196,8 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
         <UserManagementPage />
       </AuthProvider>,
     );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: /Create account/ }));
     expect(await screen.findByText('No residents available')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Preview resident' })).toHaveProperty('disabled', true);
   });
@@ -197,6 +212,9 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
     );
     await screen.findByText('PENDING_ACTIVATION');
 
+    // UX-4: form tạo nằm ở tab Create account — mở tab rồi mới kiểm checkbox vai trò.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: /Create account/ }));
     // Phân tầng: ADMIN thường chỉ cấp được USER; SUPER_ADMIN chỉ root mới thấy.
     expect(screen.queryByLabelText('SUPER_ADMIN')).toBeNull();
     expect(screen.queryByLabelText('ADMIN')).toBeNull();

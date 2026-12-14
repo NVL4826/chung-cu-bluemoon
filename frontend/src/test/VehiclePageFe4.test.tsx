@@ -128,7 +128,9 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
       </AuthProvider>,
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Stop sending' }));
+    // UX-4: Stop sending nằm trong Dropdown thao tác phụ của dòng SENDING.
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop sending' }));
     await user.type(screen.getByLabelText('Stop reason'), 'Resident moved away');
     await user.click(screen.getByRole('button', { name: 'Confirm stop sending' }));
 
@@ -145,10 +147,12 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
       </AuthProvider>,
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Release parking slot' }));
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Release parking slot' }));
     await waitFor(() => expect(vehicleService.unassignSlot).toHaveBeenCalledWith(3));
 
-    await user.click(await screen.findByRole('button', { name: 'Cancel registration' }));
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cancel registration' }));
     await user.type(screen.getByLabelText('Cancellation reason'), 'Registered by mistake');
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }));
 
@@ -168,11 +172,37 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
       </AuthProvider>,
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Assign parking slot' }));
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Assign parking slot' }));
     await pickByLabel(user, 'Parking slot', 'A02');
     await user.click(screen.getByRole('button', { name: 'Confirm assign slot' }));
 
     await waitFor(() => expect(vehicleService.assignSlot).toHaveBeenCalledWith(3, 6));
+  });
+
+  it('opens the vehicle detail with overview, parking slot and danger zone tabs (UX-4)', async () => {
+    const user = userEvent.setup();
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
+
+    await user.click((await screen.findAllByRole('button', { name: 'View' }))[1]);
+    expect(await screen.findByText('Vehicle 31C-33333')).toBeTruthy();
+    expect(screen.getByText('PENDING_VERIFICATION')).toBeTruthy();
+
+    await user.click(screen.getByRole('tab', { name: /Parking slot/ }));
+    expect(await screen.findByText('Current slot: A01')).toBeTruthy();
+
+    await user.click(screen.getByRole('tab', { name: /Danger zone/ }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel registration' }));
+    await user.type(screen.getByLabelText('Cancellation reason'), 'Wrong vehicle');
+    await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }));
+
+    await waitFor(() => expect(vehicleService.cancelRegistration).toHaveBeenCalledWith(3, {
+      reason: 'Wrong vehicle',
+    }));
   });
 
   it('sends the vehicle version when editing', async () => {
@@ -184,7 +214,8 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
     );
 
     await user.click((await screen.findAllByRole('button', { name: 'Edit' }))[0]);
-    await user.clear(screen.getByLabelText('License plate'));
+    // UX-4: sửa xe mở trong Drawer.
+    await user.clear(await screen.findByLabelText('License plate'));
     await user.type(screen.getByLabelText('License plate'), '30B-22223');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 

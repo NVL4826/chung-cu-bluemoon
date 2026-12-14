@@ -14,9 +14,11 @@ import type {
 } from '../types/domain';
 
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Descriptions, Input, Typography, Table, Checkbox, Modal } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Descriptions, Input, Typography, Table, Checkbox, Modal, Tabs } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 function capabilityLabel(capability: string): string {
@@ -51,6 +53,7 @@ export default function InvoicePage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
 
   const [detail, setDetail] = useState<Invoice | null>(null);
+  const [detailTab, setDetailTab] = useState('overview');
   const [selectedItemIds, setSelectedItemIds] = useState<number[]>([]);
   const [qr, setQr] = useState<QrTransaction | null>(null);
   const [qrGatewaySuccess, setQrGatewaySuccess] = useState(false);
@@ -153,6 +156,7 @@ export default function InvoicePage() {
       setCancelInvoiceReason('');
       setCancelPaymentId(null);
       setCancelPaymentForm({ reason: '', refundTxCode: '', refundConfirmed: false });
+      setDetailTab('overview');
       await reloadDetail(id);
     } catch (err) {
       setError(errorMessage(err));
@@ -203,6 +207,7 @@ export default function InvoicePage() {
   }
 
   function showQr(transaction: QrTransaction) {
+    setDetailTab('payment');
     setQr(transaction);
     setQrGatewayTxCode(transaction.gatewayTxCode ?? '');
     setQrGatewaySuccess(false);
@@ -322,12 +327,7 @@ export default function InvoicePage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Invoices</Typography.Title>
+      <PageHeader title="Invoices" />
       {error && <Alert
         type='error'
         showIcon
@@ -358,7 +358,7 @@ export default function InvoicePage() {
           alignItems: 'end'
         }}>
           <Field label="Issued fee batch">
-            <AppSelect value={createBatchId} onChange={(e) => setCreateBatchId(Number(e.target.value))}>
+            <AppSelect value={createBatchId || undefined} placeholder="Select issued fee batch" onChange={(e) => setCreateBatchId(Number(e.target.value))}>
               {issuedBatches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}{b.period ? ` (${b.period})` : ''} — {b.status}</option>
               ))}
@@ -434,6 +434,11 @@ export default function InvoicePage() {
           </Field>
           <Button onClick={() => void loadInvoices()} htmlType='button' type='primary'>Search</Button>
         </div>
+      </Card>
+
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           columns={[
             { key: 'code', label: 'Code' },
@@ -463,22 +468,55 @@ export default function InvoicePage() {
             style={{
               marginTop: 0
             }}>Invoice {detail.code}</Typography.Title>
-          <p>
-            Household: {detail.householdCode ?? detail.householdId} · Status: {detail.status} · Total:{' '}
-            {vnd(detail.totalAmount)} · Paid: {vnd(detail.paidAmount)} · Remaining: {vnd(detail.remainingAmount)}
-          </p>
-          {detail.status === 'CANCELLED' && (
-            <Typography.Text type='secondary'>
-              Cancelled: {detail.cancelledReason ?? '—'} · by {detail.cancelledBy ?? '—'} ·{' '}
-              {formatDateTime(detail.cancelledAt)}
-            </Typography.Text>
-          )}
-
+          <Tabs
+            activeKey={detailTab}
+            onChange={setDetailTab}
+            items={[
+              {
+                key: 'overview', label: 'Overview',
+                children: (
+                  <>
+                    <Descriptions
+                      bordered
+                      column={1}
+                      size="small"
+                      style={{ marginBottom: 12 }}
+                      items={[
+                        { key: 'code', label: 'Invoice', children: detail.code },
+                        { key: 'household', label: 'Household', children: detail.householdCode ?? detail.householdId },
+                        { key: 'status', label: 'Status', children: detail.status },
+                        { key: 'total', label: 'Total', children: vnd(detail.totalAmount) },
+                        { key: 'paid', label: 'Paid', children: vnd(detail.paidAmount) },
+                        { key: 'remaining', label: 'Remaining', children: vnd(detail.remainingAmount) },
+                      ]}
+                    />
+                    {detail.status === 'CANCELLED' && (
+                      <Typography.Text type='secondary'>
+                        Cancelled: {detail.cancelledReason ?? '—'} · by {detail.cancelledBy ?? '—'} ·{' '}
+                        {formatDateTime(detail.cancelledAt)}
+                      </Typography.Text>
+                    )}
           <Typography.Title
             level={3}
             style={{
               marginTop: 0
-            }}>Fee items</Typography.Title>
+            }}>Unpaid items not yet invoiced</Typography.Title>
+          <ResourceTable
+            columns={[
+              { key: 'feeTypeName', label: 'Fee type' },
+              { key: 'amount', label: 'Amount', render: (r) => vnd(r.amount) },
+              { key: 'dueDate', label: 'Due date', render: (r) => r.dueDate ?? '' },
+            ]}
+            rows={detail.unpaidNotInvoicedItems}
+          />
+
+                  </>
+                ),
+              },
+              {
+                key: 'items', label: 'Fee items',
+                children: (
+                  <>
           <Table
             columns={[{
               title: 'Select',
@@ -538,6 +576,13 @@ export default function InvoicePage() {
             </Button>
           </div>
 
+                  </>
+                ),
+              },
+              {
+                key: 'payment', label: 'Payment / QR',
+                children: (
+                  <>
           {qr && (
             <Card style={{
               marginBottom: 18
@@ -571,7 +616,7 @@ export default function InvoicePage() {
                       <Input value={qrGatewayTxCode} onChange={(e) => setQrGatewayTxCode(e.target.value)} />
                     </Field>
                     <Field label="Paid at">
-                      <Input type="datetime-local" value={qrPaidAt} onChange={(e) => setQrPaidAt(e.target.value)} />
+                      <AppDatePicker picker="datetime" value={qrPaidAt} onChange={(e) => setQrPaidAt(e.target.value)} />
                     </Field>
                     <Checkbox
                       checked={qrGatewaySuccess}
@@ -719,20 +764,13 @@ export default function InvoicePage() {
             </Modal>
           )}
 
-          <Typography.Title
-            level={3}
-            style={{
-              marginTop: 0
-            }}>Unpaid items not yet invoiced</Typography.Title>
-          <ResourceTable
-            columns={[
-              { key: 'feeTypeName', label: 'Fee type' },
-              { key: 'amount', label: 'Amount', render: (r) => vnd(r.amount) },
-              { key: 'dueDate', label: 'Due date', render: (r) => r.dueDate ?? '' },
-            ]}
-            rows={detail.unpaidNotInvoicedItems}
-          />
-
+                  </>
+                ),
+              },
+              {
+                key: 'donations', label: 'Donations',
+                children: (
+                  <>
           <Typography.Title
             level={3}
             style={{
@@ -804,8 +842,14 @@ export default function InvoicePage() {
             rows={detail.cancelledDonationPayments}
           />
 
-          {detail.status !== 'CANCELLED' && (
-            <>
+                  </>
+                ),
+              },
+              ...(detail.status !== 'CANCELLED' ? [{
+                key: 'danger', label: 'Danger zone',
+                children: (
+                  <>
+
               <Typography.Title
                 level={3}
                 style={{
@@ -827,8 +871,11 @@ export default function InvoicePage() {
               <Button disabled={!cancelInvoiceReason.trim()} onClick={() => void cancelInvoice()} htmlType='button' danger>
                 Cancel invoice
               </Button>
-            </>
-          )}
+                              </>
+                ),
+              }] : []),
+            ]}
+          />
         </Card>
       )}
     </div>

@@ -123,6 +123,8 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     render(<InvoicePage />);
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
+    // UX-4: chi tiết hoá đơn dạng Tabs — khoản mục ở tab Fee items.
+    await user.click(screen.getByRole('tab', { name: /Fee items/ }));
     const second = await screen.findByLabelText('Select Phi xe item');
     await user.click(second);
     await user.click(screen.getByRole('button', { name: 'Record cash payment' }));
@@ -137,7 +139,9 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     render(<InvoicePage />);
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(screen.getByRole('tab', { name: /Fee items/ }));
     await user.click(await screen.findByRole('button', { name: 'Create QR payment' }));
+    // Tạo QR xong tự chuyển sang tab Payment / QR nên thấy mã QR ngay.
     expect(await screen.findByText('QR-NEW')).toBeTruthy();
     expect(paymentService.createQrForInvoice).toHaveBeenCalledWith(5, [11, 12]);
 
@@ -158,6 +162,7 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     render(<InvoicePage />);
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(screen.getByRole('tab', { name: /Fee items/ }));
     await user.click(await screen.findByRole('button', { name: 'Create QR payment' }));
     await screen.findByText('QR-NEW');
     await user.click(screen.getByLabelText('Gateway payment succeeded'));
@@ -180,6 +185,8 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     render(<InvoicePage />);
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
+    // UX-4: thanh toán đã ghi nằm ở tab Payment / QR.
+    await user.click(screen.getByRole('tab', { name: /Payment \/ QR/ }));
     await user.click(await screen.findByRole('button', { name: 'Cancel payment' }));
     await user.type(screen.getByLabelText('Cancel payment reason'), 'Wrong amount');
     await user.type(screen.getByLabelText('Refund transaction code'), 'REF-1');
@@ -196,6 +203,8 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     render(<InvoicePage />);
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
+    // UX-4: huỷ hoá đơn nằm ở danger zone cuối các tab chi tiết.
+    await user.click(screen.getByRole('tab', { name: /Danger zone/ }));
     const reason = await screen.findByLabelText('Cancel invoice reason');
     expect(reason).toHaveAttribute('maxlength', '500');
     await user.type(reason, 'Wrong household');
@@ -211,6 +220,7 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     render(<InvoicePage />);
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(screen.getByRole('tab', { name: /Donations/ }));
     await user.click(await screen.findByRole('button', { name: 'Create donation QR' }));
 
     await waitFor(() => expect(paymentService.createQrForDonation).toHaveBeenCalledWith(41));

@@ -70,9 +70,11 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     render(<FeeBatchPage />);
 
     await screen.findByText('Dot 12/2026');
-    await user.type(screen.getByLabelText('Name'), 'Dot 01/2027');
-    await user.type(screen.getByLabelText('Period'), '2027-01');
-    await user.type(screen.getByLabelText('Due date'), '2027-01-20');
+    // UX-4: form tạo đợt nằm trong Drawer; Period/Due date là DatePicker theo locale EN.
+    await user.click(screen.getByRole('button', { name: /New fee batch/ }));
+    await user.type(await screen.findByLabelText('Name'), 'Dot 01/2027');
+    await user.type(await screen.findByLabelText('Period'), '01/2027{enter}');
+    await user.type(await screen.findByLabelText('Due date'), '01/20/2027{enter}');
     await pickByLabel(user, 'Fee type', 'Phi dien tich');
     await user.type(screen.getByLabelText('Unit price (VND)'), '5000');
     await user.click(screen.getByRole('button', { name: 'Create fee batch' }));
@@ -91,8 +93,12 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     const user = userEvent.setup();
     render(<FeeBatchPage />);
 
-    await user.click(await screen.findByRole('button', { name: 'Preview' }));
+    // UX-4: Preview nằm trong Dropdown thao tác phụ của dòng.
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Preview' }));
 
+    // Chi tiết đợt xem theo Tabs: mục bị bỏ qua ở tab Skipped.
+    await user.click(await screen.findByRole('tab', { name: /Skipped/ }));
     expect(await screen.findByText('No sending vehicle in this household')).toBeTruthy();
     expect(screen.getByText(/already has fee type Phi xe/)).toBeTruthy();
     expect(screen.getByText('1 motorbike x 80000')).toBeTruthy();
@@ -104,7 +110,7 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     render(<FeeBatchPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
-    expect(screen.getByLabelText('Motorbike price (VND)')).toHaveValue(80000);
+    expect(await screen.findByLabelText('Motorbike price (VND)')).toHaveValue(80000);
     await user.clear(screen.getByLabelText('Name'));
     await user.type(screen.getByLabelText('Name'), 'Dot 12/2026 sua');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -123,8 +129,9 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     render(<FeeBatchPage />);
 
     await screen.findByText('Dot 12/2026');
-    await user.type(screen.getByLabelText('Name'), 'Dot thu ho');
-    await user.type(screen.getByLabelText('Period'), '2027-02');
+    await user.click(screen.getByRole('button', { name: /New fee batch/ }));
+    await user.type(await screen.findByLabelText('Name'), 'Dot thu ho');
+    await user.type(await screen.findByLabelText('Period'), '02/2027{enter}');
     await pickByLabel(user, 'Fee type', 'Thu ho');
     await user.click(screen.getByRole('button', { name: 'Add household amount' }));
     await pickByLabel(user, 'Household', 'HH07 (101)');
@@ -150,9 +157,12 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     render(<FeeBatchPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Close' }));
+    // UX-4: đóng đợt phải xác nhận qua Modal trước khi gọi API.
+    await user.click(await screen.findByRole('button', { name: 'Confirm close' }));
     await waitFor(() => expect(feeBatchService.close).toHaveBeenCalledWith(3));
 
-    await user.click(await screen.findByRole('button', { name: 'Replace' }));
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Replace' }));
     await waitFor(() => expect(feeBatchService.replace).toHaveBeenCalledWith(3));
   });
 
@@ -160,7 +170,9 @@ describe('FeeBatchPage (FE-2, UC033/034)', () => {
     const user = userEvent.setup();
     render(<FeeBatchPage />);
 
-    await user.click(await screen.findByRole('button', { name: 'Issue' }));
+    await user.click(await screen.findByRole('button', { name: /More actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Issue' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm issue' }));
 
     await waitFor(() => expect(feeBatchService.issue).toHaveBeenCalledWith(3));
   });

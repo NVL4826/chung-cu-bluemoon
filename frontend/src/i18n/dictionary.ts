@@ -17,7 +17,7 @@ export interface Dictionary {
   };
   common: {
     logout: string; edit: string; delete: string; actions: string;
-    noRecords: string; language: string; back: string; totalRecords: string;
+    noRecords: string; language: string; back: string; totalRecords: string; moreActions: string;
   };
   auth: {
     signInSubtitle: string; username: string; password: string; signIn: string;
@@ -50,6 +50,7 @@ export const en: Dictionary = {
   common: {
     logout: 'Log out', edit: 'Edit', delete: 'Delete', actions: 'Actions',
     noRecords: 'No records yet.', language: 'Language', back: 'Back', totalRecords: '{total} records',
+    moreActions: 'More actions',
   },
   auth: {
     signInSubtitle: 'Apartment management — sign in', username: 'Username',
@@ -82,6 +83,7 @@ export const vi: Dictionary = {
   common: {
     logout: 'Đăng xuất', edit: 'Sửa', delete: 'Xóa', actions: 'Thao tác',
     noRecords: 'Chưa có bản ghi nào.', language: 'Ngôn ngữ', back: 'Quay lại', totalRecords: '{total} bản ghi',
+    moreActions: 'Thao tác khác',
   },
   auth: {
     signInSubtitle: 'Quản lý chung cư — đăng nhập', username: 'Tên đăng nhập',

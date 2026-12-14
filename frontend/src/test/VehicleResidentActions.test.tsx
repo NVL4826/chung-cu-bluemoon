@@ -96,7 +96,9 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     renderPage();
 
     expect(await screen.findByText('29A-11111')).toBeTruthy();
-    await user.type(screen.getByLabelText('License plate'), '29A-99999');
+    // UX-4: đăng ký xe của cư dân mở trong Drawer.
+    await user.click(screen.getByRole('button', { name: /New vehicle/ }));
+    await user.type(await screen.findByLabelText('License plate'), '29A-99999');
     await user.click(screen.getByRole('button', { name: 'Register my vehicle' }));
     expect(vehicleService.registerByResident).toHaveBeenCalledWith(
       expect.objectContaining({ householdId: 9, licensePlate: '29A-99999' }),
@@ -115,7 +117,7 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     await screen.findByText('29A-11111');
 
     await user.click(screen.getByRole('button', { name: 'Edit my vehicle' }));
-    const plate = screen.getByLabelText('License plate');
+    const plate = await screen.findByLabelText('License plate');
     await user.clear(plate);
     await user.type(plate, '29A-11112');
     await user.click(screen.getByRole('button', { name: 'Save my vehicle' }));
@@ -130,12 +132,16 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     renderPage();
     await screen.findByText('29A-11111');
 
-    await user.click(screen.getByRole('button', { name: 'Cancel my registration' }));
+    // UX-4: huỷ đăng ký nằm trong Dropdown của dòng PENDING_VERIFICATION.
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[0]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Cancel my registration' }));
     await user.type(screen.getByLabelText('Cancellation reason'), 'Sold the bike');
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }));
     expect(vehicleService.residentCancel).toHaveBeenCalledWith(1, { reason: 'Sold the bike' });
 
-    await user.click(screen.getAllByRole('button', { name: 'Stop sending' })[0]);
+    // Mock vẫn trả dòng PENDING sau reload nên Dropdown dừng gửi là cái thứ hai.
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[1]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop sending' }));
     await user.type(screen.getByLabelText('Stop reason'), 'Moving away');
     await user.click(screen.getByRole('button', { name: 'Confirm stop sending' }));
     expect(vehicleService.residentStopSending).toHaveBeenCalledWith(2, { reason: 'Moving away' });
@@ -146,12 +152,15 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     renderPage();
     await screen.findByText('30B-22222');
 
-    await user.click(screen.getByRole('button', { name: 'Assign parking slot' }));
+    // Dòng SENDING thứ hai (30B-22222) là Dropdown thứ hai (dòng đầu đã đổi trạng thái trong mock vẫn giữ nguyên dữ liệu).
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[1]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Assign parking slot' }));
     await user.type(screen.getByLabelText('Parking slot ID'), '7');
     await user.click(screen.getByRole('button', { name: 'Confirm assign slot' }));
     expect(vehicleService.residentAssignSlot).toHaveBeenCalledWith(2, 7);
 
-    await user.click(screen.getAllByRole('button', { name: 'Release parking slot' })[0]);
+    await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[2]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Release parking slot' }));
     expect(vehicleService.residentUnassignSlot).toHaveBeenCalledWith(4);
   });
 });

@@ -80,7 +80,9 @@ describe('VehiclePage resident mode (UC046)', () => {
       </AuthProvider>,
     );
 
-    expect(await screen.findByText('Register vehicle')).toBeTruthy();
+    // UX-4: tiêu đề trang + nút New vehicle mở Drawer đăng ký (Drawer đóng thì không có trong DOM).
+    expect(await screen.findByText('Vehicles')).toBeTruthy();
+    await screen.findByRole('button', { name: /New vehicle/ });
     expect(vehicleService.search).toHaveBeenCalled();
     expect(vehicleService.list).not.toHaveBeenCalled();
     expect(await screen.findByText('30B-22222')).toBeTruthy();

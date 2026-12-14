@@ -8,7 +8,7 @@ interface Props {
   disabled?: boolean;
   required?: boolean;
   id?: string;
-  picker?: 'date' | 'month';
+  picker?: 'date' | 'month' | 'datetime';
   placeholder?: string;
   'aria-label'?: string;
   style?: React.CSSProperties;
@@ -25,15 +25,17 @@ export default function AppDatePicker({
   value, onChange, picker = 'date', required: _required, placeholder, style, ...rest
 }: Props) {
   const { locale } = useLocale();
-  const valueFormat = picker === 'month' ? 'YYYY-MM' : 'YYYY-MM-DD';
+  const valueFormat = picker === 'month' ? 'YYYY-MM' : picker === 'datetime' ? 'YYYY-MM-DDTHH:mm' : 'YYYY-MM-DD';
   const parsed = value ? dayjs(value, valueFormat, true) : null;
   const dayjsValue = parsed?.isValid() ? parsed : null;
+  const dateFormat = locale === 'vi' ? 'DD/MM/YYYY' : 'MM/DD/YYYY';
   return (
     <DatePicker
       {...rest}
-      picker={picker}
+      picker={picker === 'datetime' ? undefined : picker}
+      showTime={picker === 'datetime'}
       value={dayjsValue}
-      format={picker === 'month' ? 'MM/YYYY' : locale === 'vi' ? 'DD/MM/YYYY' : 'MM/DD/YYYY'}
+      format={picker === 'month' ? 'MM/YYYY' : picker === 'datetime' ? `${dateFormat} HH:mm` : dateFormat}
       placeholder={placeholder}
       style={{ width: '100%', ...style }}
       onChange={(date) => onChange?.({ target: { value: date ? date.format(valueFormat) : '' } })}

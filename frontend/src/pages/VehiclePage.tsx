@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 import {
@@ -11,9 +11,14 @@ import { errorMessage, isConflict } from '../services/api';
 import type { Household, ParkingSlot, Vehicle } from '../types/domain';
 import { VEHICLE_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Modal, Form } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
+import { Alert, Button, Card, Descriptions, Divider, Drawer, Dropdown, Flex, Input, Typography, Tabs, Modal, Form } from 'antd';
+import type { MenuProps } from 'antd';
+import { DownOutlined, PlusOutlined } from '@ant-design/icons';
 type VehicleActionMode = 'verify' | 'stop' | 'cancel';
 type ResidentActionMode = 'cancel' | 'stop';
 
@@ -23,6 +28,7 @@ type ResidentPending =
   | { mode: 'update'; id: number; request: VehicleRequest };
 
 export default function VehiclePage() {
+  const { t } = useLocale();
   // FE-6: vai trò lấy từ AuthContext dùng chung (ADMIN quản trị, còn lại kênh cư dân hộ mình).
   const { isAdmin } = useAuth();
   const residentMode = !isAdmin;
@@ -61,10 +67,21 @@ export default function VehiclePage() {
     mode: VehicleActionMode; vehicle: Vehicle; decision: 'approved' | 'rejected'; reason: string;
   } | null>(null);
   const [assignTarget, setAssignTarget] = useState<{ vehicle: Vehicle; slotId: number } | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [detailVehicle, setDetailVehicle] = useState<Vehicle | null>(null);
+  const detailRow = detailVehicle ? (items.find((v) => v.id === detailVehicle.id) ?? detailVehicle) : null;
+
+  const moreMenuItems = (actions: { key: string; label: string; danger?: boolean }[]): MenuProps['items'] =>
+    actions.map((a) => ({ key: a.key, label: a.label, danger: a.danger }));
+
+  function viewVehicle(row: Vehicle) {
+    setDetailVehicle(row);
+  }
 
   const reload = useCallback(async () => {
     setError(null);
-    if (residentMode) {
+  
+  if (residentMode) {
       try {
         const mine = await vehicleService.searchMine(plateKeyword.trim() ? { plate: plateKeyword.trim() } : undefined);
         setItems(mine);
@@ -120,6 +137,7 @@ export default function VehiclePage() {
       setEditingVersion(undefined);
       setPlateWarning(null);
       setPendingPlateConfirm(null);
+      setFormOpen(false);
       await reload();
       return true;
     } catch (err) {
@@ -137,8 +155,7 @@ export default function VehiclePage() {
     }
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function saveVehicle() {
     const payload: VehicleRequest = {
       ...form,
       parkingSlotId: form.parkingSlotId ?? null,
@@ -177,6 +194,7 @@ export default function VehiclePage() {
       setResidentEditingVersion(undefined);
       setResidentForm((current) => ({ ...current, licensePlate: '' }));
       setPlateWarning(null);
+      setFormOpen(false);
       setResidentPending(null);
       setSuccess('Your vehicle was saved.');
       await reload();
@@ -194,8 +212,7 @@ export default function VehiclePage() {
     }
   }
 
-  async function onResidentSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function saveResident() {
     if (residentEditingId === null) {
       await submitResidentPending({
         mode: 'register',
@@ -225,6 +242,20 @@ export default function VehiclePage() {
     setResidentForm({
       householdId: row.householdId, licensePlate: row.licensePlate, type: row.type,
     });
+    setFormOpen(true);
+  }
+
+  function openResidentCreate() {
+    setResidentEditingId(null);
+    setResidentEditingVersion(undefined);
+    setResidentForm((current) => ({ householdId: current.householdId, licensePlate: '', type: 'MOTORBIKE' }));
+    setFormOpen(true);
+  }
+
+  function closeResidentForm() {
+    setResidentEditingId(null);
+    setResidentEditingVersion(undefined);
+    setFormOpen(false);
   }
 
   async function submitResidentAction() {
@@ -283,6 +314,22 @@ export default function VehiclePage() {
       householdId: row.householdId, licensePlate: row.licensePlate, type: row.type,
       registeredDate: row.registeredDate ?? '', parkingSlotId: row.parkingSlotId ?? null,
     });
+    setFormOpen(true);
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setForm((current) => ({
+      householdId: current.householdId, licensePlate: '', type: 'MOTORBIKE', registeredDate: '', parkingSlotId: null,
+    }));
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setFormOpen(false);
   }
 
   async function submitVehicleAction() {
@@ -335,16 +382,118 @@ export default function VehiclePage() {
     }
   }
 
+  // UX-4 (Mẫu B): chi tiết xe ngay trong trang — Tổng quan · Bãi đỗ · Danger zone.
+  function vehicleDetail() {
+    if (!detailRow) return null;
+    const row = detailRow;
+    return (
+      <Card style={{ marginBottom: 18 }}>
+        <Typography.Title level={2} style={{ marginTop: 0 }}>Vehicle {row.licensePlate}</Typography.Title>
+        <Tabs
+          items={[
+            {
+              key: 'overview', label: 'Overview',
+              children: (
+                <Descriptions
+                  bordered
+                  column={1}
+                  size="small"
+                  items={[
+                    { key: 'plate', label: 'License plate', children: row.licensePlate },
+                    { key: 'type', label: 'Type', children: row.type },
+                    { key: 'householdId', label: 'Household ID', children: row.householdId },
+                    { key: 'apartment', label: 'Apartment', children: row.apartmentNumber ?? '—' },
+                    { key: 'head', label: 'Head of household', children: row.householdHeadName ?? '—' },
+                    { key: 'registered', label: 'Registered', children: row.registeredDate ?? '—' },
+                    { key: 'status', label: 'Status', children: row.status ?? '—' },
+                    { key: 'slot', label: 'Parking slot', children: row.parkingSlotCode ?? (row.parkingSlotId ? `#${row.parkingSlotId}` : 'No slot') },
+                    ...(residentMode ? [] : [{ key: 'active', label: 'Active', children: row.isActive ? 'Yes' : 'No' }]),
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'parking', label: 'Parking slot',
+              children: (
+                <>
+                  <Typography.Text type='secondary'>
+                    {row.parkingSlotCode ? `Current slot: ${row.parkingSlotCode}` : 'No parking slot assigned.'}
+                  </Typography.Text>
+                  <div style={{ marginTop: 12 }}>
+                    {row.parkingSlotId ? (
+                      <Button onClick={() => void (residentMode ? onResidentUnassignSlot(row) : onUnassignSlot(row))} htmlType='button' size='small'>
+                        Release parking slot
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={() => (residentMode
+                          ? setResidentAssignTarget({ vehicle: row, slotId: '' })
+                          : setAssignTarget({ vehicle: row, slotId: 0 }))}
+                        htmlType='button'
+                        size='small'
+                        type='primary'
+                      >
+                        Assign parking slot
+                      </Button>
+                    )}
+                  </div>
+                </>
+              ),
+            },
+            {
+              key: 'danger', label: 'Danger zone',
+              children: residentMode ? (
+                <>
+                  {row.status === 'PENDING_VERIFICATION' && (
+                    <Button onClick={() => setResidentAction({ mode: 'cancel', vehicle: row, reason: '' })} htmlType='button' danger>
+                      Cancel my registration
+                    </Button>
+                  )}
+                  {row.status === 'SENDING' && (
+                    <Button onClick={() => setResidentAction({ mode: 'stop', vehicle: row, reason: '' })} htmlType='button' danger>
+                      Stop sending
+                    </Button>
+                  )}
+                  {row.status !== 'PENDING_VERIFICATION' && row.status !== 'SENDING' && (
+                    <Typography.Text type='secondary'>No actions available for this vehicle.</Typography.Text>
+                  )}
+                </>
+              ) : (
+                <>
+                  {row.status === 'SENDING' && (
+                    <>
+                      <Button onClick={() => setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' danger>
+                        Stop sending
+                      </Button>{' '}
+                      <Button onClick={() => setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' danger>
+                        Cancel registration
+                      </Button>
+                    </>
+                  )}
+                  {row.status !== 'SENDING' && (
+                    <Typography.Text type='secondary'>No actions available for this vehicle.</Typography.Text>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
+      </Card>
+    );
+  }
+
   if (residentMode) {
     return (
       <div>
-        <Typography.Title
-          level={1}
-          style={{
-            marginTop: 0,
-            marginBottom: 16
-          }}>My household vehicles</Typography.Title>
-        {error && <Alert
+        <PageHeader
+          title="My household vehicles"
+          extra={
+            <Button type="primary" icon={<PlusOutlined />} onClick={openResidentCreate}>
+              New vehicle
+            </Button>
+          }
+        />
+        {error && !formOpen && <Alert
           type='error'
           showIcon
           style={{
@@ -374,15 +523,27 @@ export default function VehiclePage() {
                 Cancel
               </Button></>}></Alert>
         )}
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
+        <Drawer
+          title={residentEditingId === null ? 'Register my vehicle' : 'Edit my pending vehicle'}
+          placement="right"
+          open={formOpen}
+          onClose={closeResidentForm}
+          destroyOnHidden
+          footer={
+            <Flex justify="space-between">
+              <Button onClick={closeResidentForm} htmlType='button'>Cancel</Button>
+              <Button type='primary' onClick={() => void saveResident()}>{residentEditingId === null ? 'Register my vehicle' : 'Save my vehicle'}</Button>
+            </Flex>
+          }
+        >
+          {error && <Alert
+            type='error'
+            showIcon
             style={{
-              marginTop: 0
-            }}>{residentEditingId === null ? 'Register my vehicle' : 'Edit my pending vehicle'}</Typography.Title>
-          <form onSubmit={onResidentSubmit} style={{
+              marginBottom: 14
+            }}
+            title={error}></Alert>}
+          <Form layout="vertical" onFinish={() => void saveResident()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
@@ -410,18 +571,8 @@ export default function VehiclePage() {
                 {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
               </AppSelect>
             </Field>
-            <Button htmlType='submit' type='primary'>
-              {residentEditingId === null ? 'Register my vehicle' : 'Save my vehicle'}
-            </Button>
-            {residentEditingId !== null && (
-              <Button
-                onClick={() => { setResidentEditingId(null); setResidentEditingVersion(undefined); }}
-                htmlType='button'>
-                Cancel edit
-              </Button>
-            )}
-          </form>
-        </Card>
+          </Form>
+        </Drawer>
 
         {residentAction && (
           <Modal
@@ -498,6 +649,10 @@ export default function VehiclePage() {
             </Field>
             <Button onClick={() => void reload()} htmlType='button' type='primary'>Search</Button>
           </div>
+        </Card>
+        <Card style={{
+          marginBottom: 18
+        }}>
           <ResourceTable
             columns={[
               { key: 'licensePlate', label: 'Plate' },
@@ -507,66 +662,61 @@ export default function VehiclePage() {
               { key: 'parkingSlotCode', label: 'Parking slot', render: (r) => r.parkingSlotCode ?? '' },
             ]}
             rows={items}
-            extraActions={(row) => (
-              <>
-                {row.status === 'PENDING_VERIFICATION' && (
-                  <>
-                    <Button
-                      onClick={() => startResidentEdit(row)}
-                      htmlType='button'
-                      size='small'
-                      type='primary'>
+            extraActions={(row) => {
+              const menuActions: { key: string; label: string; danger?: boolean }[] = [];
+              if (row.status === 'PENDING_VERIFICATION') {
+                menuActions.push({ key: 'cancel', label: 'Cancel my registration', danger: true });
+              }
+              if (row.status === 'SENDING') {
+                menuActions.push({ key: 'stop', label: 'Stop sending', danger: true });
+                if (row.parkingSlotId) menuActions.push({ key: 'release-slot', label: 'Release parking slot' });
+                else menuActions.push({ key: 'assign-slot', label: 'Assign parking slot' });
+              }
+              return (
+                <>
+                  {row.status === 'PENDING_VERIFICATION' && (
+                    <Button onClick={() => startResidentEdit(row)} htmlType='button' size='small' type='primary'>
                       Edit my vehicle
                     </Button>
-                    <Button
-                      onClick={() => setResidentAction({ mode: 'cancel', vehicle: row, reason: '' })}
-                      htmlType='button'
-                      size='small'
-                      danger>
-                      Cancel my registration
-                    </Button>
-                  </>
-                )}
-                {row.status === 'SENDING' && (
-                  <>
-                    <Button
-                      onClick={() => setResidentAction({ mode: 'stop', vehicle: row, reason: '' })}
-                      htmlType='button'
-                      size='small'
-                      danger>
-                      Stop sending
-                    </Button>
-                    {row.parkingSlotId ? (
-                      <Button onClick={() => void onResidentUnassignSlot(row)} htmlType='button' size='small'>
-                        Release parking slot
-                      </Button>
-                    ) : (
-                      <Button
-                        onClick={() => setResidentAssignTarget({ vehicle: row, slotId: '' })} htmlType='button'
-                        size='small'
-                      >
-                        Assign parking slot
-                      </Button>
-                    )}
-                  </>
-                )}
-              </>
-            )}
+                  )}
+                  <Button onClick={() => viewVehicle(row)} htmlType='button' size='small'>View</Button>
+                  {menuActions.length > 0 && (
+                    <Dropdown
+                      menu={{
+                        items: moreMenuItems(menuActions),
+                        onClick: ({ key }) => {
+                          if (key === 'cancel') setResidentAction({ mode: 'cancel', vehicle: row, reason: '' });
+                          else if (key === 'stop') setResidentAction({ mode: 'stop', vehicle: row, reason: '' });
+                          else if (key === 'assign-slot') setResidentAssignTarget({ vehicle: row, slotId: '' });
+                          else if (key === 'release-slot') void onResidentUnassignSlot(row);
+                        },
+                      }}
+                      trigger={['click']}
+                    >
+                      <Button size='small' htmlType='button'>{t.common.moreActions} <DownOutlined /></Button>
+                    </Dropdown>
+                  )}
+                </>
+              );
+            }}
           />
         </Card>
+        {vehicleDetail()}
       </div>
     );
   }
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Vehicles</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Vehicles"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New vehicle
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -596,22 +746,34 @@ export default function VehiclePage() {
               Cancel
             </Button></>}></Alert>
       )}
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
+      <Drawer
+        title={editingId === null ? 'Register vehicle' : 'Edit vehicle'}
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => void saveVehicle()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
           style={{
-            marginTop: 0
-          }}>{editingId === null ? 'Register vehicle' : 'Edit vehicle'}</Typography.Title>
-        <form onSubmit={onSubmit} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void saveVehicle()} style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16
         }}>
+          <Divider>Vehicle</Divider>
           <Field label="Household">
-            <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+            <AppSelect value={form.householdId || undefined} placeholder="Select household" onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
@@ -624,7 +786,7 @@ export default function VehiclePage() {
             </AppSelect>
           </Field>
           <Field label="Registered date">
-            <Input type="date" value={form.registeredDate ?? ''} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
+            <AppDatePicker value={form.registeredDate ?? ''} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
           </Field>
           <Field label="Parking slot (optional)">
             <AppSelect value={form.parkingSlotId ?? ''} onChange={(e) => setForm({ ...form, parkingSlotId: e.target.value ? Number(e.target.value) : null })}>
@@ -632,9 +794,8 @@ export default function VehiclePage() {
               {slots.map((s) => <option key={s.id} value={s.id}>{s.code}{s.description ? ` - ${s.description}` : ''}</option>)}
             </AppSelect>
           </Field>
-          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
-        </form>
-      </Card>
+        </Form>
+      </Drawer>
 
       {vehicleAction && (
         <Modal
@@ -747,6 +908,10 @@ export default function VehiclePage() {
           </Field>
           <Button onClick={applyFilters} htmlType='button' type='primary'>Search vehicles</Button>
         </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           columns={[
             { key: 'licensePlate', label: 'Plate' },
@@ -760,58 +925,53 @@ export default function VehiclePage() {
             { key: 'isActive', label: 'Active', render: (r) => (r.isActive ? 'Yes' : 'No') },
           ]}
           rows={items}
-          extraActions={(row) => (
-            <>
-              {(!row.status || row.status === 'PENDING_VERIFICATION' || row.status === 'SENDING') && (
-                <Button
-                  onClick={() => startEdit(row)}
-                  htmlType='button'
-                  size='small'
-                  type='primary'>Edit</Button>
-              )}
-              {row.status === 'PENDING_VERIFICATION' && (
-                <Button
-                  onClick={() => setVehicleAction({ mode: 'verify', vehicle: row, decision: 'approved', reason: '' })}
-                  htmlType='button'
-                  size='small'
-                  type='primary'>
-                  Verify
-                </Button>
-              )}
-              {row.status === 'SENDING' && (
-                <>
+          extraActions={(row) => {
+            const menuActions: { key: string; label: string; danger?: boolean }[] = [];
+            if (row.status === 'SENDING') {
+              menuActions.push(
+                { key: 'stop', label: 'Stop sending', danger: true },
+                { key: 'cancel', label: 'Cancel registration', danger: true },
+              );
+              if (row.parkingSlotId) menuActions.push({ key: 'release-slot', label: 'Release parking slot' });
+              else menuActions.push({ key: 'assign-slot', label: 'Assign parking slot' });
+            }
+            return (
+              <>
+                {(!row.status || row.status === 'PENDING_VERIFICATION' || row.status === 'SENDING') && (
+                  <Button onClick={() => startEdit(row)} htmlType='button' size='small' type='primary'>Edit</Button>
+                )}
+                <Button onClick={() => viewVehicle(row)} htmlType='button' size='small'>View</Button>
+                {row.status === 'PENDING_VERIFICATION' && (
                   <Button
-                    onClick={() => setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' })}
+                    onClick={() => setVehicleAction({ mode: 'verify', vehicle: row, decision: 'approved', reason: '' })}
                     htmlType='button'
                     size='small'
-                    danger>
-                    Stop sending
+                    type='primary'>
+                    Verify
                   </Button>
-                  <Button
-                    onClick={() => setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' })}
-                    htmlType='button'
-                    size='small'
-                    danger>
-                    Cancel registration
-                  </Button>
-                  {row.parkingSlotId ? (
-                    <Button onClick={() => void onUnassignSlot(row)} htmlType='button' size='small'>
-                      Release parking slot
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={() => setAssignTarget({ vehicle: row, slotId: 0 })} htmlType='button'
-                      size='small'
-                    >
-                      Assign parking slot
-                    </Button>
-                  )}
-                </>
-              )}
-            </>
-          )}
+                )}
+                {menuActions.length > 0 && (
+                  <Dropdown
+                    menu={{
+                      items: moreMenuItems(menuActions),
+                      onClick: ({ key }) => {
+                        if (key === 'stop') setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' });
+                        else if (key === 'cancel') setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' });
+                        else if (key === 'assign-slot') setAssignTarget({ vehicle: row, slotId: 0 });
+                        else if (key === 'release-slot') void onUnassignSlot(row);
+                      },
+                    }}
+                    trigger={['click']}
+                  >
+                    <Button size='small' htmlType='button'>{t.common.moreActions} <DownOutlined /></Button>
+                  </Dropdown>
+                )}
+              </>
+            );
+          }}
         />
       </Card>
+      {vehicleDetail()}
     </div>
   );
 }
