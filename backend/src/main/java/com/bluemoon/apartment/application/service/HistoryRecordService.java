@@ -44,6 +44,15 @@ public class HistoryRecordService {
         recordAction(entityType, entityId == null ? null : String.valueOf(entityId), actionType, details);
     }
 
+    /**
+     * Ghi vết trong giao dịch riêng (UC016 đăng nhập thất bại): bản ghi phải trụ được khi giao dịch
+     * nghiệp vụ chính huỷ do ném lỗi. Chỉ dùng cho đường thất bại/thao tác đọc-không-ghi.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void recordActionInNewTransaction(String entityType, String entityId, String actionType, String details) {
+        recordAction(entityType, entityId, actionType, details);
+    }
+
     /** Audit-trail write kèm mô tả thay đổi (giá trị cũ → mới) cho các UC yêu cầu ghi vết chi tiết. */
     @Transactional
     public void recordAction(String entityType, String entityId, String actionType, String details) {

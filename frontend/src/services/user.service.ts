@@ -20,6 +20,11 @@ export const userService = {
   updateRoles: (username: string, roles: UserRole[]) =>
     unwrap<AppUser>(api.put(`/users/${username}/roles`, roles)),
   remove: (username: string) => unwrap<void>(api.delete(`/users/${username}`)),
+  // UC025: đặt lại mật khẩu kèm xác minh trực tiếp (BQT đã xác minh người dùng trực tiếp).
+  resetPassword: (username: string, directVerified: boolean) =>
+    unwrap<{ username: string; temporaryPassword: string }>(
+      api.post(`/users/${username}/reset-password`, { directVerified }),
+    ),
   sendEmail: (data: { to: string; subject: string; text: string; isHtml: boolean }) =>
     unwrap<void>(api.post('/users/send-email', data)),
 };

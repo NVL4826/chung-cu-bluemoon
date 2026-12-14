@@ -87,6 +87,10 @@ public class ApartmentService {
         // tầng tăng dần rồi số căn tăng dần trong nhóm trùng).
         String type = canonicalType(normalizeType(request.type()));
         List<Ownership> preparedOwners = prepareInitialOwners(request);
+        // Kiểm lại điều kiện ngay trước lưu (đồng thời): số căn có thể đã bị tạo bởi yêu cầu khác.
+        if (apartments.existsByApartmentNumberIgnoreCase(number)) {
+            throw new DuplicateDataException("Apartment number already exists");
+        }
         Apartment saved = apartments.save(Apartment.builder()
                 .code(newCode())
                 .apartmentNumber(number)

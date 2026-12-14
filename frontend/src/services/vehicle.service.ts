@@ -36,6 +36,9 @@ export const vehicleService = {
     const page = await unwrap<Page<Vehicle>>(api.get('/vehicles', { params: { page: 0, size: 200 } }));
     return page.content;
   },
+  // UC046 kênh cư dân: chỉ phương tiện của hộ mình suy từ tài khoản.
+  searchMine: (params?: { status?: string; type?: string; plate?: string }) =>
+    unwrap<Vehicle[]>(api.get('/vehicles/my-search', { params })),
   create: (data: VehicleRequest) => unwrap<Vehicle>(api.post('/vehicles', data)),
   update: (id: number, data: VehicleRequest) => unwrap<Vehicle>(api.put(`/vehicles/${id}`, data)),
   remove: (id: number) => unwrap<void>(api.delete(`/vehicles/${id}`)),

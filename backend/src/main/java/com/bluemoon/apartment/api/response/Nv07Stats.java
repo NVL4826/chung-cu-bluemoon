@@ -57,7 +57,14 @@ public final class Nv07Stats {
     }
 
     public record DonationLine(Integer donationId, Integer householdId, String apartmentNumber, String headName,
-                               long amountVnd, LocalDate donationDate) {
+                               long amountVnd, LocalDate donationDate,
+                               // UC060/C3: thời điểm ghi nhận đã nộp thực tế (PaymentRecord); null = chỉ có ngày nộp khai báo.
+                               java.time.LocalDateTime recordedAt) {
+
+        public DonationLine(Integer donationId, Integer householdId, String apartmentNumber, String headName,
+                            long amountVnd, LocalDate donationDate) {
+            this(donationId, householdId, apartmentNumber, headName, amountVnd, donationDate, null);
+        }
     }
 
     public record DonationStatsView(String viewedAt, Integer campaignId, String campaignName,

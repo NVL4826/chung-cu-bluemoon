@@ -58,6 +58,14 @@ public class UserController {
                 users.listAccounts(status, source, username, residentName, apartmentNumber, pageable)));
     }
 
+    /** UC018: xem trước thông tin hồ sơ trước khi tạo tài khoản cư dân. */
+    @GetMapping("/resident-accounts/preview")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.ResidentAccountPreviewResponse>> residentAccountPreview(
+            @org.springframework.web.bind.annotation.RequestParam Integer residentId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Resident preview retrieved successfully",
+                users.residentAccountPreview(residentId)));
+    }
+
     @PostMapping("/resident-accounts")
     public ResponseEntity<ApiResponse<ResidentAccountCreatedResponse>> createResidentAccount(
             @Valid @RequestBody CreateResidentAccountRequest request) {
@@ -100,10 +108,14 @@ public class UserController {
                 users.cancel(username, reason)));
     }
 
+    public record AdminResetDirectRequest(Boolean directVerified) {
+    }
+
     @PostMapping("/{username}/reset-password")
-    public ResponseEntity<ApiResponse<AdminResetResponse>> resetPassword(@PathVariable String username) {
+    public ResponseEntity<ApiResponse<AdminResetResponse>> resetPassword(@PathVariable String username,
+            @RequestBody(required = false) AdminResetDirectRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Password reset successfully",
-                users.adminResetPassword(username)));
+                users.adminResetPassword(username, request == null ? null : request.directVerified())));
     }
 
     @GetMapping("/{username}")

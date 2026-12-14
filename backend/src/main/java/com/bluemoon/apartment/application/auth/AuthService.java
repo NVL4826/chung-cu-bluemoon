@@ -49,6 +49,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 @Service
 @Transactional
+@lombok.extern.slf4j.Slf4j
 public class AuthService {
     private static final int MAX_FAILED_LOGINS_BEFORE_INVALIDATION = 30;
     private static final int MAX_CURRENT_PASSWORD_WRONG = 5;
@@ -65,6 +66,10 @@ public class AuthService {
     /** C3 (UC021): token chống bot khi tự đăng ký; cấu hình registration.captcha-token (trống = không kiểm). */
     @org.springframework.beans.factory.annotation.Value("${registration.captcha-token:}")
     private String registrationCaptchaToken;
+
+    /** Giao dịch quản lý để chạy cập nhật bộ đếm sai liên tiếp trong giao dịch riêng (trụ được khi đăng nhập ném lỗi). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     /** Nhịp đăng ký theo nguồn trong tiến trình (UC021: 5/giờ, 10/24 giờ từ một nguồn). */
     private final Map<String, CopyOnWriteArrayList<LocalDateTime>> registrationAttempts = new ConcurrentHashMap<>();
@@ -157,30 +162,48 @@ public class AuthService {
     public AuthResponse login(LoginRequest request) {
         if (isBlank(request.username()) || isBlank(request.password())
                 || request.password().length() > 128) {
+            recordLoginFailure(safeNormalized(request.username()), null, "reason: invalid credentials input");
             throw new UnauthenticatedException("Invalid username or password");
         }
         String normalized = UsernameValidator.normalize(request.username());
         AppUser user = users.findByUsername(normalized)
-                .orElseThrow(() -> new UnauthenticatedException("Invalid username or password"));
+                .orElseGet(() -> {
+                    recordLoginFailure(normalized, null, "reason: unknown username");
+                    throw new UnauthenticatedException("Invalid username or password");
+                });
 
         LocalDateTime now = LocalDateTime.now();
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            recordLoginFailure(user.getId(), user, "reason: temporarily locked until " + user.getLockedUntil());
             throw new UnauthenticatedException("Account is temporarily locked");
         }
         // UC016: xác thực mật khẩu TRƯỚC; chỉ khi mật khẩu đúng mới báo trạng thái tài khoản
         // (đang chờ/khoá/đã huỷ), tránh lộ trạng thái cho người nhập sai mật khẩu.
         if (!passwordEncoder.matches(nfc(request.password()), user.getPassword())) {
             registerFailedLogin(user, now);
+            recordLoginFailure(user.getId(), user,
+                    "reason: wrong password; failedLoginCount: -> " + user.getFailedLoginCount()
+                            + (Boolean.TRUE.equals(user.getPasswordInvalidated()) ? "; passwordInvalidated: -> true" : ""));
             throw new UnauthenticatedException("Invalid username or password");
         }
         if (Boolean.TRUE.equals(user.getPasswordInvalidated())) {
+            recordLoginFailure(user.getId(), user, "reason: password invalidated");
             throw new UnauthenticatedException("Invalid username or password");
         }
         AccountStatus status = user.getStatus() == null ? AccountStatus.ACTIVE : user.getStatus();
         switch (status) {
-            case PENDING_ACTIVATION -> throw new UnauthenticatedException("Account is not activated yet");
-            case LOCKED -> throw new UnauthenticatedException("Account is locked");
-            case CANCELLED -> throw new UnauthenticatedException("Account has been cancelled");
+            case PENDING_ACTIVATION -> {
+                recordLoginFailure(user.getId(), user, "reason: account not activated");
+                throw new UnauthenticatedException("Account is not activated yet");
+            }
+            case LOCKED -> {
+                recordLoginFailure(user.getId(), user, "reason: account locked");
+                throw new UnauthenticatedException("Account is locked");
+            }
+            case CANCELLED -> {
+                recordLoginFailure(user.getId(), user, "reason: account cancelled");
+                throw new UnauthenticatedException("Account has been cancelled");
+            }
             case ACTIVE -> { /* fall through */ }
         }
 
@@ -188,6 +211,7 @@ public class AuthService {
         if (user.getResident() != null && !residency.isResiding(user.getResident().getId())) {
             user.setTokenVersion(version(user) + 1);
             users.save(user);
+            recordLoginFailure(user.getId(), user, "reason: residency ended");
             throw new UnauthenticatedException("Account no longer has access");
         }
 
@@ -250,6 +274,11 @@ public class AuthService {
         }
         if (passwordEncoder.matches(nfc(request.newPassword()), user.getPassword())) {
             throw new InvalidRequestException("New password must differ from the current password");
+        }
+        // UC023: mật khẩu nhập lại phải khớp khi được gửi (UI cũ không gửi thì bỏ qua để tương thích).
+        if (request.confirmNewPassword() != null
+                && !request.confirmNewPassword().equals(request.newPassword())) {
+            throw new InvalidRequestException("New password confirmation does not match");
         }
         String password = PasswordPolicy.validate(request.newPassword(), user.getUsername(), user.getName());
         user.setPassword(passwordEncoder.encode(password));
@@ -374,6 +403,30 @@ public class AuthService {
         return tokens.isValid(token);
     }
 
+    /** C3 (UC016): ghi vết đăng nhập thất bại trong giao dịch riêng; lỗi ghi vết không làm đổi kết quả xác thực. */
+    private void recordLoginFailure(String entityId, AppUser user, String details) {
+        if (history == null || entityId == null || entityId.isBlank()) {
+            return;
+        }
+        try {
+            history.recordActionInNewTransaction("AppUser", entityId, "LOGIN_FAILED", details);
+        } catch (RuntimeException ex) {
+            // Audit đường thất bại không được làm thay đổi thông báo xác thực (vẫn lỗi chung chung).
+            log.warn("Failed to record failed-login audit for {}", entityId, ex);
+        }
+    }
+
+    private String safeNormalized(String username) {
+        if (isBlank(username)) {
+            return null;
+        }
+        try {
+            return UsernameValidator.normalize(username);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
     /** Đọc mã phiên từ JWT để UC017 chỉ thu hồi thiết bị hiện tại. */
     public String sessionIdOf(String token) {
         return tokens.sessionIdOf(token);
@@ -389,26 +442,50 @@ public class AuthService {
     }
 
     private void registerFailedLogin(AppUser user, LocalDateTime now) {
-        int failed = (user.getFailedLoginCount() == null ? 0 : user.getFailedLoginCount()) + 1;
-        user.setFailedLoginCount(failed);
-        if (failed >= MAX_FAILED_LOGINS_BEFORE_INVALIDATION) {
-            user.setPasswordInvalidated(true);
-            user.setLockedUntil(null);
-        } else if (failed >= 5) {
-            user.setLockedUntil(now.plus(PasswordPolicy.lockoutWait(failed)));
+        // C3 (UC016): bộ đếm sai liên tiếp phải trụ được khi login ném lỗi huỷ giao dịch bao quanh.
+        inNewTransaction(() -> {
+            int failed = (user.getFailedLoginCount() == null ? 0 : user.getFailedLoginCount()) + 1;
+            user.setFailedLoginCount(failed);
+            if (failed >= MAX_FAILED_LOGINS_BEFORE_INVALIDATION) {
+                user.setPasswordInvalidated(true);
+                user.setLockedUntil(null);
+            } else if (failed >= 5) {
+                user.setLockedUntil(now.plus(PasswordPolicy.lockoutWait(failed)));
+            }
+            users.save(user);
+        });
+    }
+
+    /** Chạy một cập nhật ngắn trong giao dịch riêng khi có TransactionManager (prod/slice); unit test không có thì chạy thẳng. */
+    private void inNewTransaction(Runnable action) {
+        if (transactionManager == null) {
+            action.run();
+            return;
         }
-        users.save(user);
+        var status = transactionManager.getTransaction(
+                new org.springframework.transaction.support.DefaultTransactionDefinition(
+                        org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW));
+        try {
+            action.run();
+            transactionManager.commit(status);
+        } catch (RuntimeException ex) {
+            transactionManager.rollback(status);
+            throw ex;
+        }
     }
 
     /** Sai mật khẩu hiện tại (UC022/UC023): chạm 5 lần liên tiếp trong phiên thì kết thúc phiên. */
     private void registerWrongCurrentPassword(AppUser user) {
-        int wrong = (user.getCurrentPasswordWrongCount() == null ? 0 : user.getCurrentPasswordWrongCount()) + 1;
-        user.setCurrentPasswordWrongCount(wrong);
-        if (wrong >= MAX_CURRENT_PASSWORD_WRONG) {
-            user.setTokenVersion(version(user) + 1);
-            user.setCurrentPasswordWrongCount(0);
-        }
-        users.save(user);
+        // C3: như bộ đếm đăng nhập sai — cập nhật trong giao dịch riêng để không bị huỷ theo luồng ném lỗi.
+        inNewTransaction(() -> {
+            int wrong = (user.getCurrentPasswordWrongCount() == null ? 0 : user.getCurrentPasswordWrongCount()) + 1;
+            user.setCurrentPasswordWrongCount(wrong);
+            if (wrong >= MAX_CURRENT_PASSWORD_WRONG) {
+                user.setTokenVersion(version(user) + 1);
+                user.setCurrentPasswordWrongCount(0);
+            }
+            users.save(user);
+        });
     }
 
     private void checkRegistrationRateLimit(String sourceKey) {

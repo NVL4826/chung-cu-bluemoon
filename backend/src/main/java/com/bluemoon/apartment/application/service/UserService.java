@@ -16,6 +16,7 @@ import com.bluemoon.apartment.common.security.PasswordPolicy;
 import com.bluemoon.apartment.common.security.UsernameValidator;
 import com.bluemoon.apartment.common.validation.ContactValidator;
 import com.bluemoon.apartment.domain.entity.AppUser;
+import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.Resident;
 import com.bluemoon.apartment.domain.repository.ResidentRepository;
 import com.bluemoon.apartment.domain.vocabulary.AccountSource;
@@ -103,6 +104,35 @@ public class UserService {
     }
 
     /**
+     * UC018: hiển thị thông tin hồ sơ cư dân chỉ xem trước khi tạo tài khoản, kèm điều kiện
+     * đủ hay không (còn cư trú, đủ 16 tuổi, chưa có tài khoản chưa huỷ) làm một lần truy vấn đọc.
+     */
+    @Transactional(readOnly = true)
+    public com.bluemoon.apartment.api.response.ResidentAccountPreviewResponse residentAccountPreview(Integer residentId) {
+        Resident resident = residents.findById(residentId)
+                .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + residentId));
+        boolean residing = residency.isResiding(resident.getId());
+        Integer age = resident.getDateOfBirth() == null ? null
+                : java.time.LocalDate.now().getYear() - resident.getDateOfBirth().getYear();
+        boolean hasAccount = users.existsByResidentIdAndStatusNot(resident.getId(), AccountStatus.CANCELLED);
+        String blocked = null;
+        if (!residing) {
+            blocked = "Resident is no longer residing";
+        } else if (age == null || age < 16) {
+            blocked = "Resident must be at least 16 years old";
+        } else if (hasAccount) {
+            blocked = "Resident already has a non-cancelled account";
+        }
+        Household household = resident.getHousehold();
+        return new com.bluemoon.apartment.api.response.ResidentAccountPreviewResponse(
+                resident.getId(), resident.getFullName(), resident.getDateOfBirth(), resident.getGender(),
+                household == null ? null : household.getId(),
+                household == null ? null : household.getHouseholdCode(),
+                household == null ? null : household.getApartmentNumber(),
+                residing, age, blocked == null, blocked);
+    }
+
+    /**
      * UC018: BQT tạo tài khoản cho hồ sơ cư dân còn đang cư trú, đủ 16 tuổi, chưa có tài khoản
      * chưa hủy. Mật khẩu do hệ thống sinh (BQT không tự đặt), bắt đổi lần đầu, chờ kích hoạt UC019.
      */
@@ -175,12 +205,19 @@ public class UserService {
         }
         user.setResident(resident);
         user.setStatus(AccountStatus.ACTIVE);
+        // C3 (UC019 luồng 4a + UC024): ghi mốc kích hoạt và dấu hiệu xác minh trực tiếp của BQT.
+        user.setActivatedAt(java.time.LocalDateTime.now());
+        user.setIdentityVerified(request.identityVerified());
+        user.setVerificationMethod(request.verificationMethod() == null || request.verificationMethod().isBlank()
+                ? null : request.verificationMethod().trim().toUpperCase(java.util.Locale.ROOT));
         // C2 (UC019): kiểm lại hồ sơ chưa có tài khoản khác ngay trước khi lưu.
         if (users.existsByResidentIdAndStatusNot(resident.getId(), AccountStatus.CANCELLED)) {
             throw new DuplicateDataException("Resident already has a non-cancelled account");
         }
         AppUser saved = users.save(user);
-        record(saved, "ACTIVATE", "status: PENDING_ACTIVATION -> ACTIVE; residentId: -> " + resident.getId());
+        record(saved, "ACTIVATE", "status: PENDING_ACTIVATION -> ACTIVE; residentId: -> " + resident.getId()
+                + "; identityVerified: -> " + request.identityVerified()
+                + "; verificationMethod: -> " + user.getVerificationMethod());
         return ResponseMappers.toUserResponse(saved);
     }
 
@@ -258,6 +295,17 @@ public class UserService {
 
     /** UC025: BQT đặt lại mật khẩu — hệ thống sinh, bắt đổi lần đầu, thu hồi mọi phiên cũ. */
     public AdminResetResponse adminResetPassword(String username) {
+        return adminResetPassword(username, null);
+    }
+
+    /**
+     * C3 (UC025): đặt lại mật khẩu kèm xác minh trực tiếp tùy chọn — khi body gửi kèm, BQT phải xác
+     * nhận đã xác minh trực tiếp (directVerified=true); kiểm lại trạng thái ngay trước khi lưu.
+     */
+    public AdminResetResponse adminResetPassword(String username, Boolean directVerified) {
+        if (directVerified != null && !directVerified) {
+            throw new InvalidRequestException("Direct identity verification is required to reset this password");
+        }
         AppUser user = load(username);
         if (user.getStatus() == AccountStatus.CANCELLED) {
             throw new InvalidRequestException("Cannot reset password of a cancelled account");
@@ -276,8 +324,19 @@ public class UserService {
         user.setLockedUntil(null);
         user.setCurrentPasswordWrongCount(0);
         bumpVersion(user);
+        // C3 (UC025): kiểm lại trạng thái ngay trước khi lưu trên bản ghi vừa tải lại.
+        AppUser current = users.findByUsername(user.getUsername()).orElse(user);
+        if (current.getStatus() == AccountStatus.CANCELLED) {
+            throw new InvalidRequestException("Cannot reset password of a cancelled account");
+        }
+        if (current.getStatus() == AccountStatus.PENDING_ACTIVATION
+                && current.getSource() == AccountSource.SELF_REGISTERED) {
+            throw new InvalidRequestException(
+                    "Password reset does not apply to a self-registered account awaiting activation");
+        }
         users.save(user);
-        record(user, "RESET_PASSWORD", "mustChangePassword: -> true; sessions: -> revoked");
+        record(user, "RESET_PASSWORD", "mustChangePassword: -> true; sessions: -> revoked"
+                + "; directVerified: -> " + directVerified);
         return new AdminResetResponse(user.getUsername(), temporaryPassword);
     }
 

@@ -48,6 +48,8 @@ public class DonationCampaignService {
         if (request.targetAmount() != null && request.targetAmount() <= 0) {
             throw new InvalidRequestException("Target amount must be positive");
         }
+        // Kiểm lại điều kiện ngay trước lưu: Loại đóng góp có thể vừa bị ngừng áp dụng.
+        resolveDonationType(request.donationTypeId());
         DonationCampaign saved = campaigns.save(DonationCampaign.builder()
                 .name(request.name() == null ? null : request.name().trim())
                 .description(request.description())

@@ -1,4 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { TOKEN_KEY } from '../services/api';
+
+/** UC046: vai trò từ claim roles trong JWT — cư dân (không ADMIN) dùng màn tra cứu hộ mình. */
+function jwtRoles(): string[] {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY) ?? '';
+    const payload = token.split('.')[1];
+    if (!payload) return [];
+    const parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { roles?: string[] };
+    return parsed.roles ?? [];
+  } catch {
+    return [];
+  }
+}
 import { parkingSlotService, vehicleService, type VehicleRequest } from '../services/vehicle.service';
 import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
@@ -14,6 +28,8 @@ export default function VehiclePage() {
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [plateWarning, setPlateWarning] = useState<string | null>(null);
+  const [residentMode] = useState(() => !jwtRoles().includes('ADMIN'));
+  const [plateKeyword, setPlateKeyword] = useState('');
   const [pendingPlateConfirm, setPendingPlateConfirm] = useState<VehicleRequest | null>(null);
   const [form, setForm] = useState<VehicleRequest>({
     householdId: 0, licensePlate: '', type: 'MOTORBIKE', registeredDate: '', parkingSlotId: null,
@@ -21,6 +37,14 @@ export default function VehiclePage() {
 
   const reload = useCallback(async () => {
     setError(null);
+    if (residentMode) {
+      try {
+        setItems(await vehicleService.searchMine(plateKeyword.trim() ? { plate: plateKeyword.trim() } : undefined));
+      } catch (err) {
+        setError(errorMessage(err));
+      }
+      return;
+    }
     try {
       const [vehicles, households, freeSlots] = await Promise.all([
         vehicleService.list(0, 100),
@@ -36,7 +60,7 @@ export default function VehiclePage() {
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, []);
+  }, [residentMode, plateKeyword]);
 
   useEffect(() => {
     void reload();
@@ -82,6 +106,33 @@ export default function VehiclePage() {
     if (pendingPlateConfirm) {
       await submitPayload({ ...pendingPlateConfirm, confirmPlateHistory: true });
     }
+  }
+
+  if (residentMode) {
+    return (
+      <div>
+        <h1 className="page-title">My household vehicles</h1>
+        {error && <div className="error-box">{error}</div>}
+        <div className="panel">
+          <div className="form-grid">
+            <Field label="License plate">
+              <input value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder="Plate keyword" />
+            </Field>
+            <button className="btn" type="button" onClick={() => void reload()}>Search</button>
+          </div>
+          <ResourceTable
+            columns={[
+              { key: 'licensePlate', label: 'Plate' },
+              { key: 'type', label: 'Type' },
+              { key: 'registeredDate', label: 'Registered' },
+              { key: 'status', label: 'Status' },
+              { key: 'parkingSlotCode', label: 'Parking slot' },
+            ]}
+            rows={items}
+          />
+        </div>
+      </div>
+    );
   }
 
   return (

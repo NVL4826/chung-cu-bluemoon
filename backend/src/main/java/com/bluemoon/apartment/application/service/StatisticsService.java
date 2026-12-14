@@ -54,6 +54,7 @@ public class StatisticsService {
     private final FeeCollectionRepository collections;
     private final DonationCampaignRepository campaigns;
     private final DonationRepository donations;
+    private final com.bluemoon.apartment.domain.repository.PaymentRecordRepository payments;
     private final VehicleRepository vehicles;
     private final HistoryRecordService history;
     private final ResidentRepository residents;
@@ -62,14 +63,23 @@ public class StatisticsService {
     public StatisticsService(FeeBatchRepository batches, FeeCollectionRepository collections,
                              DonationCampaignRepository campaigns, DonationRepository donations,
                              VehicleRepository vehicles, HistoryRecordService history) {
-        this(batches, collections, campaigns, donations, vehicles, history, null, null);
+        this(batches, collections, campaigns, donations, vehicles, history, null, null, null);
+    }
+
+    public StatisticsService(FeeBatchRepository batches, FeeCollectionRepository collections,
+                             DonationCampaignRepository campaigns, DonationRepository donations,
+                             VehicleRepository vehicles, HistoryRecordService history,
+                             ResidentRepository residents, PopulationChangeRepository populationChanges) {
+        this(batches, collections, campaigns, donations, vehicles, history, residents,
+                populationChanges, null);
     }
 
     @Autowired
     public StatisticsService(FeeBatchRepository batches, FeeCollectionRepository collections,
                              DonationCampaignRepository campaigns, DonationRepository donations,
                              VehicleRepository vehicles, HistoryRecordService history,
-                             ResidentRepository residents, PopulationChangeRepository populationChanges) {
+                             ResidentRepository residents, PopulationChangeRepository populationChanges,
+                             com.bluemoon.apartment.domain.repository.PaymentRecordRepository payments) {
         this.batches = batches;
         this.collections = collections;
         this.campaigns = campaigns;
@@ -78,6 +88,7 @@ public class StatisticsService {
         this.history = history;
         this.residents = residents;
         this.populationChanges = populationChanges;
+        this.payments = payments;
     }
 
     /** UC057: tổng hợp theo hộ trong đợt, lọc tùy chọn hộ/loại/tình trạng; chi tiết khoản của hộ chọn. */
@@ -224,15 +235,30 @@ public class StatisticsService {
                 .filter(d -> d.getRegistrationStatus() == DonationRegistrationStatus.REGISTERED)
                 .map(d -> d.getHousehold().getId()).distinct().count();
         String achievement = achievement(paidTotal, campaign.getTargetAmount());
+        // UC060/C3: thời điểm ghi nhận đã nộp là recordedAt của PaymentRecord hiệu lực gần nhất
+        // (tiền mặt UC044 và QR đều tạo bản ghi); sắp giảm dần theo thời điểm ghi nhận thực tế.
+        java.util.function.Function<Donation, java.time.LocalDateTime> recordedAtOf = d -> {
+            if (payments == null) {
+                return null;
+            }
+            return payments.findAllByDonationId(d.getId()).stream()
+                    .filter(p -> p.getStatus() == com.bluemoon.apartment.domain.vocabulary.PaymentStatus.EFFECTIVE)
+                    .map(com.bluemoon.apartment.domain.entity.PaymentRecord::getRecordedAt)
+                    .filter(java.util.Objects::nonNull)
+                    .max(java.time.LocalDateTime::compareTo)
+                    .orElse(null);
+        };
         List<Nv07Stats.DonationLine> lines = includeLines
                 ? paid.stream()
-                        .sorted(Comparator.comparing(Donation::getDonationDate,
+                        .sorted(Comparator.comparing(recordedAtOf,
+                                        Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(Donation::getDonationDate,
                                         Comparator.nullsLast(Comparator.reverseOrder()))
                                 .thenComparing(d -> d.getHousehold().getApartmentNumber(),
                                         Comparator.nullsLast(String::compareTo)))
                         .map(d -> new Nv07Stats.DonationLine(d.getId(), d.getHousehold().getId(),
                                 d.getHousehold().getApartmentNumber(), d.getHousehold().getOwnerName(),
-                                Math.round(d.getAmount()), d.getDonationDate()))
+                                Math.round(d.getAmount()), d.getDonationDate(), recordedAtOf.apply(d)))
                         .toList()
                 : List.of();
         return new Nv07Stats.DonationStatsView(now(), campaign.getId(), campaign.getName(),

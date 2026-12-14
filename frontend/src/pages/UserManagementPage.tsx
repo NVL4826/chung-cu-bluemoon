@@ -110,6 +110,24 @@ export default function UserManagementPage() {
             { key: 'lastLoginAt', label: 'Last login' },
           ]}
           rows={items}
+          extraActions={(row) => (
+            <button
+              type="button"
+              className="btn small secondary"
+              onClick={async () => {
+                if (!window.confirm(`Xác nhận đã xác minh trực tiếp chủ tài khoản ${row.username} trước khi đặt lại mật khẩu?`)) return;
+                try {
+                  const reset = await userService.resetPassword(row.username, true);
+                  setSuccess(`Temporary password for ${reset.username}: ${reset.temporaryPassword}`);
+                  await reload();
+                } catch (err) {
+                  setError(errorMessage(err));
+                }
+              }}
+            >
+              Reset password
+            </button>
+          )}
           onDelete={async (row) => {
             if (!window.confirm(`Delete user ${row.username}?`)) return;
             try {

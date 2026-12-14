@@ -198,7 +198,23 @@ public final class ResponseMappers {
                 user.getPasswordInvalidated(),
                 user.getStatus() == com.bluemoon.apartment.domain.vocabulary.AccountStatus.CANCELLED
                         && user.getUsername() != null && user.getUsername().contains("~"),
-                user.getVersion());
+                user.getVersion(),
+                user.getActivatedAt(),
+                lockKindOf(user));
+    }
+
+    /** C3 (UC020): phân biệt bị khoá do BQT với bị giới hạn/vô hiệu do sai liên tiếp. */
+    private static String lockKindOf(AppUser user) {
+        if (Boolean.TRUE.equals(user.getPasswordInvalidated())) {
+            return "PASSWORD_INVALIDATED";
+        }
+        if (user.getStatus() == com.bluemoon.apartment.domain.vocabulary.AccountStatus.LOCKED) {
+            return "ADMIN_LOCKED";
+        }
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(java.time.LocalDateTime.now())) {
+            return "TEMPORARY_LOCKOUT";
+        }
+        return null;
     }
 
     public static HistoryRecordResponse toHistoryRecordResponse(HistoryRecord record) {

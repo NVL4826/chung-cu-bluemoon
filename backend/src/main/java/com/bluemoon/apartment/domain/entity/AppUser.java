@@ -100,6 +100,15 @@ public class AppUser {
 
     private LocalDateTime registrationRequestedAt;
 
+    /** UC024/C3: thời điểm kích hoạt gần nhất (set khi kích hoạt thành công ở UC019). */
+    private LocalDateTime activatedAt;
+
+    /** UC019 luồng 4a: BQT đã xác minh trực tiếp người đăng ký (gặp trực tiếp/gọi điện). */
+    private Boolean identityVerified;
+
+    /** UC019: kênh xác minh người — IN_PERSON hoặc PHONE. */
+    private String verificationMethod;
+
     private LocalDateTime resetCodeExpiresAt;
 
     private Integer resetAttempts;

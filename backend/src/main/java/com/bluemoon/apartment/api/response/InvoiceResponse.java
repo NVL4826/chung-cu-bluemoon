@@ -29,7 +29,9 @@ public record InvoiceResponse(
         // (kèm giao dịch QR gần nhất từng khoản) và — chỉ BQT — lịch sử ghi nhận đóng góp đã huỷ.
         List<FeeCollectionResponse> unpaidNotInvoicedItems,
         List<HouseholdDonationView> householdDonations,
-        List<CancelledDonationPaymentView> cancelledDonationPayments) {
+        List<CancelledDonationPaymentView> cancelledDonationPayments,
+        // Phiên bản hiện tại để gửi lại khi huỷ hoá đơn (expectedVersion).
+        Integer version) {
 
     public InvoiceResponse(Integer id, String code, Integer feeBatchId, Integer householdId,
                            String householdCode, InvoiceStatus status, Double totalAmount,
@@ -39,7 +41,7 @@ public record InvoiceResponse(
                            LocalDateTime createdAt) {
         this(id, code, feeBatchId, householdId, householdCode, status, totalAmount, paidAmount,
                 remainingAmount, items, payments, cancelledReason, cancelledBy, cancelledAt, createdAt,
-                List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), null);
     }
 
     /** UC040 bước 8: một Khoản đóng góp của hộ kèm trạng thái giao dịch QR gần nhất của khoản. */

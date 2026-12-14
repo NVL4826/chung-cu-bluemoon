@@ -65,4 +65,8 @@ public class Invoice {
 
     @CreationTimestamp
     private LocalDateTime createdAt;
+
+    /** C2/C3: phiên bản lạc quan của hoá đơn (UC040 xem/kiểm ở create-cancel, flush trả 409 khi xung đột). */
+    @jakarta.persistence.Version
+    private Integer version;
 }

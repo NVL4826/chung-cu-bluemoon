@@ -68,6 +68,26 @@ export default function HouseholdPaymentStatusPage() {
   const [viewedAt, setViewedAt] = useState<string | null>(null);
   const [detail, setDetail] = useState<HouseholdPaymentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // UC059: ngày chốt + phạm vi quá hạn — UI kiểm ngày chốt rỗng trước khi gọi (luồng 3a).
+  const [cutoffDate, setCutoffDate] = useState('');
+  const [overdueScope, setOverdueScope] = useState(false);
+  const [counts, setCounts] = useState<import('../services/paymentStatus.service').HouseholdCountsView | null>(null);
+
+  async function loadCounts() {
+    if (!batchId) return;
+    if (overdueScope && !cutoffDate) {
+      setError('Cutoff date is required for the overdue scope');
+      setCounts(null);
+      return;
+    }
+    setError(null);
+    try {
+      setCounts(await householdPaymentStatusService.householdCounts(batchId, cutoffDate || undefined));
+    } catch (err) {
+      setCounts(null);
+      setError(errorMessage(err));
+    }
+  }
 
   useEffect(() => {
     feeBatchService.list()
@@ -140,6 +160,26 @@ export default function HouseholdPaymentStatusPage() {
           </Field>
           <button className="btn" type="button" onClick={() => void loadStatus()}>Search</button>
         </div>
+        <div className="form-grid">
+          <Field label="Cutoff date (ngày chốt)">
+            <input type="date" value={cutoffDate} onChange={(e) => setCutoffDate(e.target.value)} />
+          </Field>
+          <label className="field">
+            <input type="checkbox" checked={overdueScope} onChange={(e) => setOverdueScope(e.target.checked)} />{' '}
+            Judge overdue as at cutoff date
+          </label>
+          <button className="btn" type="button" onClick={() => void loadCounts()}>Load household counts</button>
+        </div>
+        {counts && (
+          <p>
+            As at {counts.cutoffDate ?? cutoffDate ?? 'today'}: households{' '}
+            {counts.totalHouseholds ?? '—'} · paid in full{' '}
+            {counts.paidAll ?? '—'} · unpaid{' '}
+            {counts.unpaidAll ?? '—'} · unpaid overdue{' '}
+            {counts.unpaidOverdue ?? '—'} · unpaid not yet overdue{' '}
+            {counts.unpaidNotOverdue ?? '—'}
+          </p>
+        )}
         {viewedAt && <p className="empty">Data as at {viewedAt}</p>}
 
         <ResourceTable

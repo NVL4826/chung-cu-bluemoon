@@ -106,6 +106,9 @@ public class InvoiceService {
         if (batch.getStatus() == FeeBatchStatus.DRAFT || batch.getStatus() == FeeBatchStatus.DRAFT_CANCELLED) {
             throw new InvalidRequestException("Invoices can only be created for an issued fee batch");
         }
+        // Optimistic lock (UC039): đợt thu đã thay đổi so với lúc xem danh sách ứng viên thì tải lại.
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(
+                request.batchVersion(), batch.getVersion(), "Fee batch");
         if (invoices.existsByFeeBatchIdAndHouseholdIdAndStatusNot(
                 batch.getId(), household.getId(), InvoiceStatus.CANCELLED)) {
             throw new InvalidRequestException("Household already has an active invoice in this fee batch");
@@ -115,6 +118,11 @@ public class InvoiceService {
             throw new InvalidRequestException("Household has no fee items in this fee batch");
         }
         double total = items.stream().mapToDouble(FeeCollection::getAmount).sum();
+        // Kiểm lại tối đa một hoá đơn chưa huỷ/hộ/đợt ngay trước khi lưu.
+        if (invoices.existsByFeeBatchIdAndHouseholdIdAndStatusNot(
+                batch.getId(), household.getId(), InvoiceStatus.CANCELLED)) {
+            throw new InvalidRequestException("Household already has an active invoice in this fee batch");
+        }
         Invoice saved = invoices.save(Invoice.builder()
                 .code(newCode())
                 .feeBatch(batch)
@@ -131,6 +139,9 @@ public class InvoiceService {
 
     public InvoiceResponse cancel(Integer id, CancelInvoiceRequest request) {
         Invoice invoice = load(id);
+        // Optimistic lock (UC039/UC040): huỷ hoá đơn trên phiên bản cũ bị chặn (đã có ghi nhận nộp mới...).
+        com.bluemoon.apartment.common.error.VersionChecks.requireCurrent(
+                request.version(), invoice.getVersion(), "Invoice");
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new InvalidRequestException("Invoice has already been cancelled");
         }
@@ -304,7 +315,8 @@ public class InvoiceService {
                 invoice.getHousehold().getId(), invoice.getHousehold().getHouseholdCode(),
                 invoice.getStatus(), invoice.getTotalAmount(), paid, total - paid, items, paymentResponses,
                 invoice.getCancelledReason(), invoice.getCancelledBy(), invoice.getCancelledAt(),
-                invoice.getCreatedAt(), unpaidNotInvoiced, donationViews, cancelledDonations);
+                invoice.getCreatedAt(), unpaidNotInvoiced, donationViews, cancelledDonations,
+                invoice.getVersion());
     }
 
     /**
