@@ -110,6 +110,8 @@ export interface FeeType {
   active: boolean;
   createdBy?: string;
   createdAt?: string;
+  updatedAt?: string;
+  version?: number;
 }
 
 export interface FeeCollection {
@@ -127,9 +129,32 @@ export interface FeeCollection {
   collectedBy?: string;
   createdBy?: string;
   createdAt?: string;
+  feeBatchId?: number;
+  voided?: boolean;
+  replaced?: boolean;
+  dueDate?: string | null;
+  snapshotApartmentNumber?: string;
+  snapshotHeadName?: string;
 }
 
 export type FeeBatchStatus = 'DRAFT' | 'ISSUED' | 'CLOSED' | 'DRAFT_CANCELLED';
+
+export interface OnBehalfAmount {
+  householdId: number;
+  householdCode?: string;
+  amountVnd: number;
+}
+
+export interface FeeBatchType {
+  id?: number;
+  feeTypeId: number;
+  feeTypeName?: string;
+  calculationType?: FeeCalculationType;
+  unitPriceVnd?: number | null;
+  motorbikePriceVnd?: number | null;
+  carPriceVnd?: number | null;
+  onBehalfAmounts?: OnBehalfAmount[];
+}
 
 export interface FeeBatch {
   id: number;
@@ -138,6 +163,150 @@ export interface FeeBatch {
   period?: string;
   dueDate?: string | null;
   status: FeeBatchStatus;
+  types?: FeeBatchType[];
+  replacesBatchId?: number | null;
+  replacedByBatchId?: number | null;
+  totalAmount?: number | null;
+  paidAmount?: number | null;
+  unpaidAmount?: number | null;
+  householdCount?: number;
+  issuedAt?: string | null;
+  closedAt?: string | null;
+  createdAt?: string;
+  totalsAvailable?: boolean;
+  replacesBatchName?: string | null;
+  replacedByBatchName?: string | null;
+  version?: number;
+}
+
+/** UC033: một dòng khoản sẽ sinh khi phát hành đợt (kèm căn cứ tính). */
+export interface FeeBatchPreviewRow {
+  householdId: number;
+  householdCode?: string;
+  apartmentNumber?: string;
+  feeTypeId: number;
+  feeTypeName?: string;
+  amountVnd: number;
+  basis?: string;
+}
+
+/** UC033: hộ/loại không sinh Khoản thu kèm lý do. */
+export interface FeeBatchSkippedRow {
+  householdId: number;
+  householdCode?: string;
+  apartmentNumber?: string;
+  feeTypeId: number;
+  feeTypeName?: string;
+  reason?: string;
+}
+
+export interface FeeBatchPreview {
+  feeBatchId: number;
+  rows: FeeBatchPreviewRow[];
+  conflicts: string[];
+  totalAmountVnd: number;
+  householdCount: number;
+  skipped: FeeBatchSkippedRow[];
+}
+
+export type InvoiceStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
+
+export type InvoiceCandidateCapability = 'NO_INVOICE' | 'ONLY_CANCELLED' | 'HAS_ACTIVE_INVOICE';
+
+export interface InvoiceCandidate {
+  householdId: number;
+  snapshotApartmentNumber?: string;
+  snapshotHeadName?: string;
+  capability: InvoiceCandidateCapability | string;
+  canCreate: boolean;
+  activeInvoiceId?: number | null;
+  activeInvoiceCode?: string | null;
+  totalDueVnd: number;
+  activeItemCount: number;
+}
+
+export type PaymentMethod = 'CASH' | 'QR';
+export type PaymentRecordStatus = 'EFFECTIVE' | 'CANCELLED';
+
+export interface PaymentRecord {
+  id: number;
+  invoiceId?: number | null;
+  donationId?: number | null;
+  method: PaymentMethod;
+  amountVnd: number;
+  status: PaymentRecordStatus;
+  gatewayTxCode?: string | null;
+  feeCollectionIds?: number[];
+  cancelReason?: string | null;
+  refundTxCode?: string | null;
+  recordedBy?: string | null;
+  recordedAt?: string | null;
+}
+
+export type QrTransactionStatus =
+  | 'PENDING' | 'APPLIED' | 'FAILED' | 'EXPIRED' | 'NEEDS_PROCESSING' | 'NEEDS_REFUND' | 'REFUNDED';
+
+export interface QrTransaction {
+  id: number;
+  invoiceId?: number | null;
+  donationId?: number | null;
+  amountVnd: number;
+  status: QrTransactionStatus;
+  expiresAt: string;
+  gatewayTxCode?: string | null;
+  paymentRecordId?: number | null;
+  createdAt?: string;
+}
+
+/** UC040 chi tiết: một Khoản đóng góp của hộ kèm giao dịch QR gần nhất. */
+export interface HouseholdDonationView {
+  donationId: number;
+  campaignId: number;
+  campaignName?: string;
+  amountVnd: number;
+  registrationStatus: string;
+  donationDate?: string | null;
+  recordedAt?: string | null;
+  latestQrStatus?: QrTransactionStatus | null;
+  latestQrGatewayTxCode?: string | null;
+  latestQrAmountVnd?: number | null;
+  latestQrCreatedAt?: string | null;
+  latestQrExpiresAt?: string | null;
+}
+
+/** UC040 chi tiết (chỉ BQT): một ghi nhận nộp đóng góp đã huỷ của hộ. */
+export interface CancelledDonationPaymentView {
+  paymentId: number;
+  donationId: number;
+  campaignName?: string;
+  amountVnd: number;
+  cancelReason?: string | null;
+  cancelledBy?: string | null;
+  cancelledAt?: string | null;
+  recordedBy?: string | null;
+  recordedAt?: string | null;
+}
+
+export interface Invoice {
+  id: number;
+  code: string;
+  feeBatchId: number;
+  householdId: number;
+  householdCode?: string;
+  status: InvoiceStatus;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  items: FeeCollection[];
+  payments: PaymentRecord[];
+  cancelledReason?: string | null;
+  cancelledBy?: string | null;
+  cancelledAt?: string | null;
+  createdAt?: string;
+  unpaidNotInvoicedItems: FeeCollection[];
+  householdDonations: HouseholdDonationView[];
+  cancelledDonationPayments: CancelledDonationPaymentView[];
+  version?: number;
 }
 
 /** UC045: tình trạng tổng hợp cấp hộ trong đợt (chưa nộp gì/đã nộp một phần/đã nộp hết). */

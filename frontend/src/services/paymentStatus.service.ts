@@ -1,14 +1,11 @@
 import api, { unwrap } from './api';
 import type {
-  FeeBatch,
   HouseholdPaymentDetail,
   HouseholdPaymentStatusView,
 } from '../types/domain';
 
 /** Danh sách Đợt thu để chọn tra cứu (UC045 là bề mặt vận hành trong một đợt đã phát hành). */
-export const feeBatchService = {
-  list: () => unwrap<FeeBatch[]>(api.get('/fee-batches')),
-};
+export { feeBatchService } from './feeBatch.service';
 
 /**
  * UC045 — Tra cứu tình trạng nộp của hộ trong đợt thu (Ban quản trị): bảng tình trạng nộp
