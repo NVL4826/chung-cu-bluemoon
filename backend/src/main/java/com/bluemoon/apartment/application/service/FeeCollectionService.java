@@ -121,6 +121,8 @@ public class FeeCollectionService {
     public FeeCollectionResponse update(Integer id, FeeCollectionRequest request) {
         FeeCollection collection = load(id);
         requireEditable(collection);
+        Double oldAmount = collection.getAmount();
+        Boolean oldPaid = collection.getIsPaid();
 
         if (request.amount() != null) {
             collection.setAmount(request.amount());
@@ -140,7 +142,9 @@ public class FeeCollectionService {
         }
 
         FeeCollection saved = collections.save(collection);
-        history.recordAction("FeeCollection", saved.getId(), "UPDATE");
+        history.recordAction("FeeCollection", saved.getId(), "UPDATE",
+                "amount: " + oldAmount + " -> " + saved.getAmount()
+                        + "; isPaid: " + oldPaid + " -> " + saved.getIsPaid());
         return ResponseMappers.toFeeCollectionResponse(saved);
     }
 

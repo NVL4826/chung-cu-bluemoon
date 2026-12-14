@@ -11,25 +11,39 @@ import com.bluemoon.apartment.domain.entity.Resident;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
 import com.bluemoon.apartment.domain.repository.PopulationChangeRepository;
 import com.bluemoon.apartment.domain.repository.ResidentRepository;
+import com.bluemoon.apartment.domain.vocabulary.ChangeType;
+import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
+/**
+ * UC009: biến động nhân khẩu có hiệu lực ngay khi Ban quản trị lưu — không có bước duyệt, không
+ * sửa/xoá biến động (SRS NV01). Service kiểm tra cận ngày, lý do bắt buộc, điều kiện theo loại
+ * biến động và ghi vết cùng giao dịch.
+ */
 @Service
 @Transactional
 public class PopulationChangeService {
     private final PopulationChangeRepository changes;
     private final ResidentRepository residents;
     private final HouseholdRepository households;
+    private final HistoryRecordService history;
 
     public PopulationChangeService(PopulationChangeRepository changes, ResidentRepository residents,
-                                   HouseholdRepository households) {
+                                   HouseholdRepository households, HistoryRecordService history) {
         this.changes = changes;
         this.residents = residents;
         this.households = households;
+        this.history = history;
     }
 
     public PopulationChangeResponse create(PopulationChangeRequest request) {
@@ -37,23 +51,194 @@ public class PopulationChangeService {
                 .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + request.residentId()));
         Household household = request.householdId() != null
                 ? households.findById(request.householdId())
-                        .orElseThrow(() -> new EntityNotFoundException("Household not found with id: " + request.householdId()))
+                        .orElseThrow(() -> new EntityNotFoundException(
+                                "Household not found with id: " + request.householdId()))
                 : resident.getHousehold();
-        requireValidRange(request);
+        if (household == null) {
+            throw new InvalidRequestException("Resident does not belong to any household");
+        }
+        if (household.getStatus() != HouseholdStatus.ACTIVE) {
+            throw new InvalidRequestException(
+                    "Household has ended; population changes cannot be recorded");
+        }
+
+        LocalDate start = requireStart(request.startDate());
+        String reason = requireReason(request.reason());
+        if (start.getYear() < resident.getDateOfBirth().getYear()) {
+            throw new InvalidRequestException(
+                    "Effective date must not be before the resident's birth year");
+        }
+        validateByType(request, resident, household, start);
+
+        boolean outsideStay = (request.changeType() == ChangeType.MOVE_IN
+                || request.changeType() == ChangeType.TEMPORARY_RESIDENCE)
+                && isOutsideHousehold(resident, household);
+        if (outsideStay) {
+            resident.setHousehold(household);
+            residents.save(resident);
+        }
+        if (request.changeType() == ChangeType.END_TEMPORARY_RESIDENCE && openTemporaryFromOutside(
+                resident, household).isPresent()) {
+            // Đợt mở từ ngoài hộ kết thúc thì cư dân về đã chuyển đi, không còn thuộc hộ (SRS UC009).
+            resident.setHousehold(null);
+            residents.save(resident);
+        }
 
         PopulationChange saved = changes.save(PopulationChange.builder()
                 .resident(resident)
                 .household(household)
                 .changeType(request.changeType())
-                .startDate(request.startDate())
+                .startDate(start)
                 .endDate(request.endDate())
-                .reason(request.reason())
-                .destinationAddress(request.destinationAddress())
-                .sourceAddress(request.sourceAddress())
-                .isApproved(false)
+                .reason(reason)
+                .destinationAddress(trimOrNull(request.destinationAddress()))
+                .sourceAddress(trimOrNull(request.sourceAddress()))
+                .isApproved(true)
+                .fromOutsideHousehold(outsideStay)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        history.recordAction("PopulationChange", saved.getId(), "CREATE",
+                "resident: " + resident.getFullName()
+                        + "; type: " + request.changeType()
+                        + "; startDate: " + start
+                        + (request.endDate() == null ? "" : "; endDate: " + request.endDate())
+                        + "; reason: " + reason);
         return ResponseMappers.toPopulationChangeResponse(saved);
+    }
+
+    private void validateByType(PopulationChangeRequest request, Resident resident,
+                                Household household, LocalDate start) {
+        ChangeType type = request.changeType();
+        LocalDate householdStart = householdStart(household);
+        Optional<PopulationChange> latestInHousehold =
+                latestChange(changes.findAllByHouseholdId(household.getId()).stream()
+                        .filter(c -> c.getResident().getId().equals(resident.getId()))
+                        .toList(), start);
+        if (latestInHousehold.isPresent() && start.isBefore(latestInHousehold.get().getStartDate())) {
+            throw new InvalidRequestException(
+                    "Effective date must not be before the resident's latest change in this household");
+        }
+
+        switch (type) {
+            case BIRTH -> {
+                if (!start.equals(resident.getDateOfBirth())) {
+                    throw new InvalidRequestException(
+                            "Birth date must match the resident's date of birth");
+                }
+                requireNotBeforeHousehold(start, householdStart);
+            }
+            case MOVE_IN -> requireNotBeforeHousehold(start, householdStart);
+            case TEMPORARY_RESIDENCE, TEMPORARY_ABSENCE -> {
+                validateTemporary(request, start);
+                if (isOutsideHousehold(resident, household)) {
+                    requireNotBeforeHousehold(start, householdStart);
+                }
+            }
+            case END_TEMPORARY_RESIDENCE, END_TEMPORARY_ABSENCE -> {
+                ChangeType openType = type == ChangeType.END_TEMPORARY_RESIDENCE
+                        ? ChangeType.TEMPORARY_RESIDENCE : ChangeType.TEMPORARY_ABSENCE;
+                Optional<PopulationChange> open = latestChange(
+                        changes.findAllByHouseholdId(household.getId()).stream()
+                                .filter(c -> c.getResident().getId().equals(resident.getId()))
+                                .toList(), LocalDate.now())
+                        .filter(c -> c.getChangeType() == openType);
+                if (open.isEmpty()) {
+                    throw new InvalidRequestException(
+                            "Resident does not have an open temporary period in this household");
+                }
+                if (!start.isAfter(open.get().getStartDate())) {
+                    throw new InvalidRequestException(
+                            "End date must be after the temporary period start date");
+                }
+            }
+            case MOVE_OUT, DEATH -> {
+                if (Boolean.TRUE.equals(resident.getIsOwner())) {
+                    throw new InvalidRequestException(
+                            "Moving out or recording death of the head requires choosing a new head or ending the household");
+                }
+            }
+            case CHANGE_INFO -> throw new InvalidRequestException(
+                    "CHANGE_INFO is not a population change type recorded by UC009");
+        }
+    }
+
+    private void validateTemporary(PopulationChangeRequest request, LocalDate start) {
+        LocalDate end = request.endDate();
+        if (end == null) {
+            return;
+        }
+        if (!end.isAfter(start)) {
+            throw new InvalidRequestException("Temporary end date must be after the start date");
+        }
+        if (!end.isAfter(LocalDate.now())) {
+            throw new InvalidRequestException("Temporary end date must be in the future");
+        }
+        if (end.isAfter(start.plusYears(2))) {
+            throw new InvalidRequestException(
+                    "Temporary period must not exceed 2 years per registration");
+        }
+    }
+
+    private static boolean isOutsideHousehold(Resident resident, Household household) {
+        return resident.getHousehold() == null
+                || !Objects.equals(household.getId(), resident.getHousehold().getId());
+    }
+
+    private Optional<PopulationChange> openTemporaryFromOutside(Resident resident, Household household) {
+        return latestChange(changes.findAllByHouseholdId(household.getId()).stream()
+                .filter(c -> c.getResident().getId().equals(resident.getId()))
+                .toList(), LocalDate.now())
+                .filter(c -> c.getChangeType() == ChangeType.TEMPORARY_RESIDENCE)
+                .filter(c -> Boolean.TRUE.equals(c.getFromOutsideHousehold()))
+                .filter(c -> c.getEndDate() == null || c.getEndDate().isAfter(LocalDate.now()));
+    }
+
+    private LocalDate householdStart(Household household) {
+        return changes.findAllByHouseholdId(household.getId()).stream()
+                .filter(c -> c.getChangeType() == ChangeType.MOVE_IN
+                        || c.getChangeType() == ChangeType.BIRTH)
+                .map(PopulationChange::getStartDate)
+                .filter(Objects::nonNull)
+                .min(LocalDate::compareTo)
+                .orElseGet(() -> household.getRegistrationDate() == null
+                        ? LocalDate.now() : household.getRegistrationDate().toLocalDate());
+    }
+
+    private static void requireNotBeforeHousehold(LocalDate start, LocalDate householdStart) {
+        if (start.isBefore(householdStart)) {
+            throw new InvalidRequestException(
+                    "Effective date must not be before the household start date");
+        }
+    }
+
+    private static LocalDate requireStart(LocalDate start) {
+        if (start == null) {
+            throw new InvalidRequestException("Effective date cannot be null");
+        }
+        if (start.isAfter(LocalDate.now())) {
+            throw new InvalidRequestException("Effective date must not be in the future");
+        }
+        return start;
+    }
+
+    private static String requireReason(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            throw new InvalidRequestException("Reason cannot be empty");
+        }
+        return raw.trim();
+    }
+
+    private static String trimOrNull(String raw) {
+        return raw == null || raw.isBlank() ? null : raw.trim();
+    }
+
+    private static Optional<PopulationChange> latestChange(List<PopulationChange> changes, LocalDate asOf) {
+        return changes.stream()
+                .filter(c -> c.getChangeType() != null && c.getChangeType() != ChangeType.CHANGE_INFO)
+                .filter(c -> c.getStartDate() != null && !c.getStartDate().isAfter(asOf))
+                .max(Comparator.comparing(PopulationChange::getStartDate)
+                        .thenComparing(c -> c.getCreatedAt() == null
+                                ? LocalDateTime.MIN : c.getCreatedAt()));
     }
 
     @Transactional(readOnly = true)
@@ -86,77 +271,5 @@ public class PopulationChangeService {
         return changes.findAllByHouseholdId(householdId).stream()
                 .map(ResponseMappers::toPopulationChangeResponse)
                 .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<PopulationChangeResponse> listPending() {
-        return changes.findAllByIsApproved(false).stream()
-                .map(ResponseMappers::toPopulationChangeResponse)
-                .toList();
-    }
-
-    public PopulationChangeResponse approve(Integer id) {
-        PopulationChange change = load(id);
-        if (Boolean.TRUE.equals(change.getIsApproved())) {
-            throw new InvalidRequestException("Population change is already approved");
-        }
-        change.setIsApproved(true);
-        return ResponseMappers.toPopulationChangeResponse(changes.save(change));
-    }
-
-    /** Rejecting deletes the record; the pre-delete snapshot is returned, as in the reference flow. */
-    public PopulationChangeResponse reject(Integer id) {
-        PopulationChange change = load(id);
-        if (Boolean.TRUE.equals(change.getIsApproved())) {
-            throw new InvalidRequestException("Cannot reject an already approved population change");
-        }
-        PopulationChangeResponse snapshot = ResponseMappers.toPopulationChangeResponse(change);
-        changes.delete(change);
-        return snapshot;
-    }
-
-    public PopulationChangeResponse update(Integer id, PopulationChangeRequest request) {
-        PopulationChange change = load(id);
-        if (Boolean.TRUE.equals(change.getIsApproved())) {
-            throw new InvalidRequestException("Cannot update an approved population change");
-        }
-
-        if (!request.residentId().equals(change.getResident().getId())) {
-            change.setResident(residents.findById(request.residentId())
-                    .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + request.residentId())));
-        }
-        if (request.householdId() != null && !request.householdId().equals(change.getHousehold().getId())) {
-            change.setHousehold(households.findById(request.householdId())
-                    .orElseThrow(() -> new EntityNotFoundException("Household not found with id: " + request.householdId())));
-        }
-        requireValidRange(request);
-
-        change.setChangeType(request.changeType());
-        change.setStartDate(request.startDate());
-        change.setEndDate(request.endDate());
-        change.setReason(request.reason());
-        change.setDestinationAddress(request.destinationAddress());
-        change.setSourceAddress(request.sourceAddress());
-        return ResponseMappers.toPopulationChangeResponse(changes.save(change));
-    }
-
-    public void delete(Integer id) {
-        PopulationChange change = load(id);
-        if (Boolean.TRUE.equals(change.getIsApproved())) {
-            throw new InvalidRequestException("Cannot delete an approved population change");
-        }
-        changes.deleteById(id);
-    }
-
-    private PopulationChange load(Integer id) {
-        return changes.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Population change not found with id: " + id));
-    }
-
-    private void requireValidRange(PopulationChangeRequest request) {
-        if (request.endDate() != null && request.startDate() != null
-                && request.startDate().isAfter(request.endDate())) {
-            throw new InvalidRequestException("Start date must be before end date");
-        }
     }
 }

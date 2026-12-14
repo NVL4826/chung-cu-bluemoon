@@ -74,6 +74,10 @@ public class FeeTypeService {
             throw new InvalidRequestException("Fee type with name " + request.name() + " already exists");
         }
 
+        String oldName = feeType.getName();
+        Double oldPrice = feeType.getPricePerM2();
+        Boolean oldPerM2 = feeType.getIsPerM2();
+        Boolean oldRequired = feeType.getIsRequired();
         feeType.setName(request.name());
         feeType.setDescription(request.description());
         feeType.setPricePerM2(request.pricePerM2());
@@ -81,7 +85,11 @@ public class FeeTypeService {
         feeType.setIsRequired(request.isRequired());
         FeeType saved = feeTypes.save(feeType);
 
-        history.recordAction("FeeType", saved.getId(), "UPDATE");
+        history.recordAction("FeeType", saved.getId(), "UPDATE",
+                "name: " + oldName + " -> " + saved.getName()
+                        + "; pricePerM2: " + oldPrice + " -> " + saved.getPricePerM2()
+                        + "; isPerM2: " + oldPerM2 + " -> " + saved.getIsPerM2()
+                        + "; isRequired: " + oldRequired + " -> " + saved.getIsRequired());
         return ResponseMappers.toFeeTypeResponse(saved);
     }
 

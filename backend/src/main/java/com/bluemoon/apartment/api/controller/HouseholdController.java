@@ -1,7 +1,9 @@
 package com.bluemoon.apartment.api.controller;
 
+import com.bluemoon.apartment.api.request.ChangeHeadRequest;
 import com.bluemoon.apartment.api.request.EndHouseholdRequest;
 import com.bluemoon.apartment.api.request.HouseholdRequest;
+import com.bluemoon.apartment.api.request.UpdateHouseholdContactRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
 import com.bluemoon.apartment.api.response.HouseholdResponse;
 import com.bluemoon.apartment.application.service.HouseholdService;
@@ -66,9 +68,17 @@ public class HouseholdController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<HouseholdResponse>> update(@PathVariable Integer id,
-                                                                 @Valid @RequestBody HouseholdRequest request) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Household updated successfully", households.update(id, request)));
+    public ResponseEntity<ApiResponse<HouseholdResponse>> update(
+            @PathVariable Integer id, @RequestBody UpdateHouseholdContactRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Household updated successfully",
+                households.update(id, request)));
+    }
+
+    @PostMapping("/{id}/head")
+    public ResponseEntity<ApiResponse<HouseholdResponse>> changeHead(
+            @PathVariable Integer id, @Valid @RequestBody ChangeHeadRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Household head changed successfully",
+                households.changeHead(id, request)));
     }
 
     @PostMapping("/{id}/end")

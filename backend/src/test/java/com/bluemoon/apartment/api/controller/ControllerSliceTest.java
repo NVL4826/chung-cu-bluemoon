@@ -124,8 +124,7 @@ class ControllerSliceTest {
                         .content("{\"apartmentNumber\":\"\",\"areaM2\":-1,\"address\":\"\","
                                 + "\"ownerName\":\"\",\"phoneNumber\":\"\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.apartmentNumber").value("Apartment number cannot be empty"))
-                .andExpect(jsonPath("$.areaM2").value("Area must be positive"));
+                .andExpect(jsonPath("$.message").value("Apartment number cannot be empty"));
 
         mockMvc.perform(get("/api/v1/households/99999").header("Authorization", bearer))
                 .andExpect(status().isNotFound())

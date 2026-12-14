@@ -41,14 +41,14 @@ class DtoContractTest {
     }
 
     @Test
-    void householdRequestKeepsValidationMessages() {
-        Map<String, String> violations = violationsOf(
-                new HouseholdRequest(null, "", -1.0, " ", "", null));
+    void householdRequestSupportsApartmentBasedCreation() {
+        // UC007: tạo hộ theo danh mục căn hộ + chủ hộ, không bắt buộc các trường text kiểu cũ.
+        Map<String, String> violations = violationsOf(new HouseholdRequest(
+                null, null, null, null, null, null, 7, null, "An",
+                LocalDate.of(1990, 1, 1), Gender.MALE, null, null, "0909123456", null,
+                LocalDate.now(), "move in"));
 
-        assertEquals("Apartment number cannot be empty", violations.get("apartmentNumber"));
-        assertEquals("Area must be positive", violations.get("areaM2"));
-        assertEquals("Phone number cannot be empty", violations.get("phoneNumber"));
-        assertFalse(violations.containsKey("householdCode"));
+        assertTrue(violations.isEmpty());
     }
 
     @Test

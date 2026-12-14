@@ -190,12 +190,16 @@ public class DonationService {
         if (donation.getRegistrationStatus() == DonationRegistrationStatus.CANCELLED) {
             throw new InvalidRequestException("Cancelled donation cannot be updated");
         }
+        Double oldAmount = donation.getAmount();
+        LocalDate oldDate = donation.getDonationDate();
         donation.setAmount(request.amount());
         if (request.donationDate() != null) {
             donation.setDonationDate(request.donationDate());
         }
         Donation saved = donations.save(donation);
-        history.recordAction("Donation", saved.getId(), "UPDATE");
+        history.recordAction("Donation", saved.getId(), "UPDATE",
+                "amount: " + oldAmount + " -> " + saved.getAmount()
+                        + "; donationDate: " + oldDate + " -> " + saved.getDonationDate());
         return ResponseMappers.toDonationResponse(saved);
     }
 

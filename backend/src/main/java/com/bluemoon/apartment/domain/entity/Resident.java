@@ -54,7 +54,8 @@ public class Resident {
     @Column(nullable = false)
     private Gender gender;
 
-    @Column(nullable = false, unique = true)
+    /** CCCD không bắt buộc (SRS UC007/UC009 chỉ yêu cầu họ tên, năm sinh, giới tính). */
+    @Column(unique = true)
     private String idCardNumber;
 
     @Enumerated(EnumType.STRING)

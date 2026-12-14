@@ -12,6 +12,7 @@ import com.bluemoon.apartment.domain.entity.HistoryRecord;
 import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.PopulationChange;
 import com.bluemoon.apartment.domain.entity.Resident;
+import com.bluemoon.apartment.domain.repository.ApartmentRepository;
 import com.bluemoon.apartment.domain.repository.DonationRepository;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
 import com.bluemoon.apartment.domain.repository.FeeTypeRepository;
@@ -42,7 +43,8 @@ class ServiceBatch1Test {
 
     private static Household household(int id, String code) {
         return Household.builder().id(id).householdCode(code).apartmentNumber("A-1")
-                .areaM2(60.0).address("1 Street").ownerName("Owner").phoneNumber("0909123456").build();
+                .areaM2(60.0).address("1 Street").ownerName("Owner").phoneNumber("0909123456")
+                .registrationDate(java.time.LocalDateTime.of(2020, 1, 1, 0, 0)).build();
     }
 
     private static Resident resident(int id, Household household, boolean owner) {
@@ -131,7 +133,7 @@ class ServiceBatch1Test {
     private HouseholdService householdService(HouseholdRepository households, ResidentRepository residents) {
         return new HouseholdService(households, residents, mock(DonationRepository.class),
                 mock(FeeCollectionRepository.class), mock(PopulationChangeRepository.class),
-                mock(HistoryRecordService.class));
+                mock(ApartmentRepository.class), mock(HistoryRecordService.class));
     }
 
     @Test
@@ -214,14 +216,16 @@ class ServiceBatch1Test {
     // ---------- PopulationChange ----------
 
     @Test
-    void populationChangeDefaultsPendingAndDerivesHousehold() {
+    void populationChangeAppliesImmediatelyAndDerivesHousehold() {
         PopulationChangeRepository changes = mock(PopulationChangeRepository.class);
         ResidentRepository residents = mock(ResidentRepository.class);
         HouseholdRepository households = mock(HouseholdRepository.class);
-        PopulationChangeService service = new PopulationChangeService(changes, residents, households);
+        PopulationChangeService service = new PopulationChangeService(changes, residents, households,
+                mock(HistoryRecordService.class));
 
         Resident resident = resident(1, household(2, "HH02"), false);
         when(residents.findById(1)).thenReturn(Optional.of(resident));
+        when(changes.findAllByHouseholdId(2)).thenReturn(List.of());
         when(changes.save(any())).thenAnswer(inv -> {
             PopulationChange entity = inv.getArgument(0);
             entity.setId(11);
@@ -231,47 +235,42 @@ class ServiceBatch1Test {
         var created = service.create(new PopulationChangeRequest(1, null, ChangeType.MOVE_IN,
                 LocalDate.of(2026, 12, 1), null, "moving in", null, null));
 
-        assertFalse(created.isApproved());
+        assertTrue(created.isApproved());
         assertEquals(2, created.householdId());
         assertEquals("HH02", created.householdCode());
     }
 
     @Test
-    void populationChangeApprovalLifecycle() {
+    void populationChangeRequiresReasonAndRejectsFutureDate() {
         PopulationChangeRepository changes = mock(PopulationChangeRepository.class);
         ResidentRepository residents = mock(ResidentRepository.class);
         HouseholdRepository households = mock(HouseholdRepository.class);
-        PopulationChangeService service = new PopulationChangeService(changes, residents, households);
+        PopulationChangeService service = new PopulationChangeService(changes, residents, households,
+                mock(HistoryRecordService.class));
 
-        PopulationChange pending = PopulationChange.builder().id(5)
-                .resident(resident(1, household(2, "HH02"), false)).household(household(2, "HH02"))
-                .changeType(ChangeType.MOVE_OUT).startDate(LocalDate.of(2026, 12, 1)).isApproved(false).build();
-        when(changes.findById(5)).thenReturn(Optional.of(pending));
-        when(changes.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        Resident resident = resident(1, household(2, "HH02"), false);
+        when(residents.findById(1)).thenReturn(Optional.of(resident));
+        when(changes.findAllByHouseholdId(2)).thenReturn(List.of());
 
-        var rejected = service.reject(5);
-        assertEquals(5, rejected.id());
-        verify(changes).delete(pending);
-
-        pending.setIsApproved(true);
-        assertEquals("Population change is already approved",
-                assertThrows(InvalidRequestException.class, () -> service.approve(5)).getMessage());
-        assertEquals("Cannot update an approved population change",
-                assertThrows(InvalidRequestException.class, () -> service.update(5,
-                        new PopulationChangeRequest(1, null, ChangeType.MOVE_OUT,
-                                LocalDate.of(2026, 12, 1), null, null, null, null))).getMessage());
+        assertEquals("Reason cannot be empty", assertThrows(InvalidRequestException.class,
+                () -> service.create(new PopulationChangeRequest(1, null, ChangeType.MOVE_OUT,
+                        LocalDate.of(2026, 12, 1), null, "  ", null, null))).getMessage());
+        assertEquals("Effective date must not be in the future", assertThrows(InvalidRequestException.class,
+                () -> service.create(new PopulationChangeRequest(1, null, ChangeType.MOVE_OUT,
+                        LocalDate.now().plusDays(1), null, "late", null, null))).getMessage());
     }
 
     @Test
     void populationChangeRejectsInvertedDateRange() {
         PopulationChangeRepository changes = mock(PopulationChangeRepository.class);
         ResidentRepository residents = mock(ResidentRepository.class);
-        PopulationChangeService service = new PopulationChangeService(changes, residents, mock(HouseholdRepository.class));
+        PopulationChangeService service = new PopulationChangeService(changes, residents, mock(HouseholdRepository.class),
+                mock(HistoryRecordService.class));
         when(residents.findById(1)).thenReturn(Optional.of(resident(1, household(2, "HH02"), false)));
 
         var ex = assertThrows(InvalidRequestException.class, () -> service.create(
-                new PopulationChangeRequest(1, null, ChangeType.BIRTH,
-                        LocalDate.of(2026, 12, 31), LocalDate.of(2026, 1, 1), null, null, null)));
-        assertEquals("Start date must be before end date", ex.getMessage());
+                new PopulationChangeRequest(1, null, ChangeType.TEMPORARY_RESIDENCE,
+                        LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 1), "stay", null, null)));
+        assertEquals("Temporary end date must be after the start date", ex.getMessage());
     }
 }

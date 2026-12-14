@@ -103,7 +103,8 @@ public class ComplaintService {
         complaint.setReceivedAt(LocalDateTime.now());
         complaint.setReceivedBy(CurrentUser.currentUsername());
         complaints.save(complaint);
-        history.recordAction("Complaint", id, "RECEIVE");
+        history.recordAction("Complaint", id, "RECEIVE",
+                "status: NOT_RECEIVED -> RECEIVED; receivedBy: -> " + complaint.getReceivedBy());
         return toResponse(complaint);
     }
 
@@ -119,7 +120,8 @@ public class ComplaintService {
         complaint.setProcessedBy(CurrentUser.currentUsername());
         complaint.setResponse(response);
         complaints.save(complaint);
-        history.recordAction("Complaint", id, "PROCESS");
+        history.recordAction("Complaint", id, "PROCESS",
+                "status: RECEIVED -> PROCESSED; response: -> " + response);
         return toResponse(complaint);
     }
 

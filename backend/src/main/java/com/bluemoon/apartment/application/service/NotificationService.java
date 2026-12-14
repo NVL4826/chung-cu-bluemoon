@@ -118,7 +118,8 @@ public class NotificationService {
         notification.setRetractedAt(LocalDateTime.now());
         notification.setRetractedBy(CurrentUser.currentUsername());
         notifications.save(notification);
-        history.recordAction("Notification", id, "RETRACT");
+        history.recordAction("Notification", id, "RETRACT",
+                "active: true -> false; retractedBy: -> " + notification.getRetractedBy());
         return toResponse(notification);
     }
 

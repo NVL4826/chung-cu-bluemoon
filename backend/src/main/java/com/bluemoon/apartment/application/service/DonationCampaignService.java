@@ -124,6 +124,10 @@ public class DonationCampaignService {
         }
         requireValidRange(request);
 
+        String oldName = campaign.getName();
+        LocalDate oldStart = campaign.getStartDate();
+        LocalDate oldEnd = campaign.getEndDate();
+        Double oldTarget = campaign.getTargetAmount();
         campaign.setName(request.name());
         campaign.setDescription(request.description());
         campaign.setStartDate(request.startDate());
@@ -134,7 +138,11 @@ public class DonationCampaignService {
         }
         DonationCampaign saved = campaigns.save(campaign);
 
-        history.recordAction("DonationCampaign", saved.getId(), "UPDATE");
+        history.recordAction("DonationCampaign", saved.getId(), "UPDATE",
+                "name: " + oldName + " -> " + saved.getName()
+                        + "; startDate: " + oldStart + " -> " + saved.getStartDate()
+                        + "; endDate: " + oldEnd + " -> " + saved.getEndDate()
+                        + "; targetAmount: " + oldTarget + " -> " + saved.getTargetAmount());
         return toResponse(saved);
     }
 
