@@ -1,5 +1,5 @@
 import api from './api';
-import type { AuthResponse } from '../types/domain';
+import type { AppUser, AuthResponse } from '../types/domain';
 
 export interface LoginRequest {
   username: string;
@@ -17,7 +17,32 @@ export interface RegisterRequest {
   captchaToken?: string;
 }
 
+/** UC022: sửa SĐT/email của chính tài khoản; đổi email/xoá email cần mật khẩu hiện tại. */
+export interface ProfileUpdateRequest {
+  phoneNumber?: string;
+  email?: string;
+  currentPassword?: string;
+  version?: number;
+}
+
+/** UC023: đổi mật khẩu, nhập lại mật khẩu mới để khớp phía người dùng. */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword?: string;
+}
+
 export const authService = {
+  // UC022: POST /auth/profile trả UserResponse thô (không envelope) kèm version mới.
+  async updateProfile(data: ProfileUpdateRequest): Promise<AppUser> {
+    const response = await api.post<AppUser>('/auth/profile', data);
+    return response.data;
+  },
+  // UC023: POST /auth/change-password trả AuthResponse thô kèm token phiên mới.
+  async changePassword(data: ChangePasswordRequest): Promise<AuthResponse> {
+    const response = await api.post<AuthResponse>('/auth/change-password', data);
+    return response.data;
+  },
   async login(data: LoginRequest): Promise<AuthResponse> {
     const response = await api.post<AuthResponse>('/auth/login', data);
     return response.data;

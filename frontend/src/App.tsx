@@ -25,6 +25,10 @@ import DonationCampaignPage from './pages/DonationCampaignPage';
 import PopulationChangePage from './pages/PopulationChangePage';
 import UserManagementPage from './pages/UserManagementPage';
 import HistoryPage from './pages/HistoryPage';
+import ProfilePage from './pages/ProfilePage';
+import ComplaintsPage from './pages/ComplaintsPage';
+import NotificationsPage from './pages/NotificationsPage';
+import Nv07StatisticsPage from './pages/Nv07StatisticsPage';
 
 export default function App() {
   return (
@@ -60,6 +64,10 @@ export default function App() {
         <Route path="parking-slots" element={<ParkingSlotPage />} />
         <Route path="donation-campaigns" element={<DonationCampaignPage />} />
         <Route path="population-changes" element={<PopulationChangePage />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="complaints" element={<ComplaintsPage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
+        <Route path="nv07-statistics" element={<Nv07StatisticsPage />} />
         <Route path="users" element={<UserManagementPage />} />
         <Route path="history" element={<HistoryPage />} />
       </Route>

@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import ProfilePage from '../pages/ProfilePage';
+import { authService } from '../services/auth.service';
+import { userService } from '../services/user.service';
+
+vi.mock('../services/auth.service', () => ({
+  authService: {
+    login: vi.fn(),
+    logout: vi.fn().mockResolvedValue(undefined),
+    validateToken: vi.fn().mockResolvedValue(true),
+    updateProfile: vi.fn(),
+    changePassword: vi.fn(),
+  },
+}));
+
+vi.mock('../services/user.service', () => ({
+  userService: {
+    getByUsername: vi.fn(),
+  },
+}));
+
+describe('ProfilePage (UC022/023)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    localStorage.setItem('auth_username', 'an.nguyen');
+    vi.mocked(userService.getByUsername).mockResolvedValue({
+      id: '7', username: 'an.nguyen', email: 'old@example.com', name: 'An Nguyen',
+      roles: ['USER'], phoneNumber: '0901000000', version: 3, status: 'ACTIVE',
+    } as never);
+    vi.mocked(authService.updateProfile).mockResolvedValue({
+      id: '7', username: 'an.nguyen', email: 'new@example.com', name: 'An Nguyen',
+      roles: ['USER'], phoneNumber: '0902000000', version: 4, status: 'ACTIVE',
+    } as never);
+    vi.mocked(authService.changePassword).mockResolvedValue({ message: 'ok', token: 'new-token' } as never);
+  });
+
+  it('loads own profile and sends phone/email with current password and version', async () => {
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+
+    const phone = await screen.findByLabelText('Phone number');
+    expect(phone).toHaveValue('0901000000');
+    expect(screen.getByLabelText('Email')).toHaveValue('old@example.com');
+
+    await user.clear(phone);
+    await user.type(phone, '0902000000');
+    const email = screen.getByLabelText('Email');
+    await user.clear(email);
+    await user.type(email, 'new@example.com');
+    await user.type(screen.getByLabelText('Current password'), 'secret1');
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
+
+    expect(authService.updateProfile).toHaveBeenCalledWith({
+      phoneNumber: '0902000000', email: 'new@example.com', currentPassword: 'secret1', version: 3,
+    });
+  });
+
+  it('blocks a password change when the confirmation does not match', async () => {
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+    await screen.findByLabelText('Phone number');
+
+    await user.type(screen.getByLabelText('Password change current password'), 'secret1');
+    await user.type(screen.getByLabelText('New password'), 'brandNew1');
+    await user.type(screen.getByLabelText('Confirm new password'), 'different1');
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+
+    expect(await screen.findByText(/confirmation does not match/i)).toBeTruthy();
+    expect(authService.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('changes password sending the confirmation', async () => {
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+    await screen.findByLabelText('Phone number');
+
+    await user.type(screen.getByLabelText('Password change current password'), 'secret1');
+    await user.type(screen.getByLabelText('New password'), 'brandNew1');
+    await user.type(screen.getByLabelText('Confirm new password'), 'brandNew1');
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+
+    expect(authService.changePassword).toHaveBeenCalledWith({
+      currentPassword: 'secret1', newPassword: 'brandNew1', confirmNewPassword: 'brandNew1',
+    });
+  });
+});

@@ -42,6 +42,12 @@ export interface AuthResponse {
   token: string | null;
 }
 
+export type AccountStatus = 'PENDING_ACTIVATION' | 'ACTIVE' | 'LOCKED' | 'CANCELLED';
+export type AccountSource = 'ADMIN_CREATED' | 'SELF_REGISTERED';
+
+export const ACCOUNT_STATUSES: AccountStatus[] = ['PENDING_ACTIVATION', 'ACTIVE', 'LOCKED', 'CANCELLED'];
+export const ACCOUNT_SOURCES: AccountSource[] = ['ADMIN_CREATED', 'SELF_REGISTERED'];
+
 export interface AppUser {
   id: string;
   username: string;
@@ -51,6 +57,250 @@ export interface AppUser {
   createdAt?: string;
   updatedAt?: string;
   lastLoginAt?: string;
+  status?: AccountStatus | string;
+  source?: AccountSource | string;
+  mustChangePassword?: boolean;
+  phoneNumber?: string | null;
+  residentId?: number | null;
+  residentFullName?: string | null;
+  apartmentNumber?: string | null;
+  passwordInvalidated?: boolean | null;
+  usernameReleased?: boolean | null;
+  version?: number;
+  lastActivatedAt?: string | null;
+  lockKind?: string | null;
+}
+
+/** UC018: xem trước hồ sơ cư dân trước khi tạo tài khoản (kèm đủ/không đủ điều kiện). */
+export interface ResidentAccountPreview {
+  residentId: number;
+  fullName: string;
+  dateOfBirth?: string;
+  gender?: Gender | string;
+  householdId?: number | null;
+  householdCode?: string | null;
+  apartmentNumber?: string | null;
+  residing: boolean;
+  ageYears?: number | null;
+  eligible: boolean;
+  blockedReason?: string | null;
+}
+
+/** UC018: tài khoản cư dân vừa tạo kèm mật khẩu tạm bàn giao trực tiếp một lần. */
+export interface ResidentAccountCreated {
+  user: AppUser;
+  temporaryPassword: string;
+}
+
+export type ComplaintStatus = 'NOT_RECEIVED' | 'RECEIVED' | 'PROCESSED';
+export type ComplaintType = 'COMPLAINT' | 'SUGGESTION';
+
+export const COMPLAINT_TYPES: ComplaintType[] = ['COMPLAINT', 'SUGGESTION'];
+export const COMPLAINT_STATUSES: ComplaintStatus[] = ['NOT_RECEIVED', 'RECEIVED', 'PROCESSED'];
+
+export interface Complaint {
+  id: number;
+  householdId?: number | null;
+  householdLabel?: string | null;
+  type: ComplaintType;
+  title: string;
+  content: string;
+  status: ComplaintStatus;
+  submittedAt?: string;
+  submittedBy?: string;
+  receivedAt?: string | null;
+  receivedBy?: string | null;
+  processedAt?: string | null;
+  processedBy?: string | null;
+  response?: string | null;
+}
+
+export type NotificationAudience = 'ALL' | 'HOUSEHOLD';
+
+export const NOTIFICATION_AUDIENCES: NotificationAudience[] = ['ALL', 'HOUSEHOLD'];
+
+export interface NotificationRecord {
+  id: number;
+  title: string;
+  content: string;
+  audience: NotificationAudience;
+  householdId?: number | null;
+  householdLabel?: string | null;
+  feeBatchId?: number | null;
+  feeBatchName?: string | null;
+  active?: boolean;
+  systemGenerated?: boolean;
+  sourceEvent?: string | null;
+  createdBy?: string;
+  sentAt?: string;
+  retractedAt?: string | null;
+  retractedBy?: string | null;
+}
+
+/** UC057: một hộ trong đợt thu kèm phải nộp/đã nộp/còn nợ. */
+export interface Nv07HouseholdRow {
+  householdId: number;
+  apartmentNumber?: string;
+  headName?: string;
+  requiredVnd: number;
+  paidVnd: number;
+  outstandingVnd: number;
+  status: string;
+}
+
+export interface Nv07ItemRow {
+  feeTypeId: number;
+  feeTypeName?: string;
+  requiredVnd: number;
+  paidVnd: number;
+  outstandingVnd: number;
+  dueDate?: string | null;
+  voided?: boolean;
+  replaced?: boolean;
+}
+
+/** UC057: truy vấn theo hộ trong đợt (tổng cấp đợt + tổng danh sách hiển thị + chi tiết tuỳ chọn). */
+export interface Nv07HouseholdQueryView {
+  viewedAt: string;
+  feeBatchId: number;
+  feeBatchName?: string;
+  batchRequiredVnd: number;
+  batchPaidVnd: number;
+  batchOutstandingVnd: number;
+  listedRequiredVnd: number;
+  listedPaidVnd: number;
+  listedOutstandingVnd: number;
+  rows: Nv07HouseholdRow[];
+  detail?: {
+    householdId: number;
+    apartmentNumber?: string;
+    headName?: string;
+    requiredVnd: number;
+    paidVnd: number;
+    outstandingVnd: number;
+    status: string;
+    items: Nv07ItemRow[];
+  } | null;
+}
+
+/** UC058: tổng theo loại khoản thu trong đợt. */
+export interface Nv07TypeRow {
+  feeTypeId: number;
+  feeTypeName?: string;
+  requiredVnd: number;
+  paidVnd: number;
+  outstandingVnd: number;
+  householdsWithFee: number;
+  householdsPaid: number;
+}
+
+export interface Nv07TypeSummaryView {
+  viewedAt: string;
+  feeBatchId: number;
+  feeBatchName?: string;
+  rows: Nv07TypeRow[];
+  totalRequiredVnd: number;
+  totalPaidVnd: number;
+  totalOutstandingVnd: number;
+}
+
+/** UC059: đếm hộ đã/chưa nộp toàn bộ tại ngày chốt. */
+export interface Nv07HouseholdCountView {
+  viewedAt: string;
+  feeBatchId: number;
+  feeBatchName?: string;
+  cutoffDate?: string | null;
+  totalHouseholds: number;
+  paidAll: number;
+  unpaidAll: number;
+  unpaidOverdue: number;
+  unpaidNotOverdue: number;
+}
+
+/** UC062: danh sách hộ quá hạn tại ngày chốt kèm chi tiết từng khoản. */
+export interface Nv07OverdueHousehold {
+  householdId: number;
+  apartmentNumber?: string;
+  headName?: string;
+  outstandingVnd: number;
+  items: Nv07ItemRow[];
+}
+
+export interface Nv07OverdueView {
+  viewedAt: string;
+  feeBatchId: number;
+  feeBatchName?: string;
+  cutoffDate?: string | null;
+  overdueOnly: boolean;
+  householdFilter?: number | null;
+  feeTypeFilter?: number | null;
+  totalOutstandingVnd: number;
+  householdCount: number;
+  households: Nv07OverdueHousehold[];
+}
+
+/** UC060 bước 2: một đợt đóng góp để chọn thống kê. */
+export interface Nv07DonationCampaignOption {
+  campaignId: number;
+  campaignName: string;
+  donationTypeName?: string;
+  startDate?: string;
+  endDate?: string | null;
+  displayStatus?: string;
+  closedByTime?: boolean;
+}
+
+export interface Nv07DonationLine {
+  donationId: number;
+  householdId: number;
+  apartmentNumber?: string;
+  headName?: string;
+  amountVnd: number;
+  donationDate?: string;
+  recordedAt?: string | null;
+}
+
+/** UC060: thống kê một đợt đóng góp (dòng kèm recordedAt khi đã nộp thực tế). */
+export interface Nv07DonationStatsView {
+  viewedAt: string;
+  campaignId: number;
+  campaignName?: string;
+  campaignStatus?: string;
+  donationTypeName?: string;
+  startDate?: string;
+  endDate?: string | null;
+  targetAmount?: number | null;
+  donatedTotalVnd: number;
+  donatingHouseholds: number;
+  registeredUnpaidHouseholds: number;
+  achievement?: string;
+  lines: Nv07DonationLine[];
+}
+
+/** UC061: tổng quan phương tiện đang gửi theo loại. */
+export interface Nv07ParkingStatsView {
+  viewedAt: string;
+  totalVehicles: number;
+  byType: Array<{ type: string; count: number }>;
+  householdsWithVehicles: number;
+  message?: string | null;
+}
+
+export interface Nv07ParkingHouseholdRow {
+  householdId: number;
+  apartmentNumber?: string;
+  headName?: string;
+  motorbikeCount: number;
+  carCount: number;
+  totalCount: number;
+}
+
+/** UC061 đào xuống: hộ có phương tiện đang gửi (lọc tuỳ chọn theo loại xe). */
+export interface Nv07ParkingHouseholdsView {
+  viewedAt: string;
+  vehicleType?: string | null;
+  message?: string | null;
+  households: Nv07ParkingHouseholdRow[];
 }
 
 export type HouseholdStatus = 'ACTIVE' | 'ENDED';

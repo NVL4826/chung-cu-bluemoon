@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import UserManagementPage from '../pages/UserManagementPage';
+import { userService } from '../services/user.service';
+import { residentService } from '../services/household.service';
+
+vi.mock('../services/user.service', () => ({
+  userService: {
+    listAll: vi.fn(),
+    list: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    updateRoles: vi.fn(),
+    remove: vi.fn(),
+    resetPassword: vi.fn(),
+    sendEmail: vi.fn(),
+    getByUsername: vi.fn(),
+    residentAccountPreview: vi.fn(),
+    createResidentAccount: vi.fn(),
+    activate: vi.fn(),
+    reject: vi.fn(),
+    lock: vi.fn(),
+    unlock: vi.fn(),
+    cancel: vi.fn(),
+  },
+}));
+
+vi.mock('../services/household.service', () => ({
+  householdService: { listAll: vi.fn().mockResolvedValue([]) },
+  residentService: { listAll: vi.fn() },
+}));
+
+const pending = {
+  id: '1', username: 'pending.user', email: 'p@example.com', name: 'Pending User',
+  roles: ['USER'], status: 'PENDING_ACTIVATION', source: 'SELF_REGISTERED',
+  residentId: 5, residentFullName: 'Pending User', apartmentNumber: 'A101', lastLoginAt: null,
+};
+const active = {
+  id: '2', username: 'active.user', email: 'a@example.com', name: 'Active User',
+  roles: ['USER'], status: 'ACTIVE', source: 'ADMIN_CREATED', residentId: 6,
+  residentFullName: 'Active User', apartmentNumber: 'A102', lastActivatedAt: '2026-12-01T09:00:00',
+};
+const locked = {
+  id: '3', username: 'locked.user', email: 'l@example.com', name: 'Locked User',
+  roles: ['USER'], status: 'LOCKED', source: 'ADMIN_CREATED', lockKind: 'ADMIN_LOCKED',
+  lastActivatedAt: '2026-11-01T09:00:00',
+};
+
+describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(userService.listAll).mockResolvedValue([pending, active, locked] as never);
+    vi.mocked(userService.list).mockResolvedValue({ content: [pending, active, locked] } as never);
+    vi.mocked(residentService.listAll).mockResolvedValue([
+      { id: 5, fullName: 'Pending User', householdId: 1 },
+    ] as never);
+    vi.mocked(userService.residentAccountPreview).mockResolvedValue({
+      residentId: 5, fullName: 'Pending User', dateOfBirth: '1990-01-15', gender: 'FEMALE',
+      householdId: 1, householdCode: 'HH01', apartmentNumber: 'A101', residing: true,
+      ageYears: 36, eligible: true, blockedReason: null,
+    } as never);
+    vi.mocked(userService.createResidentAccount).mockResolvedValue({
+      user: active, temporaryPassword: 'TempPass1!',
+    } as never);
+    for (const m of ['activate', 'reject', 'lock', 'unlock', 'cancel'] as const) {
+      vi.mocked(userService[m]).mockResolvedValue({ username: 'x' } as never);
+    }
+    vi.mocked(userService.updateRoles).mockResolvedValue(active as never);
+    vi.stubGlobal('confirm', vi.fn(() => true));
+  });
+
+  it('shows account status, lock kind and last activation columns', async () => {
+    render(<UserManagementPage />);
+    expect(await screen.findByText('PENDING_ACTIVATION')).toBeTruthy();
+    expect(screen.getByText('ADMIN_LOCKED')).toBeTruthy();
+    expect(screen.getAllByText(/2026-12-01/).length).toBeGreaterThan(0);
+  });
+
+  it('previews a resident profile then creates the account showing the temporary password once', async () => {
+    const user = userEvent.setup();
+    render(<UserManagementPage />);
+    await screen.findByText('PENDING_ACTIVATION');
+
+    await user.click(screen.getByRole('button', { name: 'Preview resident' }));
+    expect(userService.residentAccountPreview).toHaveBeenCalledWith(5);
+    expect(await screen.findByText(/36 years/)).toBeTruthy();
+
+    await user.type(screen.getByLabelText('Resident account username'), 'pending.user2');
+    await user.click(screen.getByRole('button', { name: 'Create resident account' }));
+
+    expect(userService.createResidentAccount).toHaveBeenCalledWith({ residentId: 5, username: 'pending.user2' });
+    expect(await screen.findByText(/TempPass1!/)).toBeTruthy();
+  });
+
+  it('activates a pending account with in-person verification evidence', async () => {
+    const user = userEvent.setup();
+    render(<UserManagementPage />);
+    await screen.findByText('PENDING_ACTIVATION');
+
+    await user.click(screen.getAllByRole('button', { name: 'Activate account' })[0]);
+    await user.click(screen.getByLabelText('Identity verified directly'));
+    await user.selectOptions(screen.getByLabelText('Verification method'), 'PHONE');
+    await user.click(screen.getByRole('button', { name: 'Confirm activation' }));
+
+    expect(userService.activate).toHaveBeenCalledWith('pending.user', {
+      residentId: 5, identityVerified: true, verificationMethod: 'PHONE',
+    });
+  });
+
+  it('rejects, locks and cancels with a reason dialog, and unlocks a locked account', async () => {
+    const user = userEvent.setup();
+    render(<UserManagementPage />);
+    await screen.findByText('PENDING_ACTIVATION');
+
+    await user.click(screen.getByRole('button', { name: 'Reject account' }));
+    await user.type(screen.getByLabelText('Account reason'), 'Cannot verify identity');
+    await user.click(screen.getByRole('button', { name: 'Confirm rejection' }));
+    expect(userService.reject).toHaveBeenCalledWith('pending.user', 'Cannot verify identity');
+
+    await user.click(screen.getByRole('button', { name: 'Lock account' }));
+    await user.type(screen.getByLabelText('Account reason'), 'Misuse reported');
+    await user.click(screen.getByRole('button', { name: 'Confirm lock' }));
+    expect(userService.lock).toHaveBeenCalledWith('active.user', 'Misuse reported');
+
+    await user.click(screen.getByRole('button', { name: 'Unlock account' }));
+    expect(userService.unlock).toHaveBeenCalledWith('locked.user');
+
+    await user.click(screen.getAllByRole('button', { name: 'Cancel account' })[0]);
+    await user.type(screen.getByLabelText('Account reason'), 'Resident moved away');
+    await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }));
+    expect(userService.cancel).toHaveBeenCalledWith('pending.user', 'Resident moved away');
+  });
+
+  it('updates roles from the row dialog', async () => {
+    const user = userEvent.setup();
+    render(<UserManagementPage />);
+    await screen.findByText('PENDING_ACTIVATION');
+
+    await user.click(screen.getAllByRole('button', { name: 'Edit roles' })[1]);
+    await user.click(screen.getByLabelText('Role ADMIN'));
+    await user.click(screen.getByRole('button', { name: 'Save roles' }));
+
+    expect(userService.updateRoles).toHaveBeenCalledWith('active.user', expect.arrayContaining(['USER', 'ADMIN']));
+  });
+});
