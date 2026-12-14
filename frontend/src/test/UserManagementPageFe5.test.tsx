@@ -4,6 +4,15 @@ import userEvent from '@testing-library/user-event';
 import UserManagementPage from '../pages/UserManagementPage';
 import { userService } from '../services/user.service';
 import { residentService } from '../services/household.service';
+import { AuthProvider } from '../context/AuthContext';
+import { TOKEN_KEY } from '../services/api';
+
+vi.mock('../services/auth.service', () => ({
+  authService: {
+    validateToken: vi.fn().mockResolvedValue(true),
+    logout: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 vi.mock('../services/user.service', () => ({
   userService: {
@@ -50,6 +59,8 @@ const locked = {
 describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const payload = btoa(JSON.stringify({ roles: ['SUPER_ADMIN'] })).replace(/=+$/g, '');
+    localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);
     vi.mocked(userService.listAll).mockResolvedValue([pending, active, locked] as never);
     vi.mocked(userService.list).mockResolvedValue({ content: [pending, active, locked] } as never);
     vi.mocked(residentService.listAll).mockResolvedValue([
@@ -71,7 +82,11 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
   });
 
   it('shows account status, lock kind and last activation columns', async () => {
-    render(<UserManagementPage />);
+    render(
+      <AuthProvider>
+        <UserManagementPage />
+      </AuthProvider>,
+    );
     expect(await screen.findByText('PENDING_ACTIVATION')).toBeTruthy();
     expect(screen.getByText('ADMIN_LOCKED')).toBeTruthy();
     expect(screen.getAllByText(/2026-12-01/).length).toBeGreaterThan(0);
@@ -79,7 +94,11 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
 
   it('previews a resident profile then creates the account showing the temporary password once', async () => {
     const user = userEvent.setup();
-    render(<UserManagementPage />);
+    render(
+      <AuthProvider>
+        <UserManagementPage />
+      </AuthProvider>,
+    );
     await screen.findByText('PENDING_ACTIVATION');
 
     await user.click(screen.getByRole('button', { name: 'Preview resident' }));
@@ -95,7 +114,11 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
 
   it('activates a pending account with in-person verification evidence', async () => {
     const user = userEvent.setup();
-    render(<UserManagementPage />);
+    render(
+      <AuthProvider>
+        <UserManagementPage />
+      </AuthProvider>,
+    );
     await screen.findByText('PENDING_ACTIVATION');
 
     await user.click(screen.getAllByRole('button', { name: 'Activate account' })[0]);
@@ -110,7 +133,11 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
 
   it('rejects, locks and cancels with a reason dialog, and unlocks a locked account', async () => {
     const user = userEvent.setup();
-    render(<UserManagementPage />);
+    render(
+      <AuthProvider>
+        <UserManagementPage />
+      </AuthProvider>,
+    );
     await screen.findByText('PENDING_ACTIVATION');
 
     await user.click(screen.getByRole('button', { name: 'Reject account' }));
@@ -134,7 +161,11 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
 
   it('updates roles from the row dialog', async () => {
     const user = userEvent.setup();
-    render(<UserManagementPage />);
+    render(
+      <AuthProvider>
+        <UserManagementPage />
+      </AuthProvider>,
+    );
     await screen.findByText('PENDING_ACTIVATION');
 
     await user.click(screen.getAllByRole('button', { name: 'Edit roles' })[1]);
@@ -142,5 +173,21 @@ describe('UserManagementPage resident-account lifecycle (FE-5)', () => {
     await user.click(screen.getByRole('button', { name: 'Save roles' }));
 
     expect(userService.updateRoles).toHaveBeenCalledWith('active.user', expect.arrayContaining(['USER', 'ADMIN']));
+  });
+
+  it('junior admin is not offered administrator roles in the create form', async () => {
+    const payload = btoa(JSON.stringify({ roles: ['ADMIN'] })).replace(/=+$/g, '');
+    localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);
+    render(
+      <AuthProvider>
+        <UserManagementPage />
+      </AuthProvider>,
+    );
+    await screen.findByText('PENDING_ACTIVATION');
+
+    // Phân tầng: ADMIN thường chỉ cấp được USER; SUPER_ADMIN chỉ root mới thấy.
+    expect(screen.queryByLabelText('SUPER_ADMIN')).toBeNull();
+    expect(screen.queryByLabelText('ADMIN')).toBeNull();
+    expect(screen.getByLabelText('USER')).toBeTruthy();
   });
 });

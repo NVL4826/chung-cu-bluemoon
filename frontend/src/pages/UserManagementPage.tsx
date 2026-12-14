@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { userService, type UserCreateRequest } from '../services/user.service';
 import { residentService } from '../services/household.service';
 import { errorMessage } from '../services/api';
@@ -23,6 +24,9 @@ const REASON_TITLES: Record<ReasonMode, string> = {
 };
 
 export default function UserManagementPage() {
+  // Phân tầng: chỉ SUPER_ADMIN root được cấp vai trò admin; ADMIN thường chỉ tạo/sửa tài khoản USER.
+  const { isSuperAdmin } = useAuth();
+  const assignableRoles = isSuperAdmin ? ALL_ROLES : ALL_ROLES.filter((r) => r === 'USER');
   const [items, setItems] = useState<AppUser[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -344,7 +348,7 @@ export default function UserManagementPage() {
             <div className="field">
               <span>Roles</span>
               <div className="checkbox-row">
-                {ALL_ROLES.map((role) => (
+                {assignableRoles.map((role) => (
                   <label key={role}>
                     <input
                       type="checkbox" checked={rolesEditing.roles.includes(role)}
@@ -379,7 +383,7 @@ export default function UserManagementPage() {
           <div className="field">
             <span>Roles</span>
             <div className="checkbox-row">
-              {ALL_ROLES.map((role) => (
+              {assignableRoles.map((role) => (
                 <label key={role}>
                   <input type="checkbox" checked={form.roles.includes(role)} onChange={() => toggleRole(role)} /> {role}
                 </label>
@@ -475,16 +479,18 @@ export default function UserManagementPage() {
                   Cancel account
                 </button>
               )}
-              <button
-                type="button" className="btn small secondary"
-                onClick={() => setRolesEditing({ user: row, roles: [...(row.roles ?? [])] })}
-              >
-                Edit roles
-              </button>
-              <button
-                type="button"
-                className="btn small secondary"
-                onClick={async () => {
+              {(!row.roles?.includes('SUPER_ADMIN') || isSuperAdmin) && (
+                <>
+                  <button
+                    type="button" className="btn small secondary"
+                    onClick={() => setRolesEditing({ user: row, roles: [...(row.roles ?? [])] })}
+                  >
+                    Edit roles
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small secondary"
+                    onClick={async () => {
                   if (!window.confirm(`Xác nhận đã xác minh trực tiếp chủ tài khoản ${row.username} trước khi đặt lại mật khẩu?`)) return;
                   try {
                     const reset = await userService.resetPassword(row.username, true);
@@ -496,7 +502,9 @@ export default function UserManagementPage() {
                 }}
               >
                 Reset password
-              </button>
+                  </button>
+                </>
+              )}
             </>
           )}
           onDelete={async (row) => {

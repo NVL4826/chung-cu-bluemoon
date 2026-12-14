@@ -17,12 +17,14 @@ function tokenWithRoles(roles: string[]): string {
 }
 
 function Probe() {
-  const { roles, isAdmin, login } = useAuth();
+  const { roles, isAdmin, isSuperAdmin, login } = useAuth();
   return (
     <div>
       <span data-testid="roles">{roles.join(',')}</span>
       <span data-testid="admin">{String(isAdmin)}</span>
+      <span data-testid="super">{String(isSuperAdmin)}</span>
       <button type="button" onClick={() => login('someone', tokenWithRoles(['ADMIN']))}>Sign in admin</button>
+      <button type="button" onClick={() => login('someone', tokenWithRoles(['SUPER_ADMIN']))}>Sign in super</button>
     </div>
   );
 }
@@ -39,10 +41,17 @@ describe('AuthContext roles (FE-6)', () => {
     );
     expect(screen.getByTestId('roles')).toHaveTextContent('USER');
     expect(screen.getByTestId('admin')).toHaveTextContent('false');
+    expect(screen.getByTestId('super')).toHaveTextContent('false');
 
     await user.click(screen.getByRole('button', { name: 'Sign in admin' }));
     expect(screen.getByTestId('roles')).toHaveTextContent('ADMIN');
     expect(screen.getByTestId('admin')).toHaveTextContent('true');
+    expect(screen.getByTestId('super')).toHaveTextContent('false');
+
+    await user.click(screen.getByRole('button', { name: 'Sign in super' }));
+    expect(screen.getByTestId('roles')).toHaveTextContent('SUPER_ADMIN');
+    expect(screen.getByTestId('admin')).toHaveTextContent('true');
+    expect(screen.getByTestId('super')).toHaveTextContent('true');
   });
 
   it('has no roles when unauthenticated or the token is malformed', () => {

@@ -1,6 +1,7 @@
 // Shared API types. Enum values match the backend vocabulary exactly.
 
-export type UserRole = 'ADMIN' | 'USER' | 'ACCOUNTANT' | 'LEADER' | 'SUB_LEADER';
+/** Ba vai trò duy nhất: SUPER_ADMIN (root), ADMIN (BQT thường), USER (cư dân). */
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
 export type RelationshipType =
   | 'OWNER' | 'SPOUSE' | 'CHILD' | 'PARENT' | 'SIBLING' | 'GRANDPARENT' | 'GRANDCHILD' | 'RELATIVE' | 'OTHER';
@@ -11,7 +12,7 @@ export type FeeCalculationType = 'PER_AREA' | 'PER_VEHICLE' | 'COLLECTION_ON_BEH
 export type TicketType = 'MONTHLY' | 'DAILY';
 export type UtilityType = 'ELECTRICITY' | 'WATER' | 'INTERNET';
 
-export const ALL_ROLES: UserRole[] = ['ADMIN', 'USER', 'ACCOUNTANT', 'LEADER', 'SUB_LEADER'];
+export const ALL_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN', 'USER'];
 export const GENDERS: Gender[] = ['MALE', 'FEMALE', 'OTHER'];
 export const RELATIONSHIPS: RelationshipType[] = [
   'OWNER', 'SPOUSE', 'CHILD', 'PARENT', 'SIBLING', 'GRANDPARENT', 'GRANDCHILD', 'RELATIVE', 'OTHER',

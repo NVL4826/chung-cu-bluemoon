@@ -7,7 +7,10 @@ interface AuthState {
   username: string | null;
   /** FE-6: vai trò từ claim roles trong JWT, giải mã dùng chung cho menu/guard/trang theo vai trò. */
   roles: string[];
+  /** Tầng quản trị (ADMIN thường hoặc SUPER_ADMIN root): thấy menu/route quản trị. */
   isAdmin: boolean;
+  /** Chỉ SUPER_ADMIN root: tạo/thăng cấp tài khoản admin ở giao diện quản lý tài khoản. */
+  isSuperAdmin: boolean;
   login: (username: string, token: string) => void;
   logout: () => void;
 }
@@ -29,6 +32,7 @@ const AuthContext = createContext<AuthState>({
   username: null,
   roles: [],
   isAdmin: false,
+  isSuperAdmin: false,
   login: () => undefined,
   logout: () => undefined,
 });
@@ -67,7 +71,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ token, username, roles, isAdmin: roles.includes('ADMIN'), login, logout }}>
+    <AuthContext.Provider value={{
+      token, username, roles,
+      isAdmin: roles.includes('ADMIN') || roles.includes('SUPER_ADMIN'),
+      isSuperAdmin: roles.includes('SUPER_ADMIN'),
+      login, logout,
+    }}
+    >
       {children}
     </AuthContext.Provider>
   );
