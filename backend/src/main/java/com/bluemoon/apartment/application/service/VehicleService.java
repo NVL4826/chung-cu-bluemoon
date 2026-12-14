@@ -45,16 +45,19 @@ public class VehicleService {
     private final FeeCollectionRepository feeCollections;
     private final AppUserRepository users;
     private final ResidencyService residency;
+    private final HistoryRecordService history;
 
     public VehicleService(VehicleRepository vehicles, HouseholdRepository households,
                           ParkingSlotRepository slots, FeeCollectionRepository feeCollections,
-                          AppUserRepository users, ResidencyService residency) {
+                          AppUserRepository users, ResidencyService residency,
+                          HistoryRecordService history) {
         this.vehicles = vehicles;
         this.households = households;
         this.slots = slots;
         this.feeCollections = feeCollections;
         this.users = users;
         this.residency = residency;
+        this.history = history;
     }
 
     /** UC047 kênh BQT: đăng ký trực tiếp vào thẳng đang gửi. */
@@ -72,6 +75,9 @@ public class VehicleService {
                 .statusChangedAt(LocalDateTime.now())
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        history.recordAction("Vehicle", saved.getId(), "CREATE",
+                "licensePlate: -> " + plate + "; type: -> " + request.type()
+                        + "; status: -> " + VehicleStatus.SENDING);
         return ResponseMappers.toVehicleResponse(saved);
     }
 
@@ -91,23 +97,33 @@ public class VehicleService {
                 .statusChangedAt(LocalDateTime.now())
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        history.recordAction("Vehicle", saved.getId(), "REGISTER",
+                "licensePlate: -> " + plate + "; type: -> " + request.type()
+                        + "; status: -> " + VehicleStatus.PENDING_VERIFICATION);
         return ResponseMappers.toVehicleResponse(saved);
     }
 
-    /** UC048: xác minh đăng ký chờ — đạt chuyển đang gửi, không đạt huỷ kèm lý do bắt buộc ≤500. */
+    /** UC048: xác minh đăng ký chờ — đạt chuyển đang gửi; không đạt huỷ, lý do không bắt buộc ≤500. */
     public VehicleResponse verify(Integer id, Boolean approved, String reason) {
         Vehicle vehicle = load(id);
         if (vehicle.getStatus() != VehicleStatus.PENDING_VERIFICATION) {
             throw new InvalidRequestException("Only a pending vehicle can be verified");
         }
+        VehicleStatus before = vehicle.getStatus();
+        String checkedReason = trimReason(reason);
         if (Boolean.TRUE.equals(approved)) {
-            changeStatus(vehicle, VehicleStatus.SENDING, trimReason(reason));
+            vehicle.setParkingSlot(null); // Xác minh đạt chuyển đang gửi, chưa gắn vị trí (BR-NV05-03/04).
+            changeStatus(vehicle, VehicleStatus.SENDING, checkedReason);
             vehicle.setIsActive(true);
         } else {
-            changeStatus(vehicle, VehicleStatus.CANCELLED, requireReason(reason, "Rejection reason is required"));
+            changeStatus(vehicle, VehicleStatus.CANCELLED, checkedReason);
             vehicle.setIsActive(false);
         }
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+        Vehicle saved = vehicles.save(vehicle);
+        history.recordAction("Vehicle", id, Boolean.TRUE.equals(approved) ? "VERIFY_APPROVED" : "VERIFY_REJECTED",
+                "status: " + before + " -> " + saved.getStatus()
+                        + (checkedReason == null ? "" : "; reason: " + checkedReason));
+        return ResponseMappers.toVehicleResponse(saved);
     }
 
     /**
@@ -119,29 +135,49 @@ public class VehicleService {
         if (vehicle.getStatus() == VehicleStatus.CANCELLED) {
             throw new InvalidRequestException("Vehicle registration has already been cancelled");
         }
-        if (!adminInitiated && vehicle.getStatus() != VehicleStatus.PENDING_VERIFICATION) {
+        if (adminInitiated) {
+            // BQT chỉ huỷ đăng ký sai từ đang gửi và khi chưa phát sinh phí; xe chờ dùng từ chối xác minh.
+            if (vehicle.getStatus() != VehicleStatus.SENDING) {
+                throw new InvalidRequestException(
+                        "The board can only cancel a sending vehicle; use verification rejection for a pending vehicle");
+            }
+            requireNoIssuedVehicleFee(vehicle);
+        } else if (vehicle.getStatus() != VehicleStatus.PENDING_VERIFICATION) {
             throw new InvalidRequestException("Residents can only cancel a vehicle awaiting verification");
         }
         String checkedReason = adminInitiated
                 ? requireReason(reason, "Cancellation reason is required")
                 : trimReason(reason);
+        VehicleStatus before = vehicle.getStatus();
+        Integer oldSlot = vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getId();
         vehicle.setParkingSlot(null);
         changeStatus(vehicle, VehicleStatus.CANCELLED, checkedReason);
         vehicle.setIsActive(false);
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+        Vehicle saved = vehicles.save(vehicle);
+        history.recordAction("Vehicle", id, "CANCEL_REGISTRATION",
+                "status: " + before + " -> " + saved.getStatus()
+                        + "; parkingSlot: " + oldSlot + " -> null"
+                        + (checkedReason == null ? "" : "; reason: " + checkedReason));
+        return ResponseMappers.toVehicleResponse(saved);
     }
 
-    /** UC048: ngừng gửi xe đang gửi (giải phóng vị trí), bị khóa nếu khoản phí xe đã phát sinh. */
+    /** UC048: ngừng gửi xe đang gửi (giải phóng vị trí) luôn được phép, không phụ thuộc phí đã phát sinh. */
     public VehicleResponse stopSending(Integer id, String reason) {
         Vehicle vehicle = load(id);
         if (vehicle.getStatus() != VehicleStatus.SENDING) {
             throw new InvalidRequestException("Only a sending vehicle can be stopped");
         }
-        requireNoIssuedVehicleFee(vehicle);
+        String checkedReason = trimReason(reason);
+        Integer oldSlot = vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getId();
         vehicle.setParkingSlot(null);
-        changeStatus(vehicle, VehicleStatus.STOPPED, trimReason(reason));
+        changeStatus(vehicle, VehicleStatus.STOPPED, checkedReason);
         vehicle.setIsActive(false);
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+        Vehicle saved = vehicles.save(vehicle);
+        history.recordAction("Vehicle", id, "STOP_SENDING",
+                "status: SENDING -> " + saved.getStatus()
+                        + "; parkingSlot: " + oldSlot + " -> null"
+                        + (checkedReason == null ? "" : "; reason: " + checkedReason));
+        return ResponseMappers.toVehicleResponse(saved);
     }
 
     /** UC048: gắn vị trí gửi xe 1-1, chỉ cho xe đang gửi với vị trí chưa ngừng dùng/chưa có xe gắn. */
@@ -160,16 +196,27 @@ public class VehicleService {
         if (occupied) {
             throw new InvalidRequestException("Parking slot is already assigned to another vehicle");
         }
+        Integer oldSlot = vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getId();
         slot.setEverAssigned(true);
         slots.save(slot);
         vehicle.setParkingSlot(slot);
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+        Vehicle saved = vehicles.save(vehicle);
+        history.recordAction("Vehicle", id, "ASSIGN_PARKING_SLOT",
+                "parkingSlot: " + oldSlot + " -> " + slot.getId());
+        return ResponseMappers.toVehicleResponse(saved);
     }
 
     public VehicleResponse unassignParkingSlot(Integer id) {
         Vehicle vehicle = load(id);
+        if (vehicle.getStatus() != VehicleStatus.SENDING) {
+            throw new InvalidRequestException("Only a sending vehicle can release a parking slot");
+        }
+        Integer oldSlot = vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getId();
         vehicle.setParkingSlot(null);
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+        Vehicle saved = vehicles.save(vehicle);
+        history.recordAction("Vehicle", id, "UNASSIGN_PARKING_SLOT",
+                "parkingSlot: " + oldSlot + " -> null");
+        return ResponseMappers.toVehicleResponse(saved);
     }
 
     /**
@@ -191,6 +238,8 @@ public class VehicleService {
                         "Automatically cancelled after 30 days awaiting verification");
                 vehicle.setIsActive(false);
                 vehicles.save(vehicle);
+                history.recordAction("Vehicle", vehicle.getId(), "AUTO_CANCEL",
+                        "status: PENDING_VERIFICATION -> CANCELLED; reason: awaiting verification over 30 days");
                 cancelled.add(vehicle);
             }
         }
@@ -199,32 +248,30 @@ public class VehicleService {
 
     public VehicleResponse update(Integer id, VehicleRequest request) {
         Vehicle vehicle = load(id);
-        if (vehicle.getStatus() == VehicleStatus.CANCELLED) {
-            throw new InvalidRequestException("Cancelled vehicle registration cannot be updated");
+        if (vehicle.getStatus() == VehicleStatus.CANCELLED || vehicle.getStatus() == VehicleStatus.STOPPED) {
+            throw new InvalidRequestException(
+                    "A cancelled or stopped vehicle cannot be updated; register a new vehicle instead");
         }
         String plate = LicensePlateValidator.normalize(request.licensePlate());
         requirePlateAvailable(plate, id);
         Household household = households.findById(request.householdId())
                 .orElseThrow(() -> new EntityNotFoundException("Household not found"));
 
+        String oldPlate = vehicle.getLicensePlate();
+        VehicleType oldType = vehicle.getType();
+        Integer oldHousehold = vehicle.getHousehold() == null ? null : vehicle.getHousehold().getId();
         vehicle.setHousehold(household);
         vehicle.setLicensePlate(plate);
         vehicle.setType(request.type());
         if (request.registeredDate() != null) {
             vehicle.setRegisteredDate(request.registeredDate());
         }
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
-    }
-
-    /** Hủy đăng ký mềm thay xoá cứng: giữ bản ghi đã huỷ (SRS UC048). BQT hủy sai cần lý do ở endpoint riêng. */
-    public void delete(Integer id) {
-        Vehicle vehicle = load(id);
-        if (vehicle.getStatus() != VehicleStatus.CANCELLED) {
-            vehicle.setParkingSlot(null);
-            changeStatus(vehicle, VehicleStatus.CANCELLED, "Cancelled by administrator");
-            vehicle.setIsActive(false);
-            vehicles.save(vehicle);
-        }
+        Vehicle saved = vehicles.save(vehicle);
+        history.recordAction("Vehicle", id, "UPDATE",
+                "licensePlate: " + oldPlate + " -> " + saved.getLicensePlate()
+                        + "; type: " + oldType + " -> " + saved.getType()
+                        + "; household: " + oldHousehold + " -> " + household.getId());
+        return ResponseMappers.toVehicleResponse(saved);
     }
 
     /** UC048 kênh cư dân: sửa biển số/loại phương tiện khi còn chờ xác minh (của hộ mình). */
@@ -237,12 +284,18 @@ public class VehicleService {
         }
         String plate = LicensePlateValidator.normalize(request.licensePlate());
         requirePlateAvailable(plate, id);
+        String oldPlate = vehicle.getLicensePlate();
+        VehicleType oldType = vehicle.getType();
         vehicle.setLicensePlate(plate);
         vehicle.setType(request.type());
         if (request.registeredDate() != null) {
             vehicle.setRegisteredDate(request.registeredDate());
         }
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+        Vehicle saved = vehicles.save(vehicle);
+        history.recordAction("Vehicle", id, "RESIDENT_UPDATE",
+                "licensePlate: " + oldPlate + " -> " + saved.getLicensePlate()
+                        + "; type: " + oldType + " -> " + saved.getType());
+        return ResponseMappers.toVehicleResponse(saved);
     }
 
     /** UC048 kênh cư dân: tự huỷ đăng ký khi còn chờ xác minh, lý do không bắt buộc ≤500. */
@@ -274,20 +327,6 @@ public class VehicleService {
             throw new InvalidRequestException("Only a sending vehicle can release a parking slot");
         }
         return unassignParkingSlot(id);
-    }
-
-    /** Legacy toggle chuyển thành ngừng gửi/đang gửi có kiểm tra trạng thái, không lật qua lại tùy tiện. */
-    public VehicleResponse toggleStatus(Integer id) {
-        Vehicle vehicle = load(id);
-        if (vehicle.getStatus() == VehicleStatus.SENDING) {
-            return stopSending(id, null);
-        }
-        if (vehicle.getStatus() == VehicleStatus.STOPPED) {
-            changeStatus(vehicle, VehicleStatus.SENDING, null);
-            vehicle.setIsActive(true);
-            return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
-        }
-        throw new InvalidRequestException("Only sending or stopped vehicles can toggle status");
     }
 
     @Transactional(readOnly = true)

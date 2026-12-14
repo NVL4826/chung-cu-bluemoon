@@ -15,7 +15,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -129,12 +128,6 @@ public class VehicleController {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.update(id, request)));
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Integer id) {
-        vehicles.delete(id);
-        return ResponseEntity.ok(ApiResponse.ok(null));
-    }
-
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<VehicleResponse>> getById(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.getById(id)));
@@ -149,11 +142,6 @@ public class VehicleController {
             @RequestParam(defaultValue = "desc") String direction) {
         return ResponseEntity.ok(ApiResponse.ok(
                 vehicles.listByHousehold(householdId, Paged.pageRequest(page, size, sortBy, direction))));
-    }
-
-    @PatchMapping("/{id}/toggle-status")
-    public ResponseEntity<ApiResponse<VehicleResponse>> toggleStatus(@PathVariable Integer id) {
-        return ResponseEntity.ok(ApiResponse.ok(vehicles.toggleStatus(id)));
     }
 
     @GetMapping

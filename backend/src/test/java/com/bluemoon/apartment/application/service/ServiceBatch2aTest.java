@@ -20,6 +20,7 @@ import com.bluemoon.apartment.domain.repository.VehicleFeeRepository;
 import com.bluemoon.apartment.domain.repository.VehicleRepository;
 import com.bluemoon.apartment.domain.vocabulary.TicketType;
 import com.bluemoon.apartment.domain.vocabulary.UtilityType;
+import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
 import com.bluemoon.apartment.domain.vocabulary.VehicleType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -170,7 +171,7 @@ class ServiceBatch2aTest {
     void vehicleDuplicatePlateToggleAndCreateDefaults() {
         VehicleRepository vehicles = mock(VehicleRepository.class);
         HouseholdRepository households = mock(HouseholdRepository.class);
-        VehicleService service = new VehicleService(vehicles, households, mock(com.bluemoon.apartment.domain.repository.ParkingSlotRepository.class), mock(com.bluemoon.apartment.domain.repository.FeeCollectionRepository.class), mock(com.bluemoon.apartment.domain.repository.AppUserRepository.class), mock(ResidencyService.class));
+        VehicleService service = new VehicleService(vehicles, households, mock(com.bluemoon.apartment.domain.repository.ParkingSlotRepository.class), mock(com.bluemoon.apartment.domain.repository.FeeCollectionRepository.class), mock(com.bluemoon.apartment.domain.repository.AppUserRepository.class), mock(ResidencyService.class), mock(HistoryRecordService.class));
         when(households.findById(1)).thenReturn(Optional.of(household(1, 50.0)));
         when(vehicles.existsByLicensePlateAndStatusIn(eq("29A11111"), any())).thenReturn(true);
 
@@ -188,12 +189,14 @@ class ServiceBatch2aTest {
         assertTrue(created.isActive());
         assertEquals("system", created.createdBy());
 
-        created.getClass();
         Vehicle entity = Vehicle.builder().id(2).household(household(1, 50.0))
-                .licensePlate("29A-22222").type(VehicleType.MOTORBIKE).isActive(true).build();
+                .licensePlate("29A22222").type(VehicleType.MOTORBIKE).isActive(true)
+                .status(VehicleStatus.SENDING).build();
         when(vehicles.findById(2)).thenReturn(Optional.of(entity));
-        assertFalse(service.toggleStatus(2).isActive());
-        assertTrue(service.toggleStatus(2).isActive());
+        var stopped = service.stopSending(2, null);
+        assertEquals(VehicleStatus.STOPPED, stopped.status());
+        assertThrows(InvalidRequestException.class, () -> service.update(2,
+                new VehicleRequest(1, "29A-33333", VehicleType.CAR, null)));
     }
 
     // ---------- VehicleFee ----------

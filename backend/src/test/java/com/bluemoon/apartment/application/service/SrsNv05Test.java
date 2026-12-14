@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Đối chiếu SRS NV05: UC046 tra cứu, UC047 đăng ký, UC048 chuyển trạng thái, UC049-050 vị trí gửi. */
@@ -57,6 +58,7 @@ class SrsNv05Test {
         final List<ParkingSlot> slots = new ArrayList<>();
         final List<FeeCollection> collections = new ArrayList<>();
         final AtomicInteger ids = new AtomicInteger(100);
+        final HistoryRecordService historyMock = mock(HistoryRecordService.class);
 
         final Household household = Household.builder().id(1).householdCode("HH01")
                 .apartmentNumber("101").areaM2(50.0).build();
@@ -132,7 +134,7 @@ class SrsNv05Test {
                     .toList());
 
             this.vehicleService = new VehicleService(vehicleRepo, householdRepo, slotRepo, collectionRepo,
-                    users, residency);
+                    users, residency, historyMock);
             this.slotService = new ParkingSlotService(slotRepo, vehicleRepo);
             this.residencyMock = residency;
             SecurityContextHolder.getContext().setAuthentication(
@@ -204,8 +206,14 @@ class SrsNv05Test {
 
         var second = f.vehicleService.registerByResident(
                 new ResidentVehicleRegisterRequest(1, "30A-99999", VehicleType.CAR));
-        assertThrows(InvalidRequestException.class, () -> f.vehicleService.verify(second.id(), false, " "));
-        var rejected = f.vehicleService.verify(second.id(), false, "not registered with building");
+        // UC048: lý do từ chối xác minh không bắt buộc
+        var rejectedWithoutReason = f.vehicleService.verify(second.id(), false, " ");
+        assertEquals(VehicleStatus.CANCELLED, rejectedWithoutReason.status());
+        assertNull(rejectedWithoutReason.statusReason());
+
+        var thirdPending = f.vehicleService.registerByResident(
+                new ResidentVehicleRegisterRequest(1, "30A-88888", VehicleType.CAR));
+        var rejected = f.vehicleService.verify(thirdPending.id(), false, "not registered with building");
         assertEquals(VehicleStatus.CANCELLED, rejected.status());
         assertEquals("not registered with building", rejected.statusReason());
 
@@ -225,7 +233,7 @@ class SrsNv05Test {
     }
 
     @Test
-    void adminCancelRequiresReasonAndStopIsBlockedWhenVehicleFeeIssued() {
+    void adminCancelRequiresSendingAndReasonWhileStopIgnoresIssuedFee() {
         Fixture f = new Fixture();
         Vehicle vehicle = create(f.vehicleService, f, "29A-55555", VehicleType.CAR);
         assertThrows(InvalidRequestException.class,
@@ -233,21 +241,31 @@ class SrsNv05Test {
         var cancelled = f.vehicleService.cancelRegistration(vehicle.getId(), "duplicate registration", true);
         assertEquals(VehicleStatus.CANCELLED, cancelled.status());
 
-        // Xe đang gửi có khoản phí gửi xe ở đợt đã phát hành chứa định danh -> không ngừng gửi được
+        // Xe đang chờ: BQT không huỷ đăng ký sai mà dùng từ chối xác minh
+        var pending = f.vehicleService.registerByResident(
+                new ResidentVehicleRegisterRequest(1, "29A-66667", VehicleType.CAR));
+        assertThrows(InvalidRequestException.class,
+                () -> f.vehicleService.cancelRegistration(pending.id(), "wrong", true));
+
+        // Ngừng gửi luôn được phép kể cả khi đã phát sinh phí (khác huỷ đăng ký sai)
         Vehicle sending = create(f.vehicleService, f, "29A-66666", VehicleType.MOTORBIKE);
         f.collections.add(FeeCollection.builder().id(1).household(f.household)
                 .feeBatch(FeeBatch.builder().id(9).status(FeeBatchStatus.ISSUED).build())
                 .basisDescription("Vehicles of household [" + sending.getId() + "] x 70000 VND = 70000 VND")
                 .amount(70_000.0).isPaid(false).voided(false).createdBy("system").build());
-        assertThrows(InvalidRequestException.class,
-                () -> f.vehicleService.stopSending(sending.getId(), null));
-        assertEquals(VehicleStatus.SENDING, sending.getStatus());
-
-        // Đợt nháp hoặc khoản bị vô hiệu thì không tính là đã phát sinh
-        f.collections.get(0).getFeeBatch().setStatus(FeeBatchStatus.DRAFT);
         var stopped = f.vehicleService.stopSending(sending.getId(), null);
         assertEquals(VehicleStatus.STOPPED, stopped.status());
         assertTrue(f.vehicles.stream().noneMatch(v -> v.getStatus() == VehicleStatus.STOPPED && v.getIsActive()));
+
+        // Huỷ đăng ký sai từ đang gửi phải chặn khi đã phát sinh phí
+        Vehicle sending2 = create(f.vehicleService, f, "29A-66668", VehicleType.CAR);
+        f.collections.add(FeeCollection.builder().id(2).household(f.household)
+                .feeBatch(FeeBatch.builder().id(9).status(FeeBatchStatus.ISSUED).build())
+                .basisDescription("Vehicles of household [" + sending2.getId() + "] x 70000 VND = 70000 VND")
+                .amount(70_000.0).isPaid(false).voided(false).createdBy("system").build());
+        assertThrows(InvalidRequestException.class,
+                () -> f.vehicleService.cancelRegistration(sending2.getId(), "duplicate", true));
+        assertEquals(VehicleStatus.SENDING, sending2.getStatus());
     }
 
     @Test
@@ -427,5 +445,22 @@ class SrsNv05Test {
                 () -> f.vehicleService.residentStopSending(
                         f.vehicleService.create(new VehicleRequest(1, "32A-33333", VehicleType.CAR, null)).id(),
                         null));
+    }
+
+    @Test
+    void vehicleChangesAreAuditedWithOldToNewValues() {
+        Fixture f = new Fixture();
+        Vehicle vehicle = create(f.vehicleService, f, "29A-12321", VehicleType.CAR);
+        verify(f.historyMock).recordAction("Vehicle", vehicle.getId(), "CREATE",
+                "licensePlate: -> 29A12321; type: -> CAR; status: -> SENDING");
+
+        f.vehicleService.update(vehicle.getId(),
+                new VehicleRequest(1, "29A-12322", VehicleType.MOTORBIKE, null));
+        verify(f.historyMock).recordAction("Vehicle", vehicle.getId(), "UPDATE",
+                "licensePlate: 29A12321 -> 29A12322; type: CAR -> MOTORBIKE; household: 1 -> 1");
+
+        f.vehicleService.stopSending(vehicle.getId(), "sold");
+        verify(f.historyMock).recordAction("Vehicle", vehicle.getId(), "STOP_SENDING",
+                "status: SENDING -> STOPPED; parkingSlot: null -> null; reason: sold");
     }
 }

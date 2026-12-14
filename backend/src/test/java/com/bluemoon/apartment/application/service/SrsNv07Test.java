@@ -230,6 +230,44 @@ class SrsNv07Test {
     }
 
     @Test
+    void householdQueryTypeFilterWithNoMatchingFeeReturnsEmptyRows() {
+        Fixture f = fixture();
+        var none = f.stats.householdQuery(1, null, 99, null);
+        assertEquals(0, none.rows().size());
+        assertEquals(0, none.listedRequiredVnd());
+        assertTrue(none.detail() == null);
+    }
+
+    @Test
+    void statisticsRejectDraftOrCancelledBatch() {
+        FeeBatch draft = FeeBatch.builder().id(2).name("Draft").period(YearMonth.of(2026, 12))
+                .status(FeeBatchStatus.DRAFT).build();
+        FeeBatchRepository batchRepo = mock(FeeBatchRepository.class);
+        when(batchRepo.findById(2)).thenReturn(Optional.of(draft));
+        StatisticsService service = new StatisticsService(batchRepo, mock(FeeCollectionRepository.class),
+                mock(DonationCampaignRepository.class), mock(DonationRepository.class),
+                mock(VehicleRepository.class), mock(HistoryRecordService.class));
+
+        assertEquals("Fee batch has not been issued", assertThrows(InvalidRequestException.class,
+                () -> service.householdQuery(2, null, null, null)).getMessage());
+        assertEquals("Fee batch has not been issued", assertThrows(InvalidRequestException.class,
+                () -> service.typeSummary(2)).getMessage());
+        assertEquals("Fee batch has not been issued", assertThrows(InvalidRequestException.class,
+                () -> service.householdCounts(2, LocalDate.now())).getMessage());
+        assertEquals("Fee batch has not been issued", assertThrows(InvalidRequestException.class,
+                () -> service.overdueList(2, LocalDate.now(), false, null, null)).getMessage());
+    }
+
+    @Test
+    void overdueListNotYetOverdueStillWritesAuditEntry() {
+        Fixture f = fixture();
+        var view = f.stats.overdueList(1, LocalDate.of(2026, 12, 1), true, null, null);
+        assertTrue(view.households().isEmpty());
+        verify(f.history).recordAction(eq("OverdueList"), eq(1), eq("GENERATE"),
+                contains("result: empty"));
+    }
+
+    @Test
     void typeSummaryCountsHouseholdsPerTypeAndSkipsVoided() {
         Fixture f = fixture();
         var summary = f.stats.typeSummary(1);
@@ -326,7 +364,8 @@ class SrsNv07Test {
         assertEquals("101", all.households().get(0).apartmentNumber());
         assertEquals(1, all.households().get(0).items().size());
         assertFalse(all.households().get(0).items().get(0).feeTypeName().contains("dien tich"));
-        verify(f.history).recordAction(eq("OverdueList"), eq(1), contains("total=250000"));
+        verify(f.history).recordAction(eq("OverdueList"), eq(1), eq("GENERATE"),
+                contains("total=250000"));
 
         var overdueOnlyBeforeDue = f.stats.overdueList(1, LocalDate.of(2026, 12, 10), true, null, null);
         assertEquals(0, overdueOnlyBeforeDue.householdCount());

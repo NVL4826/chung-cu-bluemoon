@@ -193,6 +193,11 @@ public class StatisticsService {
         FeeBatch batch = requireBatch(batchId);
         LocalDate effectiveCutoff = cutoff == null ? LocalDate.now() : cutoff;
         if (overdueOnly && !isOverdue(batch, effectiveCutoff)) {
+            String emptyScope = "batch=" + batchId + ";cutoff=" + effectiveCutoff
+                    + ";overdueOnly=true;household=" + householdId + ";feeType=" + feeTypeId
+                    + ";total=0;households=0";
+            history.recordAction("OverdueList", batchId, "GENERATE",
+                    "scope: " + emptyScope + "; result: empty (batch not overdue)");
             return new Nv07Stats.OverdueView(now(), batch.getId(), batch.getName(), effectiveCutoff,
                     true, householdId, feeTypeId, 0, 0, List.of());
         }
@@ -210,7 +215,8 @@ public class StatisticsService {
         String scope = "batch=" + batchId + ";cutoff=" + effectiveCutoff
                 + ";overdueOnly=" + overdueOnly + ";household=" + householdId
                 + ";feeType=" + feeTypeId + ";total=" + total + ";households=" + households.size();
-        history.recordAction("OverdueList", batchId, "GENERATE " + scope);
+        history.recordAction("OverdueList", batchId, "GENERATE",
+                "scope: " + scope + "; result: " + households.size() + " households");
         return new Nv07Stats.OverdueView(now(), batch.getId(), batch.getName(), effectiveCutoff,
                 overdueOnly, householdId, feeTypeId, total, households.size(), households);
     }
@@ -218,8 +224,13 @@ public class StatisticsService {
     // ---------- helpers ----------
 
     private FeeBatch requireBatch(Integer id) {
-        return batches.findById(id)
+        FeeBatch batch = batches.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Fee batch not found with id: " + id));
+        if (batch.getStatus() == com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus.DRAFT
+                || batch.getStatus() == com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus.DRAFT_CANCELLED) {
+            throw new InvalidRequestException("Fee batch has not been issued");
+        }
+        return batch;
     }
 
     private List<FeeCollection> activeCollections(Integer batchId) {
@@ -295,13 +306,24 @@ public class StatisticsService {
             this.items.sort(Comparator.comparing(c -> c.getFeeType().getName()));
         }
 
+        private Group(Integer householdId, String apartmentNumber, String headName,
+                      List<FeeCollection> items) {
+            this.householdId = householdId;
+            this.apartmentNumber = apartmentNumber;
+            this.headName = headName;
+            this.items = new ArrayList<>(items);
+        }
+
         Group limitedTo(Integer feeTypeId) {
             if (feeTypeId == null) {
                 return this;
             }
-            Group limited = new Group(items.stream()
-                    .filter(c -> feeTypeId.equals(c.getFeeType().getId())).toList());
-            return limited;
+            List<FeeCollection> filtered = items.stream()
+                    .filter(c -> feeTypeId.equals(c.getFeeType().getId())).toList();
+            if (filtered.isEmpty()) {
+                return new Group(householdId, apartmentNumber, headName, List.of());
+            }
+            return new Group(filtered);
         }
 
         long required() {
