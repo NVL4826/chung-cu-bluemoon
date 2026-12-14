@@ -137,15 +137,17 @@ export default function HouseholdPaymentStatusPage() {
       <PageHeader
         title="Household payment status by fee batch"
         extra={
-          <Field label="Fee batch">
-            <AppSelect value={batchId || undefined} placeholder="Select fee batch" onChange={(e) => setBatchId(Number(e.target.value))}>
-              {batches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}{b.period ? ` (${b.period})` : ''} — {b.status}
-                </option>
-              ))}
-            </AppSelect>
-          </Field>
+          <div style={{ width: 320 }}>
+            <Field label="Fee batch">
+              <AppSelect value={batchId || undefined} placeholder="Select fee batch" onChange={(e) => setBatchId(Number(e.target.value))}>
+                {batches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}{b.period ? ` (${b.period})` : ''} — {b.status}
+                  </option>
+                ))}
+              </AppSelect>
+            </Field>
+          </div>
         }
       />
       {error && <Alert
@@ -172,7 +174,7 @@ export default function HouseholdPaymentStatusPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Household (apartment / head of household)">
+          <Field label="Household">
             <Input
               placeholder="101 or Nguyen Van A"
               value={keyword}
@@ -187,9 +189,14 @@ export default function HouseholdPaymentStatusPage() {
               <option value="PAID">Paid in full</option>
             </AppSelect>
           </Field>
-          <Button onClick={() => void loadStatus()} htmlType='button' type='primary'>Search</Button>
+          <Button onClick={() => void loadStatus()} htmlType='button' type='primary' style={{ justifySelf: 'start' }}>Search</Button>
         </div>
         {viewedAt && <Typography.Text type='secondary'>Data as at {viewedAt}</Typography.Text>}
+        {!batchId && (
+          <Typography.Text type='secondary'>
+            {batches.length > 0 ? 'Select a fee batch above to see household payment status.' : 'No fee batches yet — create and issue a fee batch first.'}
+          </Typography.Text>
+        )}
 
         <ResourceTable
           columns={[
@@ -231,7 +238,7 @@ export default function HouseholdPaymentStatusPage() {
           <Checkbox checked={overdueScope} onChange={(e) => setOverdueScope(e.target.checked)}>
             Judge overdue as at cutoff date
           </Checkbox>
-          <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>Load household counts</Button>
+          <Button onClick={() => void loadCounts()} htmlType='button' type='primary' style={{ justifySelf: 'start' }}>Load household counts</Button>
         </div>
         {counts && (
           <p>

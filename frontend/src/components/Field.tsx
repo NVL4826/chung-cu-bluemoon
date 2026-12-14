@@ -13,8 +13,19 @@ export default function Field({ label, children, required }: { label: string; ch
     ? cloneElement(children as ReactElement<Record<string, unknown>>, { id })
     : children;
   return (
-    <Form.Item label={label} htmlFor={id} required={required} colon={false} style={{ marginBottom: 0 }}>
-      {control}
-    </Form.Item>
+    // Form component={false} chỉ cung cấp context labelWrap (không render thẻ <form> lồng nhau):
+    // nhãn dài trong cột grid hẹp xuống dòng trong tối đa 55% cột thay vì ép control còn vài px.
+    <Form component={false} labelWrap>
+      <Form.Item
+        label={label}
+        htmlFor={id}
+        required={required}
+        colon={false}
+        labelCol={{ flex: '0 1 auto', style: { maxWidth: '55%' } }}
+        style={{ marginBottom: 0 }}
+      >
+        {control}
+      </Form.Item>
+    </Form>
   );
 }
