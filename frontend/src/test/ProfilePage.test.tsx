@@ -52,7 +52,7 @@ describe('ProfilePage (UC022/023)', () => {
     const email = screen.getByLabelText('Email');
     await user.clear(email);
     await user.type(email, 'new@example.com');
-    await user.type(screen.getByLabelText('Current password'), 'secret1');
+    await user.type(screen.getByLabelText('Your current password'), 'secret1');
     await user.click(screen.getByRole('button', { name: 'Save profile' }));
 
     expect(authService.updateProfile).toHaveBeenCalledWith({
@@ -65,7 +65,7 @@ describe('ProfilePage (UC022/023)', () => {
     render(<ProfilePage />);
     await screen.findByLabelText('Phone number');
 
-    await user.type(screen.getByLabelText('Password change current password'), 'secret1');
+    await user.type(screen.getByLabelText('Current password'), 'secret1');
     await user.type(screen.getByLabelText('New password'), 'brandNew1');
     await user.type(screen.getByLabelText('Confirm new password'), 'different1');
     await user.click(screen.getByRole('button', { name: 'Change password' }));
@@ -79,7 +79,7 @@ describe('ProfilePage (UC022/023)', () => {
     render(<ProfilePage />);
     await screen.findByLabelText('Phone number');
 
-    await user.type(screen.getByLabelText('Password change current password'), 'secret1');
+    await user.type(screen.getByLabelText('Current password'), 'secret1');
     await user.type(screen.getByLabelText('New password'), 'brandNew1');
     await user.type(screen.getByLabelText('Confirm new password'), 'brandNew1');
     await user.click(screen.getByRole('button', { name: 'Change password' }));
@@ -102,7 +102,7 @@ describe('ProfilePage (UC022/023)', () => {
     expect(await screen.findByText(/must change your password before continuing/i)).toBeTruthy();
     expect(userService.getByUsername).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText('Password change current password'), 'bootstrap-secret');
+    await user.type(screen.getByLabelText('Current password'), 'bootstrap-secret');
     await user.type(screen.getByLabelText('New password'), 'brandNew1');
     await user.type(screen.getByLabelText('Confirm new password'), 'brandNew1');
     await user.click(screen.getByRole('button', { name: 'Change password' }));

@@ -121,7 +121,7 @@ export default function ProfilePage() {
           <Field label="Email">
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="Current password">
+          <Field label="Your current password">
             <input
               type="password" value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -136,7 +136,7 @@ export default function ProfilePage() {
       <div className="panel">
         <h2>Change password</h2>
         <form className="form-grid" onSubmit={onChangePassword}>
-          <Field label="Password change current password">
+          <Field label="Current password">
             <input
               type="password" value={pwForm.currentPassword}
               onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
