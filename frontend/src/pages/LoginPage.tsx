@@ -29,7 +29,7 @@ export default function LoginPage() {
     try {
       const response = await authService.login({ username: values.username, password: values.password });
       if (!response.token) {
-        setError('Login did not return a token.');
+        setError(t.pages.login.tokenError);
         return;
       }
       login(values.username, response.token);

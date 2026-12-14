@@ -232,7 +232,7 @@ export default function DonationCampaignPage() {
             { key: 'totalDonors', label: t.pages.donationCampaigns.donations },
             { key: 'isActive', label: t.pages.donationCampaigns.active, render: (r) => (r.isActive ? t.common.yes : t.common.no) },
             {
-              key: 'status', label: 'Status',
+              key: 'status', label: t.common.status,
               render: (r) => (r.closedByTime ? t.pages.donationCampaigns.timeEnded : campaignStatusLabel(r.displayStatus ?? r.status)),
             },
           ]}

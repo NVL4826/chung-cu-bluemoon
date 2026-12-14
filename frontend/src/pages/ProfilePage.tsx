@@ -58,7 +58,7 @@ export default function ProfilePage() {
       setVersion(own.version);
     } catch {
       // Tài khoản thường không đọc được /users/{username} (chỉ ADMIN): giữ form trống để tự nhập.
-      setLoadNote('Current details could not be loaded automatically; enter the values to save.');
+      setLoadNote(t.pages.profilePage.loadNote);
     }
   }, [username, mustChangePassword, contactForm]);
 
@@ -83,7 +83,7 @@ export default function ProfilePage() {
         currentPassword: '',
       });
       setVersion(updated.version);
-      setSuccess('Profile updated.');
+      setSuccess(t.pages.profilePage.updated);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -103,7 +103,7 @@ export default function ProfilePage() {
         login(username, response.token);
       }
       passwordForm.resetFields();
-      setSuccess('Password changed. Your current session stays signed in.');
+      setSuccess(t.pages.profilePage.passwordChanged);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -111,7 +111,7 @@ export default function ProfilePage() {
 
   return (
     <div>
-      <PageHeader title="My profile" />
+      <PageHeader title={t.pages.profilePage.title} />
       {mustChangePassword && (
         <Alert
           role="alert"
@@ -127,7 +127,7 @@ export default function ProfilePage() {
       {account && (
         <Typography.Text type="secondary">
           {account.name} ({account.username}) · {(account.roles ?? []).join(', ')}
-          {account.status ? ` · ${account.status}` : ''}
+          {account.status ? ` · ${account.status === 'ACTIVE' ? t.pages.users.statusActive : account.status === 'LOCKED' ? t.pages.users.statusLocked : account.status === 'CANCELLED' ? t.pages.users.statusCancelled : account.status === 'PENDING_ACTIVATION' ? t.pages.users.statusPending : account.status}` : ''}
           {account.lockKind ? ` · ${account.lockKind}` : ''}
         </Typography.Text>
       )}
@@ -136,48 +136,48 @@ export default function ProfilePage() {
         defaultActiveKey="contact"
         items={[
           {
-            key: 'contact', label: 'Contact details',
+            key: 'contact', label: t.pages.profilePage.contactDetails,
             children: (
       <Card style={{ marginBottom: 18 }}>
         <Form form={contactForm} name="contact" layout="vertical" onFinish={(v) => void onSaveProfile(v)} style={GRID_STYLE}>
-          <Form.Item label="Phone number" name="phoneNumber" style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.profilePage.phoneNumber} name="phoneNumber" style={{ marginBottom: 0 }}>
             <Input />
           </Form.Item>
-          <Form.Item label="Email" name="email" style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.profilePage.email} name="email" style={{ marginBottom: 0 }}>
             <Input type="email" />
           </Form.Item>
-          <Form.Item label="Your current password" name="currentPassword" style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.profilePage.yourCurrentPassword} name="currentPassword" style={{ marginBottom: 0 }}>
             <Input.Password autoComplete="current-password" />
           </Form.Item>
-          <Button htmlType="submit" type="primary">Save profile</Button>
+          <Button htmlType="submit" type="primary">{t.pages.profilePage.saveProfile}</Button>
         </Form>
-        <Typography.Text type="secondary">Changing or clearing the email requires the current password.</Typography.Text>
+        <Typography.Text type="secondary">{t.pages.profilePage.emailHint}</Typography.Text>
       </Card>
             ),
           },
           {
-            key: 'password', label: 'Change password',
+            key: 'password', label: t.pages.profilePage.changePasswordTab,
             children: (
       <Card style={{ marginBottom: 18 }}>
         <Form form={passwordForm} name="password" layout="vertical" onFinish={(v) => void onChangePassword(v)} style={GRID_STYLE}>
-          <Form.Item label="Current password" name="currentPassword" rules={[{ required: true, message: 'Current password' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.profilePage.currentPassword} name="currentPassword" rules={[{ required: true, message: t.pages.profilePage.currentPassword }]} style={{ marginBottom: 0 }}>
             <Input.Password autoComplete="current-password" />
           </Form.Item>
-          <Form.Item label="New password" name="newPassword" rules={[{ required: true, message: 'New password' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.profilePage.newPassword} name="newPassword" rules={[{ required: true, message: t.pages.profilePage.newPassword }]} style={{ marginBottom: 0 }}>
             <Input.Password autoComplete="new-password" />
           </Form.Item>
           <Form.Item
-            label="Confirm new password"
+            label={t.pages.profilePage.confirmNewPassword}
             name="confirmNewPassword"
             dependencies={['newPassword']}
             rules={[
-              { required: true, message: 'Confirm new password' },
+              { required: true, message: t.pages.profilePage.confirmNewPassword },
               {
                 validator(_, value: string) {
                   if (!value || passwordForm.getFieldValue('newPassword') === value) {
                     return Promise.resolve();
                   }
-                  return Promise.reject(new Error('New password confirmation does not match the new password'));
+                  return Promise.reject(new Error(t.pages.profilePage.passwordMismatch));
                 },
               },
             ]}
@@ -185,7 +185,7 @@ export default function ProfilePage() {
           >
             <Input.Password autoComplete="new-password" />
           </Form.Item>
-          <Button htmlType="submit" type="primary">Change password</Button>
+          <Button htmlType="submit" type="primary">{t.pages.profilePage.changePassword}</Button>
         </Form>
       </Card>
             ),

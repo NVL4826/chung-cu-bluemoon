@@ -24,14 +24,24 @@ import type { MenuProps } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 type ReasonMode = 'reject' | 'lock' | 'cancel';
 
-const REASON_TITLES: Record<ReasonMode, string> = {
-  reject: 'Reject account',
-  lock: 'Lock account',
-  cancel: 'Cancel account',
-};
+
 
 export default function UserManagementPage() {
   const { t } = useLocale();
+  const U = t.pages.users;
+  const REASON_TITLES: Record<ReasonMode, string> = {
+    reject: U.reasonTitlesReject,
+    lock: U.reasonTitlesLock,
+    cancel: U.reasonTitlesCancel,
+  };
+  const accountStatusLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      PENDING_ACTIVATION: U.statusPending, ACTIVE: U.statusActive, LOCKED: U.statusLocked, CANCELLED: U.statusCancelled,
+    };
+    return map[v] ?? v;
+  };
+  const accountSourceLabel = (v: string): string =>
+    (v === 'ADMIN_CREATED' ? U.sourceAdminCreated : v === 'SELF_REGISTERED' ? U.sourceSelfRegistered : v);
   // Phân tầng: chỉ SUPER_ADMIN root được cấp vai trò admin; ADMIN thường chỉ tạo/sửa tài khoản USER.
   const { isSuperAdmin } = useAuth();
   const assignableRoles = isSuperAdmin ? ALL_ROLES : ALL_ROLES.filter((r) => r === 'USER');
@@ -112,7 +122,7 @@ export default function UserManagementPage() {
     setSuccess(null);
     try {
       await userService.create({ ...values, roles: form.roles });
-      setSuccess('User created.');
+      setSuccess(U.userCreated);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -124,7 +134,7 @@ export default function UserManagementPage() {
     setSuccess(null);
     try {
       await userService.sendEmail({ ...values, isHtml: Boolean(values.isHtml) });
-      setSuccess('Email sent.');
+      setSuccess(U.emailSent);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -134,7 +144,7 @@ export default function UserManagementPage() {
     setError(null);
     setSuccess(null);
     if (!residentAccount.residentId) {
-      setError('Select a resident profile first');
+      setError(U.selectResidentFirst);
       return;
     }
     try {
@@ -154,8 +164,9 @@ export default function UserManagementPage() {
         username: residentAccount.username.trim(),
       });
       setSuccess(
-        `Resident account created for ${created.user.username}. `
-        + `Temporary password (hand over directly, shown once): ${created.temporaryPassword}`,
+        U.residentCreated
+          .replace('{user}', created.user.username)
+          .replace('{password}', created.temporaryPassword),
       );
       setPreview(null);
       await reload();
@@ -174,7 +185,7 @@ export default function UserManagementPage() {
         identityVerified: Boolean(values.identityVerified),
         verificationMethod: values.identityVerified ? values.verificationMethod : undefined,
       });
-      setSuccess('Account activated.');
+      setSuccess(U.activated);
       setActivating(null);
       await reload();
     } catch (err) {
@@ -191,13 +202,13 @@ export default function UserManagementPage() {
       const text = values.reason.trim();
       if (mode === 'reject') {
         await userService.reject(user.username, text);
-        setSuccess('Account rejected.');
+        setSuccess(U.rejected);
       } else if (mode === 'lock') {
         await userService.lock(user.username, text);
-        setSuccess('Account locked.');
+        setSuccess(U.locked);
       } else {
         await userService.cancel(user.username, text);
-        setSuccess('Account cancelled.');
+        setSuccess(U.cancelled);
       }
       setReasonAction(null);
       await reload();
@@ -211,7 +222,7 @@ export default function UserManagementPage() {
     setSuccess(null);
     try {
       await userService.unlock(user.username);
-      setSuccess('Account unlocked.');
+      setSuccess(U.unlocked);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -224,7 +235,7 @@ export default function UserManagementPage() {
     setSuccess(null);
     try {
       await userService.updateRoles(rolesEditing.user.username, rolesEditing.roles);
-      setSuccess('Roles updated.');
+      setSuccess(U.rolesUpdated);
       setRolesEditing(null);
       await reload();
     } catch (err) {
@@ -237,7 +248,7 @@ export default function UserManagementPage() {
     setSuccess(null);
     try {
       const reset = await userService.resetPassword(user.username, true);
-      setSuccess(`Temporary password for ${reset.username}: ${reset.temporaryPassword}`);
+      setSuccess(U.tempPasswordFor.replace('{user}', reset.username).replace('{password}', reset.temporaryPassword));
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -249,7 +260,7 @@ export default function UserManagementPage() {
     setSuccess(null);
     try {
       await userService.remove(user.username);
-      setSuccess(`User ${user.username} deleted.`);
+      setSuccess(U.userDeleted.replace('{user}', user.username));
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -268,7 +279,7 @@ export default function UserManagementPage() {
 
   return (
     <div>
-      <PageHeader title="Users" />
+      <PageHeader title={t.menu.users} />
       {error && <Alert
         type='error'
         showIcon
@@ -288,7 +299,7 @@ export default function UserManagementPage() {
         defaultActiveKey="accounts"
         items={[
           {
-            key: 'accounts', label: 'Accounts',
+            key: 'accounts', label: U.accountsTab,
             children: (
       <Card style={{
         marginBottom: 18
@@ -299,58 +310,58 @@ export default function UserManagementPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Filter status">
+          <Field label={U.filterStatus}>
             <AppSelect value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
-              <option value="">All statuses</option>
-              {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              <option value="">{U.allStatuses}</option>
+              {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{accountStatusLabel(s)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Filter source">
+          <Field label={U.filterSource}>
             <AppSelect value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value })}>
-              <option value="">All sources</option>
-              {ACCOUNT_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+              <option value="">{U.allSources}</option>
+              {ACCOUNT_SOURCES.map((s) => <option key={s} value={s}>{accountSourceLabel(s)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Filter username">
+          <Field label={U.filterUsername}>
             <Input value={filters.username} onChange={(e) => setFilters({ ...filters, username: e.target.value })} />
           </Field>
-          <Field label="Filter resident name">
+          <Field label={U.filterResidentName}>
             <Input value={filters.residentName} onChange={(e) => setFilters({ ...filters, residentName: e.target.value })} />
           </Field>
-          <Field label="Filter apartment number">
+          <Field label={U.filterApartmentNumber}>
             <Input value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
           </Field>
-          <Button onClick={() => void reload()} htmlType='button' type='primary'>Search users</Button>
+          <Button onClick={() => void reload()} htmlType='button' type='primary'>{U.searchUsers}</Button>
         </div>
         <ResourceTable
           columns={[
-            { key: 'username', label: 'Username' },
-            { key: 'email', label: 'Email' },
-            { key: 'name', label: 'Name' },
+            { key: 'username', label: U.username },
+            { key: 'email', label: U.email },
+            { key: 'name', label: U.name },
             {
-              key: 'roles', label: 'Roles',
+              key: 'roles', label: U.roles,
               render: (r) => (r.roles ?? []).map((role) => <Tag key={role}>{role}</Tag>),
             },
-            { key: 'residentFullName', label: 'Resident', render: (r) => r.residentFullName ?? '' },
-            { key: 'apartmentNumber', label: 'Apartment', render: (r) => r.apartmentNumber ?? '' },
-            { key: 'status', label: 'Status', render: (r) => r.status ?? '' },
-            { key: 'source', label: 'Source', render: (r) => r.source ?? '' },
-            { key: 'lockKind', label: 'Lock kind', render: (r) => r.lockKind ?? '' },
-            { key: 'lastActivatedAt', label: 'Last activated', render: (r) => r.lastActivatedAt ?? '' },
-            { key: 'lastLoginAt', label: 'Last login' },
+            { key: 'residentFullName', label: U.resident, render: (r) => r.residentFullName ?? '' },
+            { key: 'apartmentNumber', label: U.apartment, render: (r) => r.apartmentNumber ?? '' },
+            { key: 'status', label: U.status, render: (r) => (r.status ? accountStatusLabel(r.status) : '') },
+            { key: 'source', label: U.source, render: (r) => (r.source ? accountSourceLabel(r.source) : '') },
+            { key: 'lockKind', label: U.lockKind, render: (r) => r.lockKind ?? '' },
+            { key: 'lastActivatedAt', label: U.lastActivated, render: (r) => r.lastActivatedAt ?? '' },
+            { key: 'lastLoginAt', label: U.lastLogin },
           ]}
           rows={items}
           extraActions={(row) => {
             const canManagePrivileges = !row.roles?.includes('SUPER_ADMIN') || isSuperAdmin;
             const menuItems: MenuProps['items'] = [];
-            if (row.status === 'PENDING_ACTIVATION') menuItems.push({ key: 'reject', label: 'Reject account', danger: true });
-            if (row.status === 'ACTIVE') menuItems.push({ key: 'lock', label: 'Lock account', danger: true });
-            if (row.status !== 'CANCELLED') menuItems.push({ key: 'cancel', label: 'Cancel account', danger: true });
+            if (row.status === 'PENDING_ACTIVATION') menuItems.push({ key: 'reject', label: U.rejectAccount, danger: true });
+            if (row.status === 'ACTIVE') menuItems.push({ key: 'lock', label: U.lockAccount, danger: true });
+            if (row.status !== 'CANCELLED') menuItems.push({ key: 'cancel', label: U.cancelAccount, danger: true });
             if (canManagePrivileges) {
               menuItems.push(
-                { key: 'roles', label: 'Edit roles' },
-                { key: 'reset', label: 'Reset password' },
-                { key: 'delete', label: 'Delete', danger: true },
+                { key: 'roles', label: U.editRoles },
+                { key: 'reset', label: U.resetPassword },
+                { key: 'delete', label: t.common.delete, danger: true },
               );
             }
             return (
@@ -364,12 +375,12 @@ export default function UserManagementPage() {
                     htmlType='button'
                     size='small'
                     type='primary'>
-                    Activate account
+                    {U.activateAccount}
                   </Button>
                 )}
                 {row.status === 'LOCKED' && (
                   <Button onClick={() => void onUnlock(row)} htmlType='button' size='small' type='primary'>
-                    Unlock account
+                    {U.unlockAccount}
                   </Button>
                 )}
                 {menuItems.length > 0 && (
@@ -399,7 +410,7 @@ export default function UserManagementPage() {
             ),
           },
           {
-            key: 'create', label: 'Create account',
+            key: 'create', label: U.createAccountTab,
             children: (
               <>
       <Card style={{
@@ -409,24 +420,24 @@ export default function UserManagementPage() {
           level={2}
           style={{
             marginTop: 0
-          }}>Create resident account</Typography.Title>
+          }}>{U.createResidentTitle}</Typography.Title>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Resident profile">
+          <Field label={U.residentProfile}>
             <AppSelect
               value={residentAccount.residentId}
               onChange={(e) => { setResidentAccount({ ...residentAccount, residentId: Number(e.target.value) }); setPreview(null); }}
             >
               {residents.length === 0
-                ? <option value={0} disabled>No residents available</option>
+                ? <option value={0} disabled>{U.noResidents}</option>
                 : residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Resident account username">
+          <Field label={U.residentAccountUsername}>
             <Input
               value={residentAccount.username}
               onChange={(e) => setResidentAccount({ ...residentAccount, username: e.target.value })}
@@ -436,20 +447,20 @@ export default function UserManagementPage() {
             onClick={() => void onPreviewResident()}
             disabled={!residentAccount.residentId}
             htmlType='button'>
-            Preview resident
+            {U.previewResident}
           </Button>
         </div>
         {preview && (
           <div>
             <Typography.Text type='secondary'>
-              {preview.fullName} · Born {preview.dateOfBirth ?? ''} · Age: {preview.ageYears ?? ''} years ·{' '}
-              Apartment: {preview.apartmentNumber ?? ''} · Household: {preview.householdCode ?? ''} ·{' '}
-              {preview.residing ? 'Currently residing' : 'Not currently residing'} ·{' '}
-              {preview.eligible ? 'Eligible for an account' : `Not eligible: ${preview.blockedReason ?? ''}`}
+              {preview.fullName} · {U.born} {preview.dateOfBirth ?? ''} · {U.ageYears.replace('{age}', String(preview.ageYears ?? ''))} ·{' '}
+              {U.apartment}: {preview.apartmentNumber ?? ''} · {t.common.household}: {preview.householdCode ?? ''} ·{' '}
+              {preview.residing ? U.currentlyResiding : U.notResiding} ·{' '}
+              {preview.eligible ? U.eligible : U.notEligible.replace('{reason}', preview.blockedReason ?? '')}
             </Typography.Text>
             <Form onFinish={() => void onCreateResidentAccount()}>
               <Button disabled={!residentAccount.username.trim()} htmlType='submit' type='primary'>
-                Create resident account
+                {U.createResidentAccount}
               </Button>
             </Form>
           </div>
@@ -462,7 +473,7 @@ export default function UserManagementPage() {
           level={2}
           style={{
             marginTop: 0
-          }}>Create user (admin)</Typography.Title>
+          }}>{U.createUserTitle}</Typography.Title>
         <Form
           name="createUser"
           layout="vertical"
@@ -474,19 +485,19 @@ export default function UserManagementPage() {
             alignItems: 'end'
           }}
         >
-          <Form.Item label="Username" name="username" rules={[{ required: true, message: 'Username' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={U.username} name="username" rules={[{ required: true, message: U.username }]} style={{ marginBottom: 0 }}>
             <Input />
           </Form.Item>
-          <Form.Item label="Password" name="password" rules={[{ required: true, message: 'Password' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={U.password} name="password" rules={[{ required: true, message: U.password }]} style={{ marginBottom: 0 }}>
             <Input.Password />
           </Form.Item>
-          <Form.Item label="Email" name="email" rules={[{ required: true, message: 'Email' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={U.email} name="email" rules={[{ required: true, message: U.email }]} style={{ marginBottom: 0 }}>
             <Input type="email" />
           </Form.Item>
-          <Form.Item label="Name" name="name" rules={[{ required: true, message: 'Name' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={U.name} name="name" rules={[{ required: true, message: U.name }]} style={{ marginBottom: 0 }}>
             <Input />
           </Form.Item>
-          <Field label="Roles">
+          <Field label={U.roles}>
             <div style={{
               display: 'flex',
               gap: 12,
@@ -501,14 +512,14 @@ export default function UserManagementPage() {
               ))}
             </div>
           </Field>
-          <Button htmlType='submit' type='primary'>Create user</Button>
+          <Button htmlType='submit' type='primary'>{U.createUser}</Button>
         </Form>
       </Card>
               </>
             ),
           },
           {
-            key: 'email', label: 'Email',
+            key: 'email', label: U.emailTab,
             children: (
       <Card style={{
         marginBottom: 18
@@ -517,7 +528,7 @@ export default function UserManagementPage() {
           level={2}
           style={{
             marginTop: 0
-          }}>Send email</Typography.Title>
+          }}>{U.sendEmailTitle}</Typography.Title>
         <Form
           name="sendMail"
           layout="vertical"
@@ -529,19 +540,19 @@ export default function UserManagementPage() {
             alignItems: 'end'
           }}
         >
-          <Form.Item label="To" name="to" rules={[{ required: true, message: 'To' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={U.to} name="to" rules={[{ required: true, message: U.to }]} style={{ marginBottom: 0 }}>
             <Input type="email" />
           </Form.Item>
-          <Form.Item label="Subject" name="subject" rules={[{ required: true, message: 'Subject' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={U.subject} name="subject" rules={[{ required: true, message: U.subject }]} style={{ marginBottom: 0 }}>
             <Input />
           </Form.Item>
-          <Form.Item label="Body" name="text" rules={[{ required: true, message: 'Body' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={U.body} name="text" rules={[{ required: true, message: U.body }]} style={{ marginBottom: 0 }}>
             <Input />
           </Form.Item>
           <Form.Item name="isHtml" valuePropName="checked" style={{ marginBottom: 0 }}>
-            <Checkbox>HTML</Checkbox>
+            <Checkbox>{U.html}</Checkbox>
           </Form.Item>
-          <Button htmlType='submit' type='primary'>Send</Button>
+          <Button htmlType='submit' type='primary'>{U.send}</Button>
         </Form>
       </Card>
             ),
@@ -552,7 +563,7 @@ export default function UserManagementPage() {
       {activating && (
         <Modal
           open
-          title={<>Activate account — {activating.user.username}</>}
+          title={U.activateTitle.replace('{user}', activating.user.username)}
           onCancel={() => setActivating(null)}
           footer={null}
           destroyOnHidden>
@@ -574,28 +585,28 @@ export default function UserManagementPage() {
               alignItems: 'end'
             }}
           >
-            <Form.Item label="Resident profile for activation" name="residentId" rules={[{ required: true, message: 'Resident profile for activation' }]} style={{ marginBottom: 0 }}>
+            <Form.Item label={U.residentProfileForActivation} name="residentId" rules={[{ required: true, message: U.residentProfileForActivation }]} style={{ marginBottom: 0 }}>
               <Select options={[
                 ...residents.map((r) => ({ value: r.id, label: r.fullName })),
                 ...(!residents.some((r) => r.id === activating.residentId) && activating.residentId > 0
-                  ? [{ value: activating.residentId, label: `Resident #${activating.residentId}` }]
+                  ? [{ value: activating.residentId, label: U.residentFallback.replace('{id}', String(activating.residentId)) }]
                   : []),
               ]} />
             </Form.Item>
             <Form.Item name="identityVerified" valuePropName="checked" style={{ marginBottom: 0 }}>
-              <Checkbox>Identity verified directly</Checkbox>
+              <Checkbox>{U.identityVerified}</Checkbox>
             </Form.Item>
-            <Form.Item label="Verification method" name="verificationMethod" style={{ marginBottom: 0 }}>
+            <Form.Item label={U.verificationMethod} name="verificationMethod" style={{ marginBottom: 0 }}>
               <Select
                 disabled={!identityVerifiedWatched}
                 options={[
-                  { value: 'IN_PERSON', label: 'In person' },
-                  { value: 'PHONE', label: 'By phone' },
+                  { value: 'IN_PERSON', label: U.inPerson },
+                  { value: 'PHONE', label: U.byPhone },
                 ]}
               />
             </Form.Item>
-            <Button htmlType='submit' type='primary'>Confirm activation</Button>
-            <Button onClick={() => setActivating(null)} htmlType='button'>Cancel</Button>
+            <Button htmlType='submit' type='primary'>{U.confirmActivation}</Button>
+            <Button onClick={() => setActivating(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -619,15 +630,15 @@ export default function UserManagementPage() {
               alignItems: 'end'
             }}
           >
-            <Form.Item label="Account reason" name="reason" rules={[{ required: true, message: 'Account reason' }]} style={{ marginBottom: 0 }}>
+            <Form.Item label={U.accountReason} name="reason" rules={[{ required: true, message: U.accountReason }]} style={{ marginBottom: 0 }}>
               <Input maxLength={500} />
             </Form.Item>
             <Button htmlType='submit' type='primary'>
-              {reasonAction.mode === 'reject' && 'Confirm rejection'}
-              {reasonAction.mode === 'lock' && 'Confirm lock'}
-              {reasonAction.mode === 'cancel' && 'Confirm cancellation'}
+              {reasonAction.mode === 'reject' && U.confirmRejection}
+              {reasonAction.mode === 'lock' && U.confirmLock}
+              {reasonAction.mode === 'cancel' && U.confirmCancellation}
             </Button>
-            <Button onClick={() => setReasonAction(null)} htmlType='button'>Cancel</Button>
+            <Button onClick={() => setReasonAction(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -635,7 +646,7 @@ export default function UserManagementPage() {
       {rolesEditing && (
         <Modal
           open
-          title={<>Edit roles — {rolesEditing.user.username}</>}
+          title={U.editRolesTitle.replace('{user}', rolesEditing.user.username)}
           onCancel={() => setRolesEditing(null)}
           footer={null}
           destroyOnHidden>
@@ -646,7 +657,7 @@ export default function UserManagementPage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Roles">
+            <Field label={U.roles}>
               <div style={{
                 display: 'flex',
                 gap: 12,
@@ -660,13 +671,13 @@ export default function UserManagementPage() {
                     checked={rolesEditing.roles.includes(role)}
                     onChange={() => toggleEditingRole(role)}
                   >
-                    Role {role}
+                    {U.rolePrefix.replace('{role}', role)}
                   </Checkbox>
                 ))}
               </div>
             </Field>
-            <Button htmlType='submit' type='primary'>Save roles</Button>
-            <Button onClick={() => setRolesEditing(null)} htmlType='button'>Cancel</Button>
+            <Button htmlType='submit' type='primary'>{U.saveRoles}</Button>
+            <Button onClick={() => setRolesEditing(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -674,15 +685,15 @@ export default function UserManagementPage() {
       {resetTarget && (
         <Modal
           open
-          title={`Reset password — ${resetTarget.username}`}
+          title={U.resetTitle.replace('{user}', resetTarget.username)}
           onOk={() => { const u = resetTarget; setResetTarget(null); void doResetPassword(u); }}
           onCancel={() => setResetTarget(null)}
-          okText="Confirm reset password"
-          cancelText="Cancel"
+          okText={U.confirmReset}
+          cancelText={t.common.cancel}
           destroyOnHidden
         >
           <Typography.Text>
-            Confirm you verified the account owner directly before resetting the password for {resetTarget.username}?
+            {U.resetBody.replace('{user}', resetTarget.username)}
           </Typography.Text>
         </Modal>
       )}
@@ -690,15 +701,15 @@ export default function UserManagementPage() {
       {deleteTarget && (
         <Modal
           open
-          title={`Delete user — ${deleteTarget.username}`}
+          title={U.deleteTitle.replace('{user}', deleteTarget.username)}
           onOk={() => { const u = deleteTarget; setDeleteTarget(null); void doDeleteUser(u); }}
           onCancel={() => setDeleteTarget(null)}
-          okText="Confirm delete"
+          okText={U.confirmDelete}
           okType="danger"
-          cancelText="Cancel"
+          cancelText={t.common.cancel}
           destroyOnHidden
         >
-          <Typography.Text>Delete user {deleteTarget.username}? This cannot be undone.</Typography.Text>
+          <Typography.Text>{U.deleteBody.replace('{user}', deleteTarget.username)}</Typography.Text>
         </Modal>
       )}
 

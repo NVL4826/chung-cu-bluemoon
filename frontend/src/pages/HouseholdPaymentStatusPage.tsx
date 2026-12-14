@@ -177,7 +177,7 @@ export default function HouseholdPaymentStatusPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Household">
+          <Field label={t.common.household}>
             <Input
               placeholder="101 or Nguyen Van A"
               value={keyword}

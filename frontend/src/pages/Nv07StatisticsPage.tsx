@@ -389,13 +389,13 @@ export default function Nv07StatisticsPage() {
           </Field>
           <Field label={t.pages.nv07.overdueHousehold}>
             <AppSelect value={overdueForm.householdId} onChange={(e) => setOverdueForm({ ...overdueForm, householdId: Number(e.target.value) })}>
-              <option value={0}>All households</option>
+              <option value={0}>{t.pages.nv07.allHouseholds}</option>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
           <Field label={t.pages.nv07.overdueFeeType}>
             <AppSelect value={overdueForm.feeTypeId} onChange={(e) => setOverdueForm({ ...overdueForm, feeTypeId: Number(e.target.value) })}>
-              <option value={0}>All fee types</option>
+              <option value={0}>{t.pages.nv07.allFeeTypes}</option>
               {feeTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </AppSelect>
           </Field>

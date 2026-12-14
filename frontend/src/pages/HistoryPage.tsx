@@ -6,6 +6,7 @@ import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Input, Typography } from 'antd';
 
 const ENTITY_LINKS: Record<string, string> = {
@@ -33,6 +34,8 @@ export function entityHistoryLink(entityType: string): string | null {
 }
 
 export default function HistoryPage() {
+  const { t } = useLocale();
+  const H = t.pages.history;
   const [items, setItems] = useState<HistoryRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -86,7 +89,7 @@ export default function HistoryPage() {
 
   return (
     <div>
-      <PageHeader title="History" />
+      <PageHeader title={t.menu.history} />
       {error && <Alert
         type='error'
         showIcon
@@ -103,26 +106,26 @@ export default function HistoryPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Entity type filter">
-            <Input placeholder="Entity type (e.g. Household)" value={entityType}
+          <Field label={H.entityTypeFilter}>
+            <Input placeholder={H.entityTypePlaceholder} value={entityType}
               onChange={(e) => { setEntityType(e.target.value); setPage(0); }} />
           </Field>
-          <Field label="Action type filter">
-            <Input placeholder="Action type (CREATE/UPDATE/DELETE)" value={actionType}
+          <Field label={H.actionTypeFilter}>
+            <Input placeholder={H.actionTypePlaceholder} value={actionType}
               onChange={(e) => { setActionType(e.target.value); setPage(0); }} />
           </Field>
-          <Field label="Page size">
+          <Field label={H.pageSize}>
             <AppSelect value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}>
               <option value={5}>5</option>
               <option value={10}>10</option>
               <option value={20}>20</option>
             </AppSelect>
           </Field>
-          <Button onClick={() => void load(0, pageSize)} htmlType='button' type='primary'>Filter</Button>
+          <Button onClick={() => void load(0, pageSize)} htmlType='button' type='primary'>{H.filter}</Button>
           <Button
             onClick={() => { setEntityType(''); setActionType(''); setPage(0); }}
             htmlType='button'>
-            Clear
+            {H.clear}
           </Button>
         </div>
       </Card>
@@ -132,12 +135,12 @@ export default function HistoryPage() {
         <ResourceTable
           pagination={false}
           columns={[
-            { key: 'entityType', label: 'Entity' },
-            { key: 'entityId', label: 'Entity ID' },
-            { key: 'actionType', label: 'Action' },
-            { key: 'timestamp', label: 'Timestamp' },
-            { key: 'performedBy', label: 'Performed by', render: (r) => r.performedBy ?? '' },
-            { key: 'details', label: 'Details', render: (r) => r.details ?? '' },
+            { key: 'entityType', label: H.entity },
+            { key: 'entityId', label: H.entityId },
+            { key: 'actionType', label: H.action },
+            { key: 'timestamp', label: H.timestamp },
+            { key: 'performedBy', label: H.performedBy, render: (r) => r.performedBy ?? '' },
+            { key: 'details', label: H.details, render: (r) => r.details ?? '' },
           ]}
           rows={items}
           extraActions={(row) => {
@@ -145,11 +148,11 @@ export default function HistoryPage() {
             return (
               <>
                 <Button onClick={() => void onViewEntityHistory(row)} htmlType='button' size='small'>
-                  View entity history
+                  {H.viewEntityHistory}
                 </Button>
                 {link && (
                   <Button href={link} size='small'>
-                    Open {row.entityType}
+                    {H.openEntity.replace('{entity}', row.entityType)}
                   </Button>
                 )}
               </>
@@ -167,14 +170,14 @@ export default function HistoryPage() {
               disabled={page <= 0}
               onClick={() => setPage((current) => Math.max(0, current - 1))}
               htmlType='button'>
-              Previous page
+              {H.previousPage}
             </Button>
-            <span>Page {page + 1} of {totalPages} ({total} records)</span>
+            <span>{H.pageOf.replace('{page}', String(page + 1)).replace('{totalPages}', String(totalPages)).replace('{total}', String(total))}</span>
             <Button
               disabled={page + 1 >= totalPages}
               onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
               htmlType='button'>
-              Next page
+              {H.nextPage}
             </Button>
           </div>
         )}
@@ -187,13 +190,13 @@ export default function HistoryPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>History of {entityTitle}</Typography.Title>
+            }}>{H.historyOf.replace('{title}', entityTitle)}</Typography.Title>
           <ResourceTable
             columns={[
-              { key: 'actionType', label: 'Action' },
-              { key: 'timestamp', label: 'Timestamp' },
-              { key: 'performedBy', label: 'Performed by', render: (r) => r.performedBy ?? '' },
-              { key: 'details', label: 'Details', render: (r) => r.details ?? '' },
+              { key: 'actionType', label: H.action },
+              { key: 'timestamp', label: H.timestamp },
+              { key: 'performedBy', label: H.performedBy, render: (r) => r.performedBy ?? '' },
+              { key: 'details', label: H.details, render: (r) => r.details ?? '' },
             ]}
             rows={entityHistory}
           />
