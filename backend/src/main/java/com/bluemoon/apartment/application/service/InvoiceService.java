@@ -176,7 +176,18 @@ public class InvoiceService {
         if (!households.existsById(householdId)) {
             throw new EntityNotFoundException("Household not found with id: " + householdId);
         }
-        return invoices.findAllByHouseholdId(householdId).stream().map(this::toResponse).toList();
+        boolean admin = accountScope.isAdmin();
+        return invoices.findAllByHouseholdId(householdId).stream()
+                .filter(i -> admin || i.getStatus() != InvoiceStatus.CANCELLED)
+                .map(this::toResponse).toList();
+    }
+
+    /** UC040 luồng 2a: hộ chưa chọn hóa đơn vẫn xem được Khoản chưa lập hóa đơn + Đóng góp của hộ mình. */
+    @Transactional(readOnly = true)
+    public com.bluemoon.apartment.api.response.InvoiceHouseholdOverviewResponse myOverview() {
+        Household household = accountScope.requireHousehold();
+        return new com.bluemoon.apartment.api.response.InvoiceHouseholdOverviewResponse(
+                unpaidNotInvoicedItems(household.getId()), householdDonationViews(household.getId()));
     }
 
     /** UC040: danh sách hoá đơn có lọc kỳ/đợt/hộ/trạng thái, mới nhất trước. */
@@ -191,7 +202,9 @@ public class InvoiceService {
             scopedHousehold = own.getId();
         }
         final Integer filterHousehold = scopedHousehold;
+        boolean admin = accountScope.isAdmin();
         return invoices.findAll().stream()
+                .filter(i -> admin || i.getStatus() != InvoiceStatus.CANCELLED)
                 .filter(i -> feeBatchId == null || i.getFeeBatch().getId().equals(feeBatchId))
                 .filter(i -> filterHousehold == null || i.getHousehold().getId().equals(filterHousehold))
                 .filter(i -> status == null || i.getStatus() == status)

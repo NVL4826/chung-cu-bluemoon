@@ -99,3 +99,54 @@ export function formatDateDmy(value: string | null | undefined, locale?: string)
   if (!match) return value;
   return locale === 'en' ? value.slice(0, 10) : `${match[3]}/${match[2]}/${match[1]}`;
 }
+
+const DIGITS_VI = ['', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+
+/** Đọc một nhóm ba chữ số (0-999), `full` = nhóm có trăm bắt buộc đọc "không trăm" khi trăm=0. */
+function readGroup(group: number, full: boolean): string {
+  const hundreds = Math.floor(group / 100);
+  const tens = Math.floor((group % 100) / 10);
+  const ones = group % 10;
+  const parts: string[] = [];
+  if (hundreds > 0) {
+    parts.push(`${DIGITS_VI[hundreds]} trăm`);
+  } else if (full && (tens > 0 || ones > 0)) {
+    parts.push('không trăm');
+  }
+  if (tens === 0) {
+    if (ones > 0 && (hundreds > 0 || full)) parts.push('linh');
+  } else if (tens === 1) {
+    parts.push('mười');
+  } else {
+    parts.push(`${DIGITS_VI[tens]} mươi`);
+  }
+  if (ones > 0) {
+    if (ones === 1 && tens > 1) parts.push('mốt');
+    else if (ones === 5 && tens >= 1) parts.push('lăm');
+    else parts.push(DIGITS_VI[ones]);
+  }
+  return parts.join(' ');
+}
+
+/** Đọc số tiền VND thành chữ tiếng Việt, ví dụ 1234567 -> "Một triệu hai trăm ba mươi bốn nghìn năm trăm sáu mươi bảy đồng". */
+export function amountInWordsVnd(amount: number): string {
+  const value = Math.round(Math.abs(amount));
+  if (value === 0) return 'Không đồng';
+  const scales = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ'];
+  const groups: number[] = [];
+  let rest = value;
+  while (rest > 0) {
+    groups.push(rest % 1000);
+    rest = Math.floor(rest / 1000);
+  }
+  const parts: string[] = [];
+  for (let i = groups.length - 1; i >= 0; i -= 1) {
+    const group = groups[i];
+    if (group === 0) continue;
+    const full = i < groups.length - 1;
+    const text = readGroup(group, full);
+    parts.push(scales[i] ? `${text} ${scales[i]}` : text);
+  }
+  const sentence = parts.join(' ');
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)} đồng`;
+}

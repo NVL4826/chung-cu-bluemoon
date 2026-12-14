@@ -95,6 +95,10 @@ public class QrPaymentService {
      * hành vi cũ (toàn bộ khoản chưa nộp). Mã giao dịch cổng được lưu ngay khi tạo.
      */
     public QrTransactionResponse createForInvoice(Integer invoiceId, List<Integer> feeCollectionIds) {
+        // UC042: cư dân của hộ tự tạo QR; Ban quản trị không thanh toán thay hộ.
+        if (accountScope.isAdmin()) {
+            throw new InvalidRequestException("Only the household resident can create a QR payment");
+        }
         Invoice invoice = invoices.findById(invoiceId)
                 .orElseThrow(() -> new EntityNotFoundException("Invoice not found with id: " + invoiceId));
         accountScope.requireHouseholdAccess(invoice.getHousehold().getId());
@@ -141,6 +145,9 @@ public class QrPaymentService {
     }
 
     public QrTransactionResponse createForDonation(Integer donationId) {
+        if (accountScope.isAdmin()) {
+            throw new InvalidRequestException("Only the household resident can create a QR payment");
+        }
         Donation donation = donations.findById(donationId)
                 .orElseThrow(() -> new EntityNotFoundException("Donation not found with id: " + donationId));
         accountScope.requireHouseholdAccess(donation.getHousehold().getId());
@@ -303,16 +310,33 @@ public class QrPaymentService {
         }
     }
 
+    /** UC042: cư dân/admin xem trạng thái giao dịch QR (kiểm tra kết quả sau khi quét). */
+    @Transactional(readOnly = true)
+    public QrTransactionResponse getById(Integer id) {
+        QrTransaction qr = load(id);
+        Integer householdId = qr.getInvoice() != null
+                ? qr.getInvoice().getHousehold().getId()
+                : qr.getDonation() == null ? null : qr.getDonation().getHousehold().getId();
+        if (householdId != null) {
+            accountScope.requireHouseholdAccess(householdId);
+        }
+        return toResponse(qr);
+    }
+
     private QrTransaction load(Integer id) {
         return qrTransactions.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("QR transaction not found with id: " + id));
     }
 
     private QrTransactionResponse toResponse(QrTransaction qr) {
+        String payload = qr.getStatus() == QrTransactionStatus.PENDING
+                ? "BLUEMOON|QR|TX:" + qr.getGatewayTxCode() + "|AMOUNT:" + qr.getAmountVnd()
+                        + "|EXP:" + qr.getExpiresAt()
+                : null;
         return new QrTransactionResponse(qr.getId(),
                 qr.getInvoice() == null ? null : qr.getInvoice().getId(),
                 qr.getDonation() == null ? null : qr.getDonation().getId(),
                 qr.getAmountVnd(), qr.getStatus(), qr.getExpiresAt(), qr.getGatewayTxCode(),
-                qr.getPaymentRecord() == null ? null : qr.getPaymentRecord().getId(), qr.getCreatedAt());
+                qr.getPaymentRecord() == null ? null : qr.getPaymentRecord().getId(), qr.getCreatedAt(), payload);
     }
 }

@@ -68,6 +68,12 @@ public class InvoiceController {
                 invoices.listCandidates(feeBatchId, apartmentNumber, headName)));
     }
 
+    /** UC040 luồng 2a: Khoản chưa lập hoá đơn + Đóng góp của chính hộ (cư dân, chưa chọn hoá đơn). */
+    @GetMapping("/my-overview")
+    public ResponseEntity<ApiResponse<com.bluemoon.apartment.api.response.InvoiceHouseholdOverviewResponse>> myOverview() {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Household overview retrieved successfully", invoices.myOverview()));
+    }
+
     @GetMapping("/household/{householdId}")
     public ResponseEntity<ApiResponse<List<InvoiceResponse>>> listByHousehold(@PathVariable Integer householdId) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Invoices retrieved successfully",

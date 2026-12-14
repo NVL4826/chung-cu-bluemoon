@@ -28,6 +28,7 @@ export const paymentService = {
     unwrap<PaymentRecord>(api.post('/payments/cash', data)),
   cancelPayment: (id: number, data: CancelPaymentRequest) =>
     unwrap<PaymentRecord>(api.post(`/payments/${id}/cancel`, data)),
+  getQr: (id: number) => unwrap<QrTransaction>(api.get(`/qr/${id}`)),
   createQrForInvoice: (invoiceId: number, feeCollectionIds?: number[]) =>
     unwrap<QrTransaction>(api.post(`/qr/invoice/${invoiceId}`, { feeCollectionIds })),
   createQrForDonation: (donationId: number) =>

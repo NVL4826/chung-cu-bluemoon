@@ -16,7 +16,7 @@ vi.mock('../services/feeBatch.service', () => ({
 
 vi.mock('../services/invoice.service', () => ({
   invoiceService: {
-    list: vi.fn(), getById: vi.fn(), create: vi.fn(), cancel: vi.fn(), candidates: vi.fn(),
+    list: vi.fn(), getById: vi.fn(), create: vi.fn(), cancel: vi.fn(), candidates: vi.fn(), myOverview: vi.fn(),
   },
 }));
 
@@ -77,6 +77,7 @@ describe('Resident billing pages (USER)', () => {
     vi.clearAllMocks();
     asResident();
     vi.mocked(invoiceService.list).mockResolvedValue([invoice] as never);
+    vi.mocked(invoiceService.myOverview).mockResolvedValue({ unpaidNotInvoicedItems: [], householdDonations: [] } as never);
     vi.mocked(invoiceService.getById).mockResolvedValue(invoice as never);
     vi.mocked(vehicleFeeService.listAll).mockResolvedValue([vehicleFee] as never);
     vi.mocked(vehicleService.searchMine).mockResolvedValue([
@@ -111,7 +112,7 @@ describe('Resident billing pages (USER)', () => {
     await user.click(await screen.findByRole('tab', { name: 'Fee items' }));
     expect(await screen.findByRole('button', { name: 'Create QR payment' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record cash payment' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Danger zone' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Cancel invoice' })).toBeNull();
   });
 
   it('vehicle fees: resident sees own vehicle fees read-only by license plate', async () => {

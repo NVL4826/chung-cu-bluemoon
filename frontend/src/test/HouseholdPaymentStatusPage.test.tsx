@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { pickByLabel } from './selectHelper';
 import userEvent from '@testing-library/user-event';
 import HouseholdPaymentStatusPage from '../pages/HouseholdPaymentStatusPage';
 import { feeBatchService, householdPaymentStatusService } from '../services/paymentStatus.service';
@@ -76,8 +77,10 @@ describe('HouseholdPaymentStatusPage (UC045)', () => {
   });
 
   it('shows the household payment-status table for the selected batch', async () => {
+    const user = userEvent.setup();
     render(<HouseholdPaymentStatusPage />);
 
+    await pickByLabel(user, 'Fee batch', 'Dot 12/2026 · 12/2026 · Issued');
     expect(await screen.findByText('Nguyen Van A')).toBeInTheDocument();
     expect(screen.getByText('Tran Thi B')).toBeInTheDocument();
     expect(screen.getByText('150.000 ₫')).toBeInTheDocument();
@@ -87,10 +90,11 @@ describe('HouseholdPaymentStatusPage (UC045)', () => {
   });
 
   it('shows replaced label, unfinished QR and cancelled history in household detail', async () => {
+    const user = userEvent.setup();
     render(<HouseholdPaymentStatusPage />);
 
-    await screen.findByText('Nguyen Van A');
-    await userEvent.click(screen.getAllByRole('button', { name: 'View' })[0]);
+    await pickByLabel(user, 'Fee batch', 'Dot 12/2026 · 12/2026 · Issued');
+    await user.click((await screen.findAllByRole('button', { name: 'View' }))[0]);
 
     expect(await screen.findByText(/admin-moi/)).toBeInTheDocument();
     expect(screen.getByText('Replaced')).toBeInTheDocument();

@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import InvoicePage from '../pages/InvoicePage';
 import { feeBatchService } from '../services/feeBatch.service';
 import { invoiceService } from '../services/invoice.service';
 import { paymentService } from '../services/payment.service';
 import { householdService } from '../services/household.service';
+import { feeCollectionService } from '../services/fee.service';
+import { AuthProvider } from '../context/AuthContext';
+import { TOKEN_KEY } from '../services/api';
 
 vi.mock('../services/feeBatch.service', () => ({
   feeBatchService: { list: vi.fn(), getById: vi.fn() },
@@ -13,13 +16,17 @@ vi.mock('../services/feeBatch.service', () => ({
 
 vi.mock('../services/invoice.service', () => ({
   invoiceService: {
-    list: vi.fn(), getById: vi.fn(), create: vi.fn(), cancel: vi.fn(), candidates: vi.fn(),
+    list: vi.fn(), getById: vi.fn(), create: vi.fn(), cancel: vi.fn(), candidates: vi.fn(), myOverview: vi.fn(),
   },
+}));
+
+vi.mock('../services/fee.service', () => ({
+  feeCollectionService: { listByHousehold: vi.fn() },
 }));
 
 vi.mock('../services/payment.service', () => ({
   paymentService: {
-    recordCash: vi.fn(), cancelPayment: vi.fn(),
+    recordCash: vi.fn(), cancelPayment: vi.fn(), getQr: vi.fn(),
     createQrForInvoice: vi.fn(), createQrForDonation: vi.fn(), confirmQr: vi.fn(),
     expireQr: vi.fn(), resolveQr: vi.fn(), confirmQrRefund: vi.fn(),
   },
@@ -81,14 +88,27 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     ] as never);
     vi.mocked(paymentService.recordCash).mockResolvedValue({} as never);
     vi.mocked(paymentService.cancelPayment).mockResolvedValue({} as never);
+    vi.mocked(invoiceService.myOverview).mockResolvedValue({
+      unpaidNotInvoicedItems: [], householdDonations: [],
+    } as never);
+    vi.mocked(feeCollectionService.listByHousehold).mockResolvedValue([
+      { id: 11, feeBatchId: 1, feeTypeId: 1, feeTypeName: 'Phi dien tich', amount: 100000, isPaid: false, basisDescription: '80 m² × 1.250 ₫/m²/kỳ = 100.000 ₫', dueDate: '2026-12-20' },
+      { id: 12, feeBatchId: 1, feeTypeId: 2, feeTypeName: 'Phi xe', amount: 150000, isPaid: false, basisDescription: 'Xe 29A-11111: 150.000 ₫', dueDate: '2026-12-20' },
+    ] as never);
     vi.mocked(paymentService.createQrForInvoice).mockResolvedValue({
-      id: 90, invoiceId: 5, amountVnd: 100000, status: 'PENDING',
+      id: 90, invoiceId: 5, amountVnd: 250000, status: 'PENDING',
       gatewayTxCode: 'QR-NEW', expiresAt: '2026-12-14T10:10:00', createdAt: '2026-12-14T10:00:00',
+      qrPayload: 'BLUEMOON|QR|TX:QR-NEW|AMOUNT:250000',
     });
     vi.mocked(paymentService.createQrForDonation).mockResolvedValue({
       id: 91, donationId: 41, amountVnd: 200000, status: 'PENDING',
       gatewayTxCode: 'QR-DON-NEW', expiresAt: '2026-12-14T10:10:00', createdAt: '2026-12-14T10:00:00',
+      qrPayload: 'BLUEMOON|QR|TX:QR-DON-NEW|AMOUNT:200000',
     });
+    vi.mocked(paymentService.getQr).mockResolvedValue({
+      id: 90, invoiceId: 5, amountVnd: 250000, status: 'NEEDS_PROCESSING',
+      gatewayTxCode: 'QR-NEW', expiresAt: '2026-12-14T10:10:00', createdAt: '2026-12-14T10:00:00',
+    } as never);
     vi.mocked(paymentService.confirmQr).mockResolvedValue({
       id: 90, invoiceId: 5, amountVnd: 100000, status: 'NEEDS_PROCESSING',
       gatewayTxCode: 'QR-NEW', expiresAt: '2026-12-14T10:10:00', createdAt: '2026-12-14T10:00:00',
@@ -112,6 +132,8 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     expect(createButtons[0]).not.toBeDisabled();
     expect(createButtons[1]).toBeDisabled();
     await user.click(createButtons[0]);
+    expect(await screen.findByText(/Preview invoice/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Confirm creating invoice' }));
 
     await waitFor(() => expect(invoiceService.create).toHaveBeenCalledWith({
       feeBatchId: 1, householdId: 7, batchVersion: 2,
@@ -128,56 +150,45 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     const second = await screen.findByLabelText('Select Phi xe item');
     await user.click(second);
     await user.click(screen.getByRole('button', { name: 'Record cash payment' }));
+    expect((await screen.findAllByText(/Confirm cash received/)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Confirm cash received' }));
 
     await waitFor(() => expect(paymentService.recordCash).toHaveBeenCalledWith({
       invoiceId: 5, feeCollectionIds: [11],
     }));
   });
 
-  it('creates a QR for selected items and confirms it through the logged-in flow', async () => {
+  it('resident creates a QR and sees a scannable code with no manual confirm controls', async () => {
     const user = userEvent.setup();
-    render(<InvoicePage />);
-
+    const payload = btoa(JSON.stringify({ roles: ['USER'] })).replace(/=+$/g, '');
+    localStorage.clear();
+    localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);
+    localStorage.setItem('auth_username', 'cu.dan');
+    render(<AuthProvider><InvoicePage /></AuthProvider>);
     await user.click(await screen.findByRole('button', { name: 'View' }));
     await user.click(screen.getByRole('tab', { name: /Fee items/ }));
     await user.click(await screen.findByRole('button', { name: 'Create QR payment' }));
-    // Tạo QR xong tự chuyển sang tab Payment / QR nên thấy mã QR ngay.
-    expect(await screen.findByText('QR-NEW')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Confirm creating QR payment' }));
     expect(paymentService.createQrForInvoice).toHaveBeenCalledWith(5, [11, 12]);
+    // Cư dân thấy mã QR để quét + hướng dẫn, không thấy mã cổng/không xác nhận tay.
+    expect(await screen.findByText(/Scan this QR code/)).toBeTruthy();
+    expect(screen.queryByText('QR-NEW')).toBeNull();
+    expect(screen.queryByLabelText('Gateway payment succeeded')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirm QR payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resolve as applied' })).toBeNull();
 
-    await user.click(screen.getByLabelText('Gateway payment succeeded'));
-    await user.click(screen.getByRole('button', { name: 'Confirm QR payment' }));
-    await waitFor(() => expect(paymentService.confirmQr).toHaveBeenCalledWith(
-      90,
-      expect.objectContaining({ gatewaySuccess: true, gatewayTxCode: 'QR-NEW' }),
-    ));
-    expect(JSON.stringify(vi.mocked(paymentService.confirmQr).mock.calls)).not.toContain('Callback-Token');
-
-    await user.click(await screen.findByRole('button', { name: 'Resolve as applied' }));
-    await waitFor(() => expect(paymentService.resolveQr).toHaveBeenCalledWith(90, 'APPLY'));
+    await user.click(screen.getByRole('button', { name: 'Check payment result' }));
+    expect(await screen.findByText(/needs handling outside the system/i)).toBeTruthy();
+    expect(paymentService.resolveQr).not.toHaveBeenCalled();
   });
 
-  it('sends a NEEDS_PROCESSING QR to refund and confirms the external refund', async () => {
-    const user = userEvent.setup();
+  it('admin sees no create-QR button on invoice items', async () => {
     render(<InvoicePage />);
-
+    const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'View' }));
     await user.click(screen.getByRole('tab', { name: /Fee items/ }));
-    await user.click(await screen.findByRole('button', { name: 'Create QR payment' }));
-    await screen.findByText('QR-NEW');
-    await user.click(screen.getByLabelText('Gateway payment succeeded'));
-    await user.click(screen.getByRole('button', { name: 'Confirm QR payment' }));
-
-    await user.click(await screen.findByRole('button', { name: 'Resolve as refund' }));
-    expect(paymentService.resolveQr).toHaveBeenCalledWith(90, 'REFUND');
-
-    await user.type(await screen.findByLabelText('QR refund transaction code'), 'REF-QR-1');
-    await user.click(screen.getByLabelText('Refund confirmed externally'));
-    await user.click(screen.getByRole('button', { name: 'Confirm refund' }));
-
-    await waitFor(() => expect(paymentService.confirmQrRefund).toHaveBeenCalledWith(90, {
-      refundTxCode: 'REF-QR-1', confirmedExternally: true,
-    }));
+    expect(await screen.findByRole('button', { name: 'Record cash payment' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create QR payment' })).toBeNull();
   });
 
   it('cancels a QR payment only with refund code and external confirmation', async () => {
@@ -186,7 +197,7 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
     // UX-4: thanh toán đã ghi nằm ở tab Payment / QR.
-    await user.click(screen.getByRole('tab', { name: /Payment \/ QR/ }));
+    await user.click(screen.getByRole('tab', { name: 'Payment' }));
     await user.click(await screen.findByRole('button', { name: 'Cancel payment' }));
     await user.type(screen.getByLabelText('Cancel payment reason'), 'Wrong amount');
     await user.type(screen.getByLabelText('Refund transaction code'), 'REF-1');
@@ -203,27 +214,33 @@ describe('InvoicePage (FE-2, UC039-042)', () => {
     render(<InvoicePage />);
 
     await user.click(await screen.findByRole('button', { name: 'View' }));
-    // UX-4: huỷ hoá đơn nằm ở danger zone cuối các tab chi tiết.
-    await user.click(screen.getByRole('tab', { name: /Danger zone/ }));
+    await user.click(screen.getByRole('tab', { name: 'Cancel invoice' }));
     const reason = await screen.findByLabelText('Cancel invoice reason');
     expect(reason).toHaveAttribute('maxlength', '500');
     await user.type(reason, 'Wrong household');
     await user.click(screen.getByRole('button', { name: 'Cancel invoice' }));
+    const dialogs = await screen.findAllByRole('dialog');
+    const confirmDialog = dialogs[dialogs.length - 1];
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel invoice' }));
 
     await waitFor(() => expect(invoiceService.cancel).toHaveBeenCalledWith(5, {
       reason: 'Wrong household', version: 4,
     }));
   });
 
-  it('creates a QR for a registered household donation from the detail', async () => {
+  it('resident creates a QR for a registered household donation from the detail', async () => {
     const user = userEvent.setup();
-    render(<InvoicePage />);
-
+    const payload = btoa(JSON.stringify({ roles: ['USER'] })).replace(/=+$/g, '');
+    localStorage.clear();
+    localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);
+    localStorage.setItem('auth_username', 'cu.dan');
+    render(<AuthProvider><InvoicePage /></AuthProvider>);
     await user.click(await screen.findByRole('button', { name: 'View' }));
     await user.click(screen.getByRole('tab', { name: /Donations/ }));
     await user.click(await screen.findByRole('button', { name: 'Create donation QR' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm creating QR payment' }));
 
     await waitFor(() => expect(paymentService.createQrForDonation).toHaveBeenCalledWith(41));
-    expect(await screen.findByText('QR-DON-NEW')).toBeTruthy();
+    expect(await screen.findByText(/Scan this QR code/)).toBeTruthy();
   });
 });

@@ -25,5 +25,6 @@ public record FeeCollectionResponse(
         LocalDate dueDate,
         String snapshotApartmentNumber,
         String snapshotHeadName,
-        String basisDescription) {
+        String basisDescription,
+        String feeBatchName) {
 }

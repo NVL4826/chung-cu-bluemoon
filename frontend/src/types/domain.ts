@@ -510,6 +510,7 @@ export interface FeeCollection {
   snapshotApartmentNumber?: string;
   snapshotHeadName?: string;
   basisDescription?: string | null;
+  feeBatchName?: string | null;
 }
 
 export type FeeBatchStatus = 'DRAFT' | 'ISSUED' | 'CLOSED' | 'DRAFT_CANCELLED';
@@ -617,6 +618,11 @@ export type InvoiceStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
 
 export type InvoiceCandidateCapability = 'NO_INVOICE' | 'ONLY_CANCELLED' | 'HAS_ACTIVE_INVOICE';
 
+export interface InvoiceHouseholdOverview {
+  unpaidNotInvoicedItems: FeeCollection[];
+  householdDonations: HouseholdDonationView[];
+}
+
 export interface InvoiceCandidate {
   householdId: number;
   snapshotApartmentNumber?: string;
@@ -660,6 +666,7 @@ export interface QrTransaction {
   gatewayTxCode?: string | null;
   paymentRecordId?: number | null;
   createdAt?: string;
+  qrPayload?: string | null;
 }
 
 /** UC040 chi tiết: một Khoản đóng góp của hộ kèm giao dịch QR gần nhất. */
@@ -766,6 +773,7 @@ export interface HouseholdPaymentItem {
 }
 
 export interface CancelledPaymentHistory {
+  amountVnd?: number;
   paymentId: number;
   feeCollectionId: number;
   feeTypeName: string;

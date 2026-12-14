@@ -1,5 +1,5 @@
 import api, { unwrap } from './api';
-import type { Invoice, InvoiceCandidate, InvoiceStatus } from '../types/domain';
+import type { Invoice, InvoiceCandidate, InvoiceHouseholdOverview, InvoiceStatus } from '../types/domain';
 
 export interface CreateInvoiceRequest {
   feeBatchId: number;
@@ -21,6 +21,7 @@ export const invoiceService = {
     unwrap<Invoice>(api.post(`/invoices/${id}/cancel`, data)),
   candidates: (feeBatchId: number, params?: { apartmentNumber?: string; headName?: string }) =>
     unwrap<InvoiceCandidate[]>(api.get(`/invoices/fee-batch/${feeBatchId}/candidates`, { params })),
+  myOverview: () => unwrap<InvoiceHouseholdOverview>(api.get('/invoices/my-overview')),
   listByHousehold: (householdId: number) =>
     unwrap<Invoice[]>(api.get(`/invoices/household/${householdId}`)),
 };

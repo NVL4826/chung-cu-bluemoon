@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HouseholdPaymentStatusPage from '../pages/HouseholdPaymentStatusPage';
+import { pickByLabel } from './selectHelper';
 import { feeBatchService, householdPaymentStatusService } from '../services/paymentStatus.service';
 
 vi.mock('../services/paymentStatus.service', () => ({
@@ -25,14 +26,16 @@ describe('HouseholdPaymentStatusPage overdue cutoff (UC059)', () => {
     } as never);
   });
 
-  it('blocks overdue scope without a cutoff date and does not call the API', async () => {
+  it('blocks loading counts without a cutoff date and does not call the API', async () => {
     const user = userEvent.setup();
     render(<HouseholdPaymentStatusPage />);
 
-    // UX-5 (Mẫu D): đếm hộ theo ngày chốt ở tab Household counts.
-    await user.click(screen.getByRole('tab', { name: /Household counts/ }));
-    const overdueToggle = await screen.findByLabelText(/Judge overdue as at cutoff date/);
-    await user.click(overdueToggle);
+    await pickByLabel(user, 'Fee batch', 'Dot 12/2026 · 12/2026 · Issued');
+    await user.click(screen.getByRole('tab', { name: /Paid\/unpaid household counts/ }));
+    const cutoff = await screen.findByLabelText(/Cutoff date/);
+    const clearButton = cutoff.closest('.ant-picker')?.querySelector('.ant-picker-clear');
+    if (clearButton) fireEvent.click(clearButton);
+    else { fireEvent.change(cutoff, { target: { value: '' } }); fireEvent.blur(cutoff); }
     await user.click(screen.getByRole('button', { name: 'Load household counts' }));
 
     expect(await screen.findByText('Cutoff date is required for the overdue scope')).toBeTruthy();
@@ -43,13 +46,14 @@ describe('HouseholdPaymentStatusPage overdue cutoff (UC059)', () => {
     const user = userEvent.setup();
     render(<HouseholdPaymentStatusPage />);
 
-    await user.click(screen.getByRole('tab', { name: /Household counts/ }));
+    await pickByLabel(user, 'Fee batch', 'Dot 12/2026 · 12/2026 · Issued');
+    await user.click(screen.getByRole('tab', { name: /Paid\/unpaid household counts/ }));
     const cutoff = await screen.findByLabelText(/Cutoff date/);
-    // Ô ngày chốt là DatePicker hiển thị MM/DD/YYYY.
+    await user.clear(cutoff);
     await user.type(cutoff, '12/14/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Load household counts' }));
 
-    expect(await screen.findByText(/unpaid overdue 1/)).toBeTruthy();
+    expect(await screen.findByText('unpaid overdue')).toBeTruthy();
     expect(householdPaymentStatusService.householdCounts).toHaveBeenCalledWith(1, '2026-12-14');
   });
 });

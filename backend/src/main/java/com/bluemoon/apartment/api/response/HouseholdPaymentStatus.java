@@ -53,7 +53,8 @@ public final class HouseholdPaymentStatus {
     /** Một ghi nhận nộp đã huỷ bao phủ Khoản thu (lịch sử chỉ hiển thị ở UC045 trong phạm vi đợt thu). */
     public record CancelledPayment(Integer paymentId, Integer feeCollectionId, String feeTypeName,
                                    String method, LocalDateTime recordedAt,
-                                   String cancelReason, String cancelledBy, LocalDateTime cancelledAt) {
+                                   String cancelReason, String cancelledBy, LocalDateTime cancelledAt,
+                                   Long amountVnd) {
     }
 
     /** Chi tiết hộ trong đợt: từng Khoản thu kèm ghi nhận hiệu lực gần nhất, giao dịch QR chưa chốt và lịch sử ghi nhận đã huỷ. */

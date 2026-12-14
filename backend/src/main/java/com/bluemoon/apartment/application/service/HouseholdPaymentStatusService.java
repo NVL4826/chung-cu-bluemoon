@@ -203,7 +203,8 @@ public class HouseholdPaymentStatusService {
                                 i.getPayment().getId(), c.getId(), c.getFeeType().getName(),
                                 i.getPayment().getMethod() == null ? null : i.getPayment().getMethod().name(),
                                 i.getPayment().getRecordedAt(), i.getPayment().getCancelReason(),
-                                i.getPayment().getCancelledBy(), i.getPayment().getCancelledAt())))
+                                i.getPayment().getCancelledBy(), i.getPayment().getCancelledAt(),
+                                i.getPayment().getAmountVnd() == null ? 0L : i.getPayment().getAmountVnd().longValue())))
                 .sorted(Comparator.comparing(HouseholdPaymentStatus.CancelledPayment::cancelledAt,
                                 Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(HouseholdPaymentStatus.CancelledPayment::paymentId,
