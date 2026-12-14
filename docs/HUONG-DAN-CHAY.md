@@ -38,7 +38,7 @@ docker compose version
 |---|---|---|
 | `JWT_SECRET` | Khoá ký JWT, tối thiểu 64 ký tự (`openssl rand -hex 40`) | Deploy; chạy thử với MySQL |
 | `MYSQL_ROOT_PASSWORD` | Mật khẩu root MySQL trong compose | Deploy |
-| `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_EMAIL` | Tạo tài khoản `SUPER_ADMIN` ở lần khởi động đầu khi DB chưa có root nào; mật khẩu bị bắt buộc đổi ở lần đăng nhập đầu. Để trống khi DB đã có root | Lần đầu |
+| `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_EMAIL` | Tạo tài khoản `SUPER_ADMIN` ở lần khởi động đầu khi DB chưa có root nào; mật khẩu bị bắt buộc đổi ở lần đăng nhập đầu và phải đạt chính sách mật khẩu (≥ 15 ký tự). Đặt thiếu/sai một trong ba giá trị khi chưa có root sẽ khiến backend dừng khởi động với thông báo nêu đúng biến. Để trống cả ba khi DB đã có root | Lần đầu |
 | `DB_NAME`, `DB_PORT`, `HTTP_PORT` | Tên database / cổng MySQL (loopback) / cổng HTTP của frontend | Không |
 | `CORS_ALLOWED_ORIGINS` | Origin được gọi cross-origin tới API (phân tách bằng dấu phẩy). Deploy thường để trống vì đã cùng origin qua nginx | Không |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Gửi mail; để trống để tắt | Không |
@@ -140,8 +140,9 @@ cd frontend && npm run build && npm test
 | `failed to connect to the docker API` | Docker daemon chưa chạy | Khởi động Docker Engine (`sudo systemctl start docker` trên Linux) |
 | `permission denied` khi gọi Docker | Tài khoản chưa thuộc group `docker` | Thêm vào group `docker`, đăng xuất và đăng nhập lại |
 | Cổng `80`/`8081`/`3306` đã bị chiếm | Tiến trình khác đang dùng | Đổi `HTTP_PORT`/`DB_PORT` trong `.env`; backend (8081) không mở ra máy chủ khi deploy |
-| Container `backend` không `healthy` | Xem log khởi động | `docker compose logs backend` (thường do `JWT_SECRET` dưới 64 ký tự hoặc không nối được MySQL) |
+| Container `backend` không `healthy` (thoát/lặp khởi động) | Xem log khởi động | `docker compose logs backend`. Lưu ý `JWT_SECRET` dưới 64 ký tự sẽ bị backend từ chối **ngay lúc khởi động** với thông báo `JWT_SECRET must be at least 64 characters...` — đặt lại secret dài hơn (`openssl rand -hex 40`) rồi khởi động lại |
 | MySQL không `healthy` | Sai `MYSQL_ROOT_PASSWORD` khi volume đã có dữ liệu | Mật khẩu trong `.env` phải khớp mật khẩu lúc volume được tạo lần đầu |
-| Đăng nhập root lần đầu không được | Chưa điền `BOOTSTRAP_ADMIN_*` ở lần khởi động đầu khi DB trống | Điền đủ ba biến rồi `docker compose up -d --build`; hoặc tạo root bằng cách đăng nhập lần đầu sau khi đã có tài khoản qua quy trình quản trị |
+| Đăng nhập root lần đầu không được | Chưa điền `BOOTSTRAP_ADMIN_*` ở lần khởi động đầu khi DB trống (backend chỉ cảnh báo, không tạo root) | Điền đủ ba biến rồi `docker compose up -d --build`; hoặc tạo root bằng cách đăng nhập lần đầu sau khi đã có tài khoản qua quy trình quản trị |
+| Backend dừng khởi động kèm `BOOTSTRAP_ADMIN_PASSWORD does not meet...` (hoặc nêu `BOOTSTRAP_ADMIN_USERNAME`/`EMAIL`) | DB chưa có SUPER_ADMIN nhưng env bootstrap đặt thiếu/sai/chưa đạt chính sách mật khẩu (≥ 15 ký tự, không chứa username) | Sửa đúng biến được nêu trong log (`docker compose logs backend`), khởi động lại. Đã có root thì mọi giá trị bootstrap đều bị bỏ qua |
 | `EBADENGINE`, `Required: >=26` khi chạy thử frontend | Node.js dưới 26 | Nâng Node.js lên 26 |
 | Frontend mở trang trắng / lỗi API khi chạy thử | Backend chưa chạy ở `localhost:8081` | Khởi động backend trước, kiểm tra `curl http://localhost:8081/api/v1/auth/validate?token=x` |
