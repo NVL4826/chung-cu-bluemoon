@@ -1,5 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
+import type { ReactNode } from 'react';
+import { useAuth } from './context/AuthContext';
+import { landingPathForToken } from './services/tokenClaims';
 import { Spin } from 'antd';
 import Layout from './components/Layout';
 import PrivateRoute from './components/PrivateRoute';
@@ -37,6 +40,19 @@ const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const Nv07StatisticsPage = lazy(() => import('./pages/Nv07StatisticsPage'));
 const ResidentDonationPage = lazy(() => import('./pages/ResidentDonationPage'));
 
+/** Đã đăng nhập thì không vào lại các trang đăng nhập/đăng ký/quên mật khẩu (tiền điều kiện UC016/UC021). */
+function PublicOnlyRoute({ children }: { children: ReactNode }) {
+  const { token } = useAuth();
+  if (token) return <Navigate to={landingPathForToken(token)} replace />;
+  return <>{children}</>;
+}
+
+/** Đường gốc: quản trị về Tổng quan, cư dân về Hóa đơn của hộ, phiên hạn chế về Hồ sơ. */
+function LandingRoute() {
+  const { token } = useAuth();
+  return <Navigate to={landingPathForToken(token)} replace />;
+}
+
 export default function App() {
   return (
     <Suspense
@@ -47,9 +63,9 @@ export default function App() {
       )}
     >
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/forgot-password" element={<ForgotResetPage />} />
+        <Route path="/login" element={<PublicOnlyRoute><LoginPage /></PublicOnlyRoute>} />
+        <Route path="/register" element={<PublicOnlyRoute><RegisterPage /></PublicOnlyRoute>} />
+        <Route path="/forgot-password" element={<PublicOnlyRoute><ForgotResetPage /></PublicOnlyRoute>} />
         <Route
           path="/"
           element={(
@@ -58,7 +74,7 @@ export default function App() {
             </PrivateRoute>
           )}
         >
-          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route index element={<LandingRoute />} />
           <Route path="dashboard" element={<AdminRoute><DashboardPage /></AdminRoute>} />
           <Route path="households" element={<AdminRoute><HouseholdPage /></AdminRoute>} />
           <Route path="residents" element={<AdminRoute><ResidentPage /></AdminRoute>} />

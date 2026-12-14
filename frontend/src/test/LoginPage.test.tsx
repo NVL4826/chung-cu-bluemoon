@@ -56,6 +56,7 @@ describe('LoginPage', () => {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={<div>DashboardHere</div>} />
+          <Route path="/invoices" element={<div>InvoicesHere</div>} />
           <Route path="/profile" element={<div>ProfileHere</div>} />
         </Routes>
       </MemoryRouter>,
@@ -74,7 +75,18 @@ describe('LoginPage', () => {
     expect(screen.queryByText('DashboardHere')).toBeNull();
   });
 
-  it('navigates normal sessions to /dashboard as before', async () => {
+  it('navigates resident (USER) sessions to /invoices, not via /dashboard', async () => {
+    const payload = btoa(JSON.stringify({ roles: ['USER'] })).replace(/=+$/g, '');
+    vi.mocked(authService.login).mockResolvedValue({ message: 'ok', token: `header.${payload}.signature` });
+    renderWithRoutes();
+    await userEvent.type(screen.getByLabelText(/username/i), 'alice');
+    await userEvent.type(screen.getByLabelText(/password/i), 'secret1234567890');
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    expect(await screen.findByText('InvoicesHere')).toBeTruthy();
+    expect(screen.queryByText('DashboardHere')).toBeNull();
+  });
+
+  it('navigates normal admin sessions to /dashboard as before', async () => {
     vi.mocked(authService.login).mockResolvedValue({ message: 'ok', token: tokenWithRestricted(false) });
     renderWithRoutes();
 

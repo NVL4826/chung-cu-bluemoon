@@ -63,6 +63,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST,
                                 "/api/v1/auth/change-password", "/api/v1/auth/profile", "/api/v1/auth/logout").authenticated()
+                        // UC022: đọc hồ sơ của chính mình — vẫn cần đăng nhập (tránh permitAll của /auth/** bên dưới).
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/auth/me").authenticated()
                         // UC042: callback cổng QR xác thực bằng token chia sẻ ở controller/service, không cần JWT.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/qr/*/confirm").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()

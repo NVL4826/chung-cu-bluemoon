@@ -39,8 +39,8 @@ describe('Layout role-based menu (FE-6)', () => {
     expect(screen.getByRole('link', { name: 'Invoices' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Parking Fees' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Complaints' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Profile' })).toBeTruthy();
-    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'History', 'Fee & Parking Statistics', 'Parking Slots', 'Parking Fee Configs', 'Utility Bills']) {
+    expect(screen.getByRole('link', { name: 'My account' })).toBeTruthy();
+    for (const label of ['Dashboard', 'Accounts', 'Households', 'Fee Batches', 'System log', 'Fee & Parking Statistics', 'Parking Slots', 'Parking Fee Configs', 'Utility Bills']) {
       expect(screen.queryByRole('link', { name: label })).toBeNull();
     }
   });
@@ -51,9 +51,9 @@ describe('Layout role-based menu (FE-6)', () => {
     localStorage.setItem(TOKEN_KEY, `header.${payload}.signature`);
     renderLayout();
 
-    expect(screen.getByRole('link', { name: 'Profile' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'My account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
-    for (const label of ['Dashboard', 'Vehicles', 'Users', 'Households', 'Complaints']) {
+    for (const label of ['Dashboard', 'Vehicles', 'Accounts', 'Households', 'Complaints']) {
       expect(screen.queryByRole('link', { name: label })).toBeNull();
     }
   });
@@ -64,7 +64,7 @@ describe('Layout role-based menu (FE-6)', () => {
     localStorage.setItem('auth_username', 'root.admin@example.com');
     renderLayout('/households');
 
-    for (const group of ['Overview', 'Residents', 'Billing', 'Vehicles', 'Donations', 'Statistics', 'System']) {
+    for (const group of ['Overview', 'Residents', 'Billing', 'Vehicles', 'Donations', 'Statistics', 'Account']) {
       // Nhãn nhóm có thể trùng tên link con (Vehicles/Donations) nên dùng getAllByText.
       expect(screen.getAllByText(group).length).toBeGreaterThanOrEqual(1);
     }
@@ -79,7 +79,7 @@ describe('Layout role-based menu (FE-6)', () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
     renderLayout('/profile');
 
-    for (const group of ['Billing', 'Vehicles', 'Donations', 'Operations', 'System']) {
+    for (const group of ['Billing', 'Vehicles', 'Donations', 'Operations', 'Account']) {
       expect(screen.getAllByText(group).length).toBeGreaterThanOrEqual(1);
     }
     expect(screen.queryByText('Statistics')).toBeNull();
@@ -91,7 +91,7 @@ describe('Layout role-based menu (FE-6)', () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
     renderLayout();
 
-    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'Fee & Parking Statistics', 'Parking Slots', 'Complaints', 'Notifications', 'Profile']) {
+    for (const label of ['Dashboard', 'Accounts', 'Households', 'Fee Batches', 'Invoices', 'System log', 'Fee & Parking Statistics', 'Parking Slots', 'Complaints', 'Notifications', 'My account']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy();
     }
   });

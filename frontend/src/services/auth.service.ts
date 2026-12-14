@@ -33,6 +33,11 @@ export interface ChangePasswordRequest {
 }
 
 export const authService = {
+  // UC022 bước 2: GET /auth/me trả hồ sơ của chính tài khoản (mọi vai trò) để điền sẵn biểu mẫu.
+  async getMe(): Promise<AppUser> {
+    const response = await api.get<AppUser>('/auth/me');
+    return response.data;
+  },
   // UC022: POST /auth/profile trả UserResponse thô (không envelope) kèm version mới.
   async updateProfile(data: ProfileUpdateRequest): Promise<AppUser> {
     const response = await api.post<AppUser>('/auth/profile', data);

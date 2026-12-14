@@ -54,6 +54,12 @@ public class AuthController {
         return ResponseEntity.ok(authService.changePassword(authentication.getName(), request));
     }
 
+    /** UC022: tải thông tin hiện tại của chính tài khoản để điền sẵn biểu mẫu (kể cả USER). */
+    @GetMapping("/me")
+    public ResponseEntity<com.bluemoon.apartment.api.response.UserResponse> me(Authentication authentication) {
+        return ResponseEntity.ok(authService.getOwnProfile(authentication.getName()));
+    }
+
     @PostMapping("/profile")
     public ResponseEntity<com.bluemoon.apartment.api.response.UserResponse> updateProfile(
             Authentication authentication, @RequestBody ProfileUpdateRequest request) {

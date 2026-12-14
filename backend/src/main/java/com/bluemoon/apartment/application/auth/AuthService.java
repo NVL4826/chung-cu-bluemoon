@@ -296,6 +296,11 @@ public class AuthService {
         return new AuthResponse("Password changed successfully", token);
     }
 
+    /** UC022 bước 2: đọc hồ sơ của chính tài khoản đang đăng nhập (mọi vai trò, kể cả USER). */
+    public UserResponse getOwnProfile(String username) {
+        return ResponseMappers.toUserResponse(loadByUsername(username));
+    }
+
     /** UC022: tự sửa thông tin cá nhân của chính tài khoản; đổi/xoá email yêu cầu đúng mật khẩu hiện tại. */
     public UserResponse updateOwnProfile(String username, ProfileUpdateRequest request) {
         AppUser user = loadByUsername(username);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { Breadcrumb, Button, Layout as AntLayout, Menu, Space, Typography, theme } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../i18n/LocaleContext';
 import type { Dictionary } from '../i18n/dictionary';
 import LanguageSwitcher from './LanguageSwitcher';
+import { landingPathForToken } from '../services/tokenClaims';
 
 type GroupKey = keyof Dictionary['menuGroups'];
 
@@ -70,10 +71,11 @@ const LINKS: LinkItem[] = [
 ];
 
 export default function Layout() {
-  const { username, logout, isAdmin, mustChangePassword } = useAuth();
+  const { username, logout, isAdmin, mustChangePassword, token } = useAuth();
+  const navigate = useNavigate();
   const { t } = useLocale();
   const location = useLocation();
-  const { token } = theme.useToken();
+  const { token: themeToken } = theme.useToken();
   const [collapsed, setCollapsed] = useState(false);
   // Phiên hạn chế chỉ thấy link Profile (và nút Log out được backend cho qua) để khỏi
   // bấm vào trang bị chặn rồi bị PrivateRoute đá ngược lại.
@@ -100,10 +102,13 @@ export default function Layout() {
       items.push({ type: 'group', key: `group-${groupKey}`, label: t.menuGroups[groupKey], children });
     }
   }
-  const current = LINKS.find((link) => link.to === location.pathname);
+  const current = LINKS.find((link) => location.pathname === link.to || location.pathname.startsWith(`${link.to}/`));
   const breadcrumbItems = current
-    ? [{ title: t.menuGroups[current.group] }, { title: t.menu[current.labelKey] }]
-    : [];
+    ? [
+        { title: t.menuGroups[current.group] },
+        { title: <Link to={current.to}>{t.menu[current.labelKey]}</Link> },
+      ]
+    : [{ title: location.pathname }];
   return (
     <AntLayout style={{ minHeight: '100vh' }}>
       <AntLayout.Sider
@@ -121,8 +126,8 @@ export default function Layout() {
           padding: collapsed ? '18px 0 12px' : '18px 16px 12px',
           textAlign: collapsed ? 'center' : 'left',
         }}>
-          <Typography.Text strong ellipsis style={{ color: '#fff', fontSize: 20, maxWidth: '100%' }}>
-            {collapsed ? 'BM' : 'Blue Moon'}
+          <Typography.Text strong ellipsis title="Blue Moon" style={{ color: '#fff', fontSize: 20, maxWidth: '100%' }}>
+            {collapsed ? 'Blue Moon' : 'Blue Moon'}
           </Typography.Text>
         </div>
         <Menu
@@ -141,7 +146,7 @@ export default function Layout() {
             block
             icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
             onClick={() => setCollapsed((v) => !v)}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? t.common.expandSidebar : t.common.collapseSidebar}
             style={{ height: 48, color: '#fff' }}
           />
         </div>
@@ -150,18 +155,20 @@ export default function Layout() {
         <AntLayout.Header
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-            paddingInline: 24, background: token.colorBgContainer,
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
+            paddingInline: 16, flexWrap: 'wrap', rowGap: 8, background: themeToken.colorBgContainer,
+            borderBottom: `1px solid ${themeToken.colorBorderSecondary}`,
           }}
         >
           <Breadcrumb items={breadcrumbItems} />
           <Space size="small" align="center">
-            <Typography.Text ellipsis style={{ maxWidth: 192 }}>{username ?? ''}</Typography.Text>
+            <Link to="/profile" title={username ?? ''}>
+              <Typography.Text ellipsis style={{ maxWidth: 192 }}>{username ?? ''}</Typography.Text>
+            </Link>
             <LanguageSwitcher />
-            <Button size="small" onClick={logout}>{t.common.logout}</Button>
+            <Button size="small" onClick={() => { logout(); navigate('/login', { replace: true, state: { notice: t.auth.loggedOut } }); }}>{t.common.logout}</Button>
           </Space>
         </AntLayout.Header>
-        <AntLayout.Content style={{ padding: '24px 28px', maxWidth: 1280 }}>
+        <AntLayout.Content style={{ padding: '24px 28px', maxWidth: 1280, marginInline: 'auto', width: '100%' }}>
           <Outlet />
         </AntLayout.Content>
       </AntLayout>
