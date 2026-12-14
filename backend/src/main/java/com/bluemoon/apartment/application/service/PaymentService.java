@@ -128,6 +128,13 @@ public class PaymentService {
 
     /** Hủy ghi nhận nộp: giữ bản ghi đã hủy kèm lý do/người/thời điểm; khoản thu mở lại chưa nộp. */
     public PaymentResponse cancelPayment(Integer paymentId, CancelPaymentRequest request) {
+        // UC041: lý do huỷ ghi nhận giới hạn 500 ký tự (kiểm ở service, không chỉ ở request).
+        if (request.reason() == null || request.reason().isBlank()) {
+            throw new InvalidRequestException("Cancel reason cannot be empty");
+        }
+        if (request.reason().trim().length() > 500) {
+            throw new InvalidRequestException("Cancel reason must not exceed 500 characters");
+        }
         PaymentRecord payment = payments.findById(paymentId)
                 .orElseThrow(() -> new EntityNotFoundException("Payment not found with id: " + paymentId));
         if (payment.getStatus() == PaymentStatus.CANCELLED) {

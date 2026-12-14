@@ -53,6 +53,7 @@ public class ApartmentService {
 
     public ApartmentResponse create(ApartmentRequest request) {
         String number = requireNumber(request.apartmentNumber());
+        requireFloor(request.floor());
         requireArea(request.areaM2());
         if (apartments.existsByApartmentNumberIgnoreCase(number)) {
             throw new DuplicateDataException("Apartment number already exists");
@@ -71,6 +72,7 @@ public class ApartmentService {
     public ApartmentResponse update(Integer id, ApartmentRequest request) {
         Apartment apartment = load(id);
         String number = requireNumber(request.apartmentNumber());
+        requireFloor(request.floor());
         requireArea(request.areaM2());
         if (!number.equalsIgnoreCase(apartment.getApartmentNumber())
                 && apartments.existsByApartmentNumberIgnoreCase(number)) {
@@ -131,9 +133,13 @@ public class ApartmentService {
         if (ownership.getEndDate() != null) {
             throw new InvalidRequestException("Only an active ownership can be updated");
         }
+        // UC013: loại chủ sở hữu không sửa được sau khi ghi nhận.
+        if (request.ownerType() != null && ownership.getOwnerType() != null
+                && request.ownerType() != ownership.getOwnerType()) {
+            throw new InvalidRequestException("Owner type cannot be changed");
+        }
         String name = requireName(request.name());
         requireNoDuplicateActiveOwner(apartmentId, name, ownershipId);
-        ownership.setOwnerType(request.ownerType());
         ownership.setName(name);
         ownership.setPhoneNumber(normalizePhone(request.ownerType(), request.phoneNumber()));
         ownership.setEmail(ContactValidator.normalizeEmail(request.email()));
@@ -153,6 +159,16 @@ public class ApartmentService {
         if (end.isBefore(ownership.getStartDate())) {
             throw new InvalidRequestException("End date must not be before start date");
         }
+        // UC013: ngày kết thúc không trước ngày bắt đầu muộn nhất trong các chủ còn hiệu lực khác.
+        java.util.Optional<LocalDate> latestRemainingStart = ownerships
+                .findAllByApartmentIdAndEndDateIsNull(apartmentId).stream()
+                .filter(o -> !o.getId().equals(ownershipId))
+                .map(Ownership::getStartDate).filter(java.util.Objects::nonNull)
+                .max(LocalDate::compareTo);
+        if (latestRemainingStart.isPresent() && end.isBefore(latestRemainingStart.get())) {
+            throw new InvalidRequestException(
+                    "End date must not be before the latest start date of the remaining ownerships");
+        }
         ownership.setEndDate(end);
         ownership.setEndReason(request.reason().trim());
         return toOwnershipResponse(ownerships.save(ownership));
@@ -166,12 +182,14 @@ public class ApartmentService {
             throw new InvalidRequestException("Ownership has already ended");
         }
         LocalDate start = requireStartNotFuture(request.startDate());
-        if (!start.isAfter(old.getStartDate())) {
-            throw new InvalidRequestException("Replacement start date must be after the current ownership start date");
+        // UC013: ngày hiệu lực của chủ mới được bằng ngày bắt đầu của chủ cũ.
+        if (start.isBefore(old.getStartDate())) {
+            throw new InvalidRequestException(
+                    "Replacement start date must not be before the current ownership start date");
         }
         String name = requireName(request.name());
         requireNoDuplicateActiveOwner(apartmentId, name, ownershipId);
-        old.setEndDate(start.minusDays(1));
+        old.setEndDate(start.equals(old.getStartDate()) ? start : start.minusDays(1));
         old.setEndReason(request.reason().trim());
         ownerships.save(old);
         Ownership saved = ownerships.save(Ownership.builder()
@@ -213,6 +231,13 @@ public class ApartmentService {
             throw new InvalidRequestException("Apartment number cannot be empty");
         }
         return raw.trim();
+    }
+
+    /** UC010/UC012/UC013: tầng khi có giá trị phải ≥ 1 (tầng trệt vẫn ghi 1 theo SRS). */
+    private void requireFloor(Integer floor) {
+        if (floor != null && floor < 1) {
+            throw new InvalidRequestException("Floor must be at least 1");
+        }
     }
 
     private void requireArea(Double area) {

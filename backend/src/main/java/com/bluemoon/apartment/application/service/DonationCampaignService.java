@@ -36,8 +36,15 @@ public class DonationCampaignService {
 
     public DonationCampaignResponse create(DonationCampaignRequest request) {
         requireValidRange(request);
+        // UC037: Loại đóng góp bắt buộc; mục tiêu khi nhập phải nguyên dương; tên cắt khoảng trắng.
+        if (request.donationTypeId() == null) {
+            throw new InvalidRequestException("Donation type is required");
+        }
+        if (request.targetAmount() != null && request.targetAmount() <= 0) {
+            throw new InvalidRequestException("Target amount must be positive");
+        }
         DonationCampaign saved = campaigns.save(DonationCampaign.builder()
-                .name(request.name())
+                .name(request.name() == null ? null : request.name().trim())
                 .description(request.description())
                 .startDate(request.startDate())
                 .endDate(request.endDate())

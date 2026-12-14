@@ -84,20 +84,27 @@ public class AuthService {
     public AuthResponse register(RegisterRequest request) {
         requireText(request.username(), "Username is required");
         requireText(request.name(), "Name is required");
+        // UC021: SĐT, năm sinh và số căn tự khai là bắt buộc để BQT đối chiếu khi kích hoạt (UC019).
+        if (isBlank(request.phoneNumber())) {
+            throw new InvalidRequestException("Phone number is required");
+        }
+        if (request.birthYear() == null) {
+            throw new InvalidRequestException("Birth year is required");
+        }
+        if (isBlank(request.apartmentNumber())) {
+            throw new InvalidRequestException("Apartment number is required");
+        }
         String username = UsernameValidator.validate(request.username());
         String email = ContactValidator.normalizeEmail(request.email());
 
         if (users.findByUsername(username).isPresent()) {
             throw new DuplicateDataException("Username is already taken");
         }
-        if (email != null && users.findByEmail(email).isPresent()) {
-            throw new DuplicateDataException("Email is already taken");
-        }
+        // Email liên lạc được trùng giữa các tài khoản (UC022) nên không chặn trùng ở đây.
         checkRegistrationRateLimit(email != null ? email : username);
         String password = PasswordPolicy.validate(request.password(), username, request.name());
         String phone = ContactValidator.normalizeIndividualPhone(request.phoneNumber());
-        if (request.birthYear() != null
-                && (request.birthYear() < 1900 || request.birthYear() > LocalDateTime.now().getYear())) {
+        if (request.birthYear() < 1900 || request.birthYear() > LocalDateTime.now().getYear()) {
             throw new InvalidRequestException("Birth year must be between 1900 and the current year");
         }
 
@@ -122,7 +129,8 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        if (isBlank(request.username()) || isBlank(request.password())) {
+        if (isBlank(request.username()) || isBlank(request.password())
+                || request.password().length() > 128) {
             throw new UnauthenticatedException("Invalid username or password");
         }
         String normalized = UsernameValidator.normalize(request.username());
@@ -133,20 +141,21 @@ public class AuthService {
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
             throw new UnauthenticatedException("Account is temporarily locked");
         }
+        // UC016: xác thực mật khẩu TRƯỚC; chỉ khi mật khẩu đúng mới báo trạng thái tài khoản
+        // (đang chờ/khoá/đã huỷ), tránh lộ trạng thái cho người nhập sai mật khẩu.
+        if (!passwordEncoder.matches(nfc(request.password()), user.getPassword())) {
+            registerFailedLogin(user, now);
+            throw new UnauthenticatedException("Invalid username or password");
+        }
+        if (Boolean.TRUE.equals(user.getPasswordInvalidated())) {
+            throw new UnauthenticatedException("Invalid username or password");
+        }
         AccountStatus status = user.getStatus() == null ? AccountStatus.ACTIVE : user.getStatus();
         switch (status) {
             case PENDING_ACTIVATION -> throw new UnauthenticatedException("Account is not activated yet");
             case LOCKED -> throw new UnauthenticatedException("Account is locked");
             case CANCELLED -> throw new UnauthenticatedException("Account has been cancelled");
             case ACTIVE -> { /* fall through */ }
-        }
-        if (Boolean.TRUE.equals(user.getPasswordInvalidated())) {
-            throw new UnauthenticatedException("Invalid username or password");
-        }
-
-        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
-            registerFailedLogin(user, now);
-            throw new UnauthenticatedException("Invalid username or password");
         }
 
         // BR-NV02-08: hồ sơ đã kết thúc cư trú thì không mở được phiên mới và kết thúc mọi phiên cũ.
@@ -189,11 +198,12 @@ public class AuthService {
     /** UC023: đổi mật khẩu khi đã đăng nhập; giữ phiên hiện tại qua token mới, thu hồi các phiên khác. */
     public AuthResponse changePassword(String username, ChangePasswordRequest request) {
         AppUser user = loadByUsername(username);
-        if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+        // UC023: chuẩn hoá NFC mật khẩu hiện tại trước khi so khớp (dạng tổ hợp != dạng dựng sẵn).
+        if (!passwordEncoder.matches(nfc(request.currentPassword()), user.getPassword())) {
             registerWrongCurrentPassword(user);
             throw new InvalidRequestException("Current password is incorrect");
         }
-        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+        if (passwordEncoder.matches(nfc(request.newPassword()), user.getPassword())) {
             throw new InvalidRequestException("New password must differ from the current password");
         }
         String password = PasswordPolicy.validate(request.newPassword(), user.getUsername(), user.getName());
@@ -211,23 +221,30 @@ public class AuthService {
         return new AuthResponse("Password changed successfully", token);
     }
 
-    /** UC022: tự sửa thông tin cá nhân của chính tài khoản; đổi email yêu cầu đúng mật khẩu hiện tại. */
+    /** UC022: tự sửa thông tin cá nhân của chính tài khoản; đổi/xoá email yêu cầu đúng mật khẩu hiện tại. */
     public UserResponse updateOwnProfile(String username, ProfileUpdateRequest request) {
         AppUser user = loadByUsername(username);
         String newEmail = request.email() == null ? user.getEmail()
                 : ContactValidator.normalizeEmail(request.email());
-        boolean emailChanged = newEmail != null
-                && (user.getEmail() == null || !newEmail.equalsIgnoreCase(user.getEmail()));
+        String newPhone = request.phoneNumber() == null ? user.getPhoneNumber()
+                : ContactValidator.normalizeIndividualPhone(request.phoneNumber());
+        // UC022: xoá email (chuỗi rỗng -> null) cũng là thay đổi, không bỏ qua xác thực mật khẩu.
+        boolean emailChanged = !java.util.Objects.equals(newEmail, user.getEmail())
+                && (newEmail == null || !newEmail.equalsIgnoreCase(user.getEmail() == null ? "" : user.getEmail()));
+        boolean phoneChanged = !java.util.Objects.equals(newPhone, user.getPhoneNumber());
+        if (!emailChanged && !phoneChanged) {
+            throw new InvalidRequestException("No changes to save");
+        }
         if (emailChanged) {
             if (request.currentPassword() == null
-                    || !passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+                    || !passwordEncoder.matches(nfc(request.currentPassword()), user.getPassword())) {
                 registerWrongCurrentPassword(user);
                 throw new InvalidRequestException("Current password is required to change email");
             }
             user.setCurrentPasswordWrongCount(0);
         }
         if (request.phoneNumber() != null) {
-            user.setPhoneNumber(ContactValidator.normalizeIndividualPhone(request.phoneNumber()));
+            user.setPhoneNumber(newPhone);
         }
         if (request.email() != null) {
             user.setEmail(newEmail);
@@ -360,6 +377,11 @@ public class AuthService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    /** Chuẩn hoá NFC trước khi so khớp mật khẩu (UC016/UC022/UC023): dạng tổ hợp phải khớp dạng dựng sẵn đã lưu. */
+    static String nfc(String value) {
+        return value == null ? null : java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC);
     }
 
     private static void requireText(String value, String message) {

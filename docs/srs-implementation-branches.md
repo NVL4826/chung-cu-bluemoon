@@ -29,7 +29,7 @@ Quy trình: mỗi đợt một nhánh `srs/*` trồng trên nhánh đợt trư�
 
 - **Hợp nhất:** cả 7 nhánh `srs/*` đều là tổ tiên trực tiếp của `main` (`git merge-base --is-ancestor` = YES, `git rev-list main..nhánh` = 0); không còn nhánh `srs/*` chưa hợp nhất, không có dấu vết xung đột trong mã nguồn.
 - **Cổng chất lượng tại `main` (`b0e2e80`):** backend `./gradlew cleanTest test` = **BUILD SUCCESSFUL, 172 test, 0 lỗi**; frontend `npm test` = **3 tệp, 6 test đạt**, `npm run build` (`tsc --noEmit && vite build`) thành công.
-- **Mức đáp ứng SRS:** xem bảng kết luận từng UC tại `../001-bluemoon-analysis-design/00-ra-soat-lai-uc-sau-trien-khai_draft.md`. Tổng hiện tại: FULL 8, PARTIAL 54, WRONG 0, MISSING 0 trên 62 UC (UC027/UC033 đã sửa mô hình; UC045, UC004, UC014 đã triển khai FULL).
+- **Mức đáp ứng SRS:** xem bảng kết luận từng UC tại `../001-bluemoon-analysis-design/00-ra-soat-lai-uc-sau-trien-khai_draft.md`. Tổng hiện tại: FULL 9, PARTIAL 53, WRONG 0, MISSING 0 trên 62 UC (UC027/UC033 đã sửa mô hình; UC045, UC004, UC014, UC058 đã triển khai FULL). Lộ trình sửa 53 UC PARTIAL còn lại theo đợt A→C tại `../001-bluemoon-analysis-design/00-ke-hoach-sua-54-uc-partial.md` (đợt A1+A2 đã xong 2026-12-14, `SrsPlanWaveATest`).
 
 | Nhánh | Hợp nhất | Test riêng của nhánh | Kết luận SRS còn lại |
 |---|---|---|---|
@@ -39,6 +39,6 @@ Quy trình: mỗi đợt một nhánh `srs/*` trồng trên nhánh đợt trư�
 | `srs/nv04-invoice-payment-qr` | Đã vào `main` | `SrsNv04Test` + `SrsNv04Uc043Test` + `AccountScopeTest` đạt | UC040/042/043 đã chuyển PARTIAL; UC045 đã triển khai FULL (`SrsNv04Uc045Test` 5 test + trang frontend) |
 | `srs/nv05-vehicle-parking` | Đã vào `main` | `SrsNv05Test` 11 test đạt | UC048 đã chuyển PARTIAL |
 | `srs/nv06-notifications-complaints` | Đã vào `main` | `SrsNv06Test` 6 test đạt | 4 FULL, 2 PARTIAL |
-| `srs/nv07-statistics` | Đã vào `main` | `SrsNv07Test` 10 test đạt | UC057/062 đã sửa lỗi chặn đợt nháp và ghi nhật ký; còn PARTIAL |
+| `srs/nv07-statistics` | Đã vào `main` | `SrsNv07Test` 10 test đạt | UC057/062 đã sửa lỗi chặn đợt nháp và ghi nhật ký; UC058 FULL, UC059/UC062 đã sửa gói mức 1 (đợt A, `SrsPlanWaveATest`); còn PARTIAL |
 
-**Kết luận:** các nhánh đã hợp nhất sạch, biên dịch và test đạt; không còn việc merge. **Không còn UC thiếu chức năng**: MISSING 0, WRONG 0 trên 62 UC; còn 54 UC đạt một phần (PARTIAL) và 8 UC FULL (UC004, UC014, UC027, UC045, UC052, UC053, UC054, UC056). UC027/UC033 đã sửa mô hình (2026-12-14, không cần migration dữ liệu do chưa có dữ liệu); UC045, UC004 và UC014 đã triển khai (2026-12-14).
+**Kết luận:** các nhánh đã hợp nhất sạch, biên dịch và test đạt; không còn việc merge. **Không còn UC thiếu chức năng**: MISSING 0, WRONG 0 trên 62 UC; còn 53 UC đạt một phần (PARTIAL) và 9 UC FULL (UC004, UC014, UC027, UC045, UC052, UC053, UC054, UC056, UC058). UC027/UC033 đã sửa mô hình (2026-12-14, không cần migration dữ liệu do chưa có dữ liệu); UC045, UC004, UC014 và gói mức 1 của lộ trình sửa PARTIAL đã triển khai (2026-12-14).

@@ -129,6 +129,11 @@ public class UserService {
             throw new DuplicateDataException("Resident already has a non-cancelled account");
         }
         if (user.getSource() == AccountSource.SELF_REGISTERED) {
+            // UC019: đối chiếu đủ ba trường tự khai — họ tên (không dấu), năm sinh, số căn.
+            if (normalizeName(user.getName()) != null && resident.getFullName() != null
+                    && !normalizeName(user.getName()).equals(normalizeName(resident.getFullName()))) {
+                throw new InvalidRequestException("Declared full name does not match the resident record");
+            }
             if (user.getDeclaredBirthYear() != null && resident.getDateOfBirth() != null
                     && user.getDeclaredBirthYear() != resident.getDateOfBirth().getYear()) {
                 throw new InvalidRequestException("Declared birth year does not match the resident record");
@@ -155,6 +160,8 @@ public class UserService {
         user.setStatus(AccountStatus.CANCELLED);
         user.setLockReason(checkedReason);
         user.setResident(null);
+        // UC019: từ chối kích hoạt giải phóng tên đăng nhập để đăng ký lại được.
+        releaseUsername(user);
         bumpVersion(user);
         return ResponseMappers.toUserResponse(users.save(user));
     }
@@ -183,8 +190,7 @@ public class UserService {
         }
         user.setStatus(AccountStatus.ACTIVE);
         user.setLockReason(null);
-        user.setFailedLoginCount(0);
-        user.setLockedUntil(null);
+        // UC020: mở khoá không xoá bộ đếm sai liên tiếp/giới hạn đã tích luỹ do đăng nhập sai.
         return ResponseMappers.toUserResponse(users.save(user));
     }
 
@@ -194,8 +200,14 @@ public class UserService {
         if (user.getStatus() == AccountStatus.CANCELLED) {
             throw new InvalidRequestException("Account has already been cancelled");
         }
+        // UC020/UC019: tài khoản chờ kích hoạt kết thúc bằng Từ chối, không dùng đường Huỷ này.
+        if (user.getStatus() == AccountStatus.PENDING_ACTIVATION) {
+            throw new InvalidRequestException("Account awaiting activation must be rejected, not cancelled");
+        }
         user.setStatus(AccountStatus.CANCELLED);
         user.setLockReason(reason == null ? null : requireReason(reason));
+        // UC020: huỷ giải phóng hồ sơ cư dân để có thể cấp tài khoản mới cho cùng hồ sơ.
+        user.setResident(null);
         bumpVersion(user);
         return ResponseMappers.toUserResponse(users.save(user));
     }
@@ -205,6 +217,12 @@ public class UserService {
         AppUser user = load(username);
         if (user.getStatus() == AccountStatus.CANCELLED) {
             throw new InvalidRequestException("Cannot reset password of a cancelled account");
+        }
+        // UC025 luồng 3b: tài khoản tự đăng ký đang chờ không đặt lại mật khẩu, phải qua UC019.
+        if (user.getStatus() == AccountStatus.PENDING_ACTIVATION
+                && user.getSource() == AccountSource.SELF_REGISTERED) {
+            throw new InvalidRequestException(
+                    "Password reset does not apply to a self-registered account awaiting activation");
         }
         String temporaryPassword = PasswordPolicy.generate();
         user.setPassword(passwordEncoder.encode(temporaryPassword));
@@ -280,9 +298,25 @@ public class UserService {
         AppUser user = load(username);
         if (user.getStatus() != AccountStatus.CANCELLED) {
             user.setStatus(AccountStatus.CANCELLED);
+            user.setResident(null);
             bumpVersion(user);
             users.save(user);
         }
+    }
+
+    /** Giải phóng tên đăng nhập khi tài khoản chờ bị từ chối/huỷ: đổi tên bản ghi cũ sang tên hậu tố. */
+    private void releaseUsername(AppUser user) {
+        user.setUsername(user.getUsername() + "~" + UUID.randomUUID().toString().substring(0, 8));
+    }
+
+    /** Chuẩn hoá họ tên để đối chiếu tự khai (UC019): bỏ dấu, thường hoá, gộp khoảng trắng. */
+    static String normalizeName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String decomposed = java.text.Normalizer.normalize(raw.trim(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "");
+        return decomposed.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
     }
 
     @Transactional(readOnly = true)

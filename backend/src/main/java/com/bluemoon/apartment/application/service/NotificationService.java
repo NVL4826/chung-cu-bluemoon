@@ -18,6 +18,7 @@ import com.bluemoon.apartment.domain.vocabulary.AccountStatus;
 import com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus;
 import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
 import com.bluemoon.apartment.domain.vocabulary.NotificationAudience;
+import com.bluemoon.apartment.domain.vocabulary.UserRole;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,7 +79,10 @@ public class NotificationService {
             usernames = users.findAllByResidentHouseholdIdAndStatus(household.getId(), AccountStatus.ACTIVE)
                     .stream().map(u -> u.getUsername()).toList();
         } else {
+            // UC051: phạm vi toàn thể chỉ chụp tài khoản Cư dân (vai trò USER) đang hoạt động,
+            // không chụp cả tài khoản Ban quản trị/hệ thống.
             usernames = users.findAllByStatus(AccountStatus.ACTIVE).stream()
+                    .filter(u -> u.getRoles() != null && u.getRoles().contains(UserRole.USER))
                     .map(u -> u.getUsername()).toList();
         }
         FeeBatch feeBatch = null;

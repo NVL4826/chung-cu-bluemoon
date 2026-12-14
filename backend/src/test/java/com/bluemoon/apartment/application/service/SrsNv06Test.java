@@ -25,6 +25,7 @@ import com.bluemoon.apartment.domain.vocabulary.ComplaintType;
 import com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus;
 import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
 import com.bluemoon.apartment.domain.vocabulary.NotificationAudience;
+import com.bluemoon.apartment.domain.vocabulary.UserRole;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -32,6 +33,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -63,16 +65,19 @@ class SrsNv06Test {
         final Resident resident1 = Resident.builder().id(50).household(household).fullName("A").build();
         final Resident resident3 = Resident.builder().id(60).household(otherHousehold).fullName("C").build();
         final AppUser user1 = AppUser.builder().id("u1").username("resident1").resident(resident1)
-                .status(AccountStatus.ACTIVE).build();
+                .roles(Set.of(UserRole.USER)).status(AccountStatus.ACTIVE).build();
         final AppUser user1b = AppUser.builder().id("u1b").username("resident1b").resident(
-                Resident.builder().id(51).household(household).build()).status(AccountStatus.ACTIVE).build();
+                Resident.builder().id(51).household(household).build())
+                .roles(Set.of(UserRole.USER)).status(AccountStatus.ACTIVE).build();
         final AppUser user3 = AppUser.builder().id("u3").username("resident3").resident(resident3)
-                .status(AccountStatus.ACTIVE).build();
+                .roles(Set.of(UserRole.USER)).status(AccountStatus.ACTIVE).build();
+        final AppUser admin = AppUser.builder().id("u0").username("admin")
+                .roles(Set.of(UserRole.ADMIN)).status(AccountStatus.ACTIVE).build();
         final AppUser inactive = AppUser.builder().id("u9").username("pending").resident(
                 Resident.builder().id(52).household(household).build())
                 .status(AccountStatus.PENDING_ACTIVATION).build();
 
-        final List<AppUser> accounts = new ArrayList<>(List.of(user1, user1b, user3, inactive));
+        final List<AppUser> accounts = new ArrayList<>(List.of(user1, user1b, user3, inactive, admin));
 
         final FeeBatch issuedBatch = FeeBatch.builder().id(10).name("T12/2026")
                 .status(FeeBatchStatus.ISSUED).build();
@@ -207,7 +212,10 @@ class SrsNv06Test {
         Fixture f = new Fixture();
         f.notificationsService.send(new SendNotificationRequest("Bảo dưỡng", "Thang máy bảo trì",
                 NotificationAudience.ALL, null, null));
+        // UC051: toàn thể chỉ tới tài khoản cư dân đang hoạt động, không tới ADMIN.
         assertEquals(3, f.recipients.size());
+        org.junit.jupiter.api.Assertions.assertTrue(f.recipients.stream()
+                .noneMatch(r -> r.getUsername().equals("admin")));
         f.login("resident3");
         assertEquals(1, f.notificationsService.listForResident().size());
 

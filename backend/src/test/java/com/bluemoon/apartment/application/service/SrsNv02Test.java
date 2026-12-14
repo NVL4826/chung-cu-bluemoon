@@ -235,6 +235,7 @@ class SrsNv02Test {
         AppUser pending = activeUser();
         pending.setStatus(AccountStatus.PENDING_ACTIVATION);
         pending.setSource(AccountSource.SELF_REGISTERED);
+        pending.setName("An Nguyen"); // khớp họ tên hồ sơ để chỉ còn lệch năm sinh ở bước đầu
         pending.setDeclaredBirthYear(1991);
         pending.setDeclaredApartmentNumber("A-101");
         when(users.findByUsername("alice")).thenReturn(Optional.of(pending));

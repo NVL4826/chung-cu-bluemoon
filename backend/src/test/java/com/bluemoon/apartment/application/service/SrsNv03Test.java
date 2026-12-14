@@ -453,8 +453,13 @@ class SrsNv03Test {
         assertTrue(created.active());
         when(repo.findById(1)).thenReturn(Optional.of(holder.type));
         service.stopApplying(1);
-        assertThrows(InvalidRequestException.class, () -> service.update(1,
-                new com.bluemoon.apartment.api.request.DonationTypeRequest("Trees 2", "x")));
+        // UC031: ngừng áp dụng rồi vẫn sửa được tên/mô tả; ngừng lại lần nữa thì bị chặn.
+        assertThrows(InvalidRequestException.class, () -> service.stopApplying(1));
+        when(repo.findByNameIgnoreCase("Trees 2")).thenReturn(Optional.empty());
+        var updated = service.update(1,
+                new com.bluemoon.apartment.api.request.DonationTypeRequest("Trees 2", "x"));
+        assertEquals("Trees 2", updated.name());
+        assertFalse(updated.active());
     }
 
     /** Giữ entity DonationType đã lưu trong test để stub findById. */

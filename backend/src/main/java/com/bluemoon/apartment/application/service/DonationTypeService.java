@@ -24,6 +24,7 @@ public class DonationTypeService {
 
     public DonationTypeResponse create(DonationTypeRequest request) {
         String name = request.name().trim();
+        requireLengths(name, request.description());
         if (types.findByNameIgnoreCase(name).isPresent()) {
             throw new DuplicateDataException("Donation type with this name already exists");
         }
@@ -51,10 +52,9 @@ public class DonationTypeService {
 
     public DonationTypeResponse update(Integer id, DonationTypeRequest request) {
         DonationType type = load(id);
-        if (Boolean.FALSE.equals(type.getActive())) {
-            throw new InvalidRequestException("A stopped donation type cannot be updated");
-        }
+        // UC031: loại đã ngừng vẫn sửa được tên/mô tả (chỉ không áp dụng cho đợt mới).
         String name = request.name().trim();
+        requireLengths(name, request.description());
         types.findByNameIgnoreCase(name).filter(o -> !o.getId().equals(id))
                 .ifPresent(o -> { throw new DuplicateDataException("Donation type with this name already exists"); });
         type.setName(name);
@@ -64,8 +64,21 @@ public class DonationTypeService {
 
     public DonationTypeResponse stopApplying(Integer id) {
         DonationType type = load(id);
+        if (Boolean.FALSE.equals(type.getActive())) {
+            throw new InvalidRequestException("Donation type has already been stopped");
+        }
         type.setActive(false);
         return toResponse(types.save(type));
+    }
+
+    /** UC030: tên ≤100, mô tả ≤500 (kiểm ở service để cả gọi nội bộ cũng đúng SRS). */
+    private void requireLengths(String name, String description) {
+        if (name.length() > 100) {
+            throw new InvalidRequestException("Donation type name must not exceed 100 characters");
+        }
+        if (description != null && description.length() > 500) {
+            throw new InvalidRequestException("Donation type description must not exceed 500 characters");
+        }
     }
 
     private DonationType load(Integer id) {

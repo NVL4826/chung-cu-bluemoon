@@ -67,7 +67,8 @@ class AuthServiceTest {
         when(users.findByEmail("alice@example.com")).thenReturn(Optional.empty());
 
         var response = auth.register(new RegisterRequest(
-                "alice", "correct-horse-12345", "alice@example.com", "Alice", Set.of(UserRole.ADMIN)));
+                "alice", "correct-horse-12345", "alice@example.com", "Alice", Set.of(UserRole.ADMIN),
+                "0901234567", 1990, "101"));
 
         // UC021: chờ kích hoạt, không mở phiên
         assertEquals("Registration submitted; account awaits activation", response.message());
@@ -90,7 +91,8 @@ class AuthServiceTest {
         when(users.findByUsername("boss.test")).thenReturn(Optional.empty());
         when(users.findByEmail("a@b.c")).thenReturn(Optional.empty());
 
-        auth.register(new RegisterRequest("boss.test", "correct-horse-12345", "a@b.c", "A", Set.of(UserRole.LEADER)));
+        auth.register(new RegisterRequest("boss.test", "correct-horse-12345", "a@b.c", "A",
+                Set.of(UserRole.LEADER), "0901234567", 1990, "101"));
 
         ArgumentCaptor<AppUser> saved = ArgumentCaptor.forClass(AppUser.class);
         verify(users).save(saved.capture());
@@ -101,14 +103,16 @@ class AuthServiceTest {
     void registerRejectsTakenUsernameAndEmail() {
         when(users.findByUsername("alice")).thenReturn(Optional.of(existingUser()));
         DuplicateDataException byName = assertThrows(DuplicateDataException.class,
-                () -> auth.register(new RegisterRequest("alice", "x-password", "other@example.com", "A", null)));
+                () -> auth.register(new RegisterRequest("alice", "x-password", "other@example.com", "A", null,
+                        "0901234567", 1990, "101")));
         assertEquals("Username is already taken", byName.getMessage());
 
+        // UC022: email liên lạc được trùng giữa các tài khoản nên không chặn trùng email khi đăng ký.
         when(users.findByUsername("bobby")).thenReturn(Optional.empty());
         when(users.findByEmail("alice@example.com")).thenReturn(Optional.of(existingUser()));
-        DuplicateDataException byEmail = assertThrows(DuplicateDataException.class,
-                () -> auth.register(new RegisterRequest("bobby", "x-password", "alice@example.com", "B", null)));
-        assertEquals("Email is already taken", byEmail.getMessage());
+        var response = auth.register(new RegisterRequest("bobby", "correct-horse-12345",
+                "alice@example.com", "B", null, "0901234567", 1990, "101"));
+        assertEquals("Registration submitted; account awaits activation", response.message());
     }
 
     @Test

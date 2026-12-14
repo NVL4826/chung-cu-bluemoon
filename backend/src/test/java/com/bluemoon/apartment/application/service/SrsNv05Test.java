@@ -310,8 +310,10 @@ class SrsNv05Test {
         assertTrue(stoppedSlot.stopped());
         assertNull(f.slotService.vehicleBySlot(slot.id()));
         assertThrows(InvalidRequestException.class, () -> f.slotService.stopUsing(slot.id()));
+        // UC049: vị trí đã ngừng vẫn sửa khu vực/mô tả; chỉ khoá mã vị trí.
+        assertEquals("B3", f.slotService.update(slot.id(), new ParkingSlotRequest("P1", "B3", null)).area());
         assertThrows(InvalidRequestException.class,
-                () -> f.slotService.update(slot.id(), new ParkingSlotRequest("P1", "B2", null)));
+                () -> f.slotService.update(slot.id(), new ParkingSlotRequest("P9", "B3", null)));
         assertThrows(InvalidRequestException.class,
                 () -> f.vehicleService.assignParkingSlot(first.getId(), slot.id()));
     }

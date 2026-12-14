@@ -117,9 +117,10 @@ public class StatisticsService {
         FeeBatch batch = requireBatch(batchId);
         LocalDate effectiveCutoff = cutoff == null ? LocalDate.now() : cutoff;
         List<Group> groups = groupByHousehold(activeCollections(batchId));
-        long paidAll = groups.stream().filter(g -> g.outstanding() == 0).count();
+        // UC059: "đã nộp hết" = mọi Khoản thu (chưa bị vô hiệu) đều đã nộp, diễn đạt thẳng theo isPaid.
+        long paidAll = groups.stream().filter(g -> g.items.stream().allMatch(this::isPaid)).count();
         boolean overdue = isOverdue(batch, effectiveCutoff);
-        long unpaid = groups.stream().filter(g -> g.outstanding() > 0).count();
+        long unpaid = groups.stream().filter(g -> g.items.stream().anyMatch(c -> !isPaid(c))).count();
         long unpaidOverdue = overdue ? unpaid : 0;
         long unpaidNotOverdue = overdue ? 0 : unpaid;
         return new Nv07Stats.HouseholdCountView(now(), batch.getId(), batch.getName(), effectiveCutoff,
@@ -191,6 +192,10 @@ public class StatisticsService {
     public Nv07Stats.OverdueView overdueList(Integer batchId, LocalDate cutoff, boolean overdueOnly,
                                              Integer householdId, Integer feeTypeId) {
         FeeBatch batch = requireBatch(batchId);
+        // UC062 luồng 3a: phạm vi quá hạn bắt buộc có ngày chốt, không âm thầm lấy hôm nay.
+        if (overdueOnly && cutoff == null) {
+            throw new InvalidRequestException("Cutoff date is required for the overdue scope");
+        }
         LocalDate effectiveCutoff = cutoff == null ? LocalDate.now() : cutoff;
         if (overdueOnly && !isOverdue(batch, effectiveCutoff)) {
             String emptyScope = "batch=" + batchId + ";cutoff=" + effectiveCutoff

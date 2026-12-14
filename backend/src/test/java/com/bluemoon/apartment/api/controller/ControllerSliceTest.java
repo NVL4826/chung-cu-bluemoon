@@ -80,7 +80,9 @@ class ControllerSliceTest {
         MvcResult registered = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"newbie\",\"password\":\"secret-password\","
-                                + "\"email\":\"newbie@example.com\",\"name\":\"New Bie\"}"))
+                                + "\"email\":\"newbie@example.com\",\"name\":\"New Bie\","
+                                + "\"phoneNumber\":\"0901234567\",\"birthYear\":1990,"
+                                + "\"apartmentNumber\":\"101\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").value("Registration submitted; account awaits activation"))
                 .andReturn();

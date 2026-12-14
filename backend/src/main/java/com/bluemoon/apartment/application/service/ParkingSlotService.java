@@ -50,10 +50,11 @@ public class ParkingSlotService {
 
     public ParkingSlotResponse update(Integer id, ParkingSlotRequest request) {
         ParkingSlot slot = load(id);
-        if (Boolean.TRUE.equals(slot.getStopped())) {
-            throw new InvalidRequestException("Stopped parking slot cannot be updated");
-        }
         String code = requireCode(request.code());
+        // UC049: vị trí đã ngừng dùng vẫn sửa được khu vực/mô tả; chỉ khoá mã vị trí.
+        if (Boolean.TRUE.equals(slot.getStopped()) && !code.equalsIgnoreCase(slot.getCode())) {
+            throw new InvalidRequestException("Code of a stopped parking slot cannot be changed");
+        }
         if (!code.equalsIgnoreCase(slot.getCode())) {
             if (Boolean.TRUE.equals(slot.getEverAssigned())) {
                 throw new InvalidRequestException("Parking slot code cannot be changed after it was assigned");
