@@ -10,4 +10,6 @@ public interface QrTransactionRepository extends JpaRepository<QrTransaction, In
     List<QrTransaction> findAllByInvoiceIdAndStatusIn(Integer invoiceId, Collection<com.bluemoon.apartment.domain.vocabulary.QrTransactionStatus> statuses);
 
     List<QrTransaction> findAllByDonationIdAndStatusIn(Integer donationId, Collection<com.bluemoon.apartment.domain.vocabulary.QrTransactionStatus> statuses);
+
+    List<QrTransaction> findAllByDonationId(Integer donationId);
 }

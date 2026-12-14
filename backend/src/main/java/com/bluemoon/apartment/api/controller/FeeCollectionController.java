@@ -2,6 +2,8 @@ package com.bluemoon.apartment.api.controller;
 
 import com.bluemoon.apartment.api.request.FeeCollectionRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
+import com.bluemoon.apartment.api.response.FeeBatchHouseholdBrief;
+import com.bluemoon.apartment.api.response.FeeBatchHouseholdCollectionsView;
 import com.bluemoon.apartment.api.response.FeeCollectionResponse;
 import com.bluemoon.apartment.application.service.FeeCollectionService;
 import jakarta.validation.Valid;
@@ -49,6 +51,25 @@ public class FeeCollectionController {
     @GetMapping
     public ResponseEntity<ApiResponse<Page<FeeCollectionResponse>>> listAll(Pageable pageable) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Fee collections retrieved successfully", feeCollections.listAll(pageable)));
+    }
+
+    /** UC035 bước 2: hộ có Khoản thu trong đợt đã phát hành (lọc snapshot số căn/chủ hộ). */
+    @GetMapping("/batch/{feeBatchId}/households")
+    public ResponseEntity<ApiResponse<java.util.List<FeeBatchHouseholdBrief>>> listHouseholdsInBatch(
+            @PathVariable Integer feeBatchId,
+            @RequestParam(required = false) String apartmentNumber,
+            @RequestParam(required = false) String headName) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Fee collections retrieved successfully",
+                feeCollections.listHouseholdsInBatch(feeBatchId, apartmentNumber, headName)));
+    }
+
+    /** UC035 bước 4: Khoản thu của một hộ trong đợt (lọc loại khoản thu tùy chọn, tổng toàn đợt). */
+    @GetMapping("/batch/{feeBatchId}/household/{householdId}")
+    public ResponseEntity<ApiResponse<FeeBatchHouseholdCollectionsView>> listByBatchHousehold(
+            @PathVariable Integer feeBatchId, @PathVariable Integer householdId,
+            @RequestParam(required = false) Integer feeTypeId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Fee collections retrieved successfully",
+                feeCollections.listByBatchHousehold(feeBatchId, householdId, feeTypeId)));
     }
 
     @GetMapping("/household/{householdId}")

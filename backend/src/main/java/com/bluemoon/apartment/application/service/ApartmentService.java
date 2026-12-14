@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -54,6 +55,11 @@ public class ApartmentService {
         this.households = households;
     }
 
+    /**
+     * UC012: thêm căn hộ kèm danh sách chủ sở hữu ban đầu (ít nhất một dòng khi gửi danh sách,
+     * không trùng dòng theo loại + họ tên) — kiểm toàn bộ trước khi lưu và lưu nguyên tử cùng
+     * giao dịch: căn hộ, sinh mã và mọi chủ sở hữu ban đầu cùng thành công hoặc cùng thất bại.
+     */
     public ApartmentResponse create(ApartmentRequest request) {
         String number = requireNumber(request.apartmentNumber());
         requireFloor(request.floor());
@@ -61,15 +67,71 @@ public class ApartmentService {
         if (apartments.existsByApartmentNumberIgnoreCase(number)) {
             throw new DuplicateDataException("Apartment number already exists");
         }
+        // UC012 Mục 1.3: chốt cách viết loại theo giá trị đã có trong danh mục (không phân biệt
+        // hoa/thường sau cắt khoảng trắng; lấy cách viết của căn hộ đầu tiên theo thứ tự mặc định
+        // tầng tăng dần rồi số căn tăng dần trong nhóm trùng).
+        String type = canonicalType(normalizeType(request.type()));
+        List<Ownership> preparedOwners = prepareInitialOwners(request);
         Apartment saved = apartments.save(Apartment.builder()
                 .code(newCode())
                 .apartmentNumber(number)
                 .floor(request.floor())
-                .type(normalizeType(request.type()))
+                .type(type)
                 .areaM2(request.areaM2())
                 .createdBy(CurrentUser.currentUsername())
                 .build());
+        for (Ownership owner : preparedOwners) {
+            owner.setApartment(saved);
+            ownerships.save(owner);
+        }
         return toResponse(saved);
+    }
+
+    private String canonicalType(String type) {
+        if (type == null) {
+            return null;
+        }
+        return apartments.findAll().stream()
+                .filter(a -> a.getType() != null && a.getType().trim().equalsIgnoreCase(type))
+                .sorted(Comparator.comparing(Apartment::getFloor, Comparator.nullsLast(Integer::compareTo))
+                        .thenComparing(a -> a.getApartmentNumber() == null ? ""
+                                : a.getApartmentNumber(), String.CASE_INSENSITIVE_ORDER))
+                .map(Apartment::getType)
+                .findFirst()
+                .orElse(type);
+    }
+
+    /** Kiểm toàn bộ danh sách chủ sở hữu ban đầu trước khi lưu căn hộ (không lưu phần nào nếu lỗi). */
+    private List<Ownership> prepareInitialOwners(ApartmentRequest request) {
+        if (request.owners() == null) {
+            return List.of();
+        }
+        if (request.owners().isEmpty()) {
+            throw new InvalidRequestException("At least one initial owner is required");
+        }
+        Set<String> seen = new java.util.HashSet<>();
+        List<Ownership> prepared = new java.util.ArrayList<>();
+        for (OwnershipRequest owner : request.owners()) {
+            if (owner == null || owner.ownerType() == null) {
+                throw new InvalidRequestException("Initial owner type is required for each owner");
+            }
+            String name = requireName(owner.name());
+            String key = owner.ownerType() + "|" + name.toLowerCase(Locale.ROOT);
+            if (!seen.add(key)) {
+                throw new InvalidRequestException("Duplicate initial owner: " + name);
+            }
+            LocalDate start = requireStartNotFuture(
+                    request.ownerStartDate() != null ? request.ownerStartDate() : owner.startDate());
+            prepared.add(Ownership.builder()
+                    .ownerType(owner.ownerType())
+                    .name(name)
+                    .phoneNumber(normalizePhone(owner.ownerType(), owner.phoneNumber()))
+                    .email(ContactValidator.normalizeEmail(owner.email()))
+                    .startDate(start)
+                    .createdBy(CurrentUser.currentUsername())
+                    .build());
+        }
+        return prepared;
     }
 
     public ApartmentResponse update(Integer id, ApartmentRequest request) {

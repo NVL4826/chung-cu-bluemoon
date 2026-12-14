@@ -34,4 +34,11 @@ public class UserSession {
     private LocalDateTime lastSeenAt;
 
     private LocalDateTime revokedAt;
+
+    /** UC017: lý do kết thúc phiên — LOGOUT (đăng xuất), EXPIRED_IDLE (30 phút không thao tác),
+     * EXPIRED_MAX_LIFETIME (trần 12 giờ), REVOKED (thu hồi toàn bộ khi đổi mật khẩu/khoá/huỷ). */
+    private String endReason;
+
+    /** UC017: thông tin thiết bị/trình duyệt ghi nhận lúc mở phiên (User-Agent), nếu có. */
+    private String deviceInfo;
 }

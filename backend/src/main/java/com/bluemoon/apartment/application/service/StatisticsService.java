@@ -177,6 +177,39 @@ public class StatisticsService {
      * vượt mục tiêu giữ nguyên >100%), số hộ đã đóng góp và đã đăng ký chưa nộp; đào xuống danh sách
      * Khoản đóng góp đã nộp (chỉ đợt đã mở/đã đóng; đợt soạn/huỷ soạn coi như chưa có kết quả).
      */
+    /**
+     * UC060 bước 2: danh sách Đợt đóng góp để chọn thống kê, lọc tùy chọn theo Loại đóng góp/khoảng
+     * thời gian bắt đầu (kiểm đến >= từ); gồm cả đợt soạn/mở/đã đóng/đã huỷ soạn, đợt mở quá thời
+     * gian kết thúc hiển thị "đã đóng (hết thời gian)" như UC036.
+     */
+    @Transactional(readOnly = true)
+    public List<Nv07Stats.DonationCampaignOption> donationCampaignOptions(
+            Integer donationTypeId, LocalDate startFrom, LocalDate startTo) {
+        if (startFrom != null && startTo != null && startTo.isBefore(startFrom)) {
+            throw new InvalidRequestException("Start date to must not be before start date from");
+        }
+        LocalDate today = LocalDate.now();
+        return campaigns.findAll().stream()
+                .filter(c -> donationTypeId == null || (c.getDonationType() != null
+                        && donationTypeId.equals(c.getDonationType().getId())))
+                .filter(c -> startFrom == null || (c.getStartDate() != null && !c.getStartDate().isBefore(startFrom)))
+                .filter(c -> startTo == null || (c.getStartDate() != null && !c.getStartDate().isAfter(startTo)))
+                .sorted(Comparator.comparing(com.bluemoon.apartment.domain.entity.DonationCampaign::getStartDate,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(com.bluemoon.apartment.domain.entity.DonationCampaign::getCreatedAt,
+                                Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(c -> {
+                    boolean closedByTime = c.getStatus() == DonationCampaignStatus.OPEN
+                            && c.getEndDate() != null && c.getEndDate().isBefore(today);
+                    String displayStatus = closedByTime || c.getStatus() == DonationCampaignStatus.CLOSED
+                            ? "CLOSED" : c.getStatus() == null ? null : c.getStatus().name();
+                    return new Nv07Stats.DonationCampaignOption(c.getId(), c.getName(),
+                            c.getDonationType() == null ? null : c.getDonationType().getName(),
+                            c.getStartDate(), c.getEndDate(), displayStatus, closedByTime);
+                })
+                .toList();
+    }
+
     public Nv07Stats.DonationStatsView donationStats(Integer campaignId, boolean includeLines) {
         DonationCampaign campaign = campaigns.findById(campaignId)
                 .orElseThrow(() -> new EntityNotFoundException("Donation campaign not found with id: " + campaignId));

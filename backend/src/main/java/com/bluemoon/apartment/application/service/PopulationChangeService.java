@@ -1,5 +1,6 @@
 package com.bluemoon.apartment.application.service;
 
+import com.bluemoon.apartment.api.request.ExtendTemporaryResidenceRequest;
 import com.bluemoon.apartment.api.request.PopulationChangeRequest;
 import com.bluemoon.apartment.api.response.PopulationChangeResponse;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
@@ -103,6 +104,63 @@ public class PopulationChangeService {
                         + "; startDate: " + start
                         + (request.endDate() == null ? "" : "; endDate: " + request.endDate())
                         + "; reason: " + reason);
+        return ResponseMappers.toPopulationChangeResponse(saved);
+    }
+
+    /**
+     * UC009 luồng 4e/4e.1 (gia hạn tạm trú): trong cửa sổ 15 ngày trước ngày kết thúc dự kiến
+     * đến trước ngày đó (so với ngày ghi nhận = hôm nay), cập nhật ngày kết thúc của đợt đang mở
+     * kèm ghi vết, không sinh biến động. Ngày mới phải sau ngày kết thúc hiện tại (trùng cũng là
+     * lỗi) và không quá 02 năm sau ngày kết thúc hiện tại.
+     */
+    public PopulationChangeResponse extendTemporaryResidence(ExtendTemporaryResidenceRequest request) {
+        Resident resident = residents.findById(request.residentId())
+                .orElseThrow(() -> new EntityNotFoundException("Resident not found with id: " + request.residentId()));
+        Household household = request.householdId() != null
+                ? households.findById(request.householdId())
+                        .orElseThrow(() -> new EntityNotFoundException(
+                                "Household not found with id: " + request.householdId()))
+                : resident.getHousehold();
+        if (household == null) {
+            throw new InvalidRequestException("Resident does not belong to any household");
+        }
+        if (household.getStatus() != HouseholdStatus.ACTIVE) {
+            throw new InvalidRequestException(
+                    "Household has ended; population changes cannot be recorded");
+        }
+        LocalDate today = LocalDate.now();
+        PopulationChange open = latestChange(
+                changes.findAllByHouseholdId(household.getId()).stream()
+                        .filter(c -> c.getResident().getId().equals(resident.getId()))
+                        .toList(), today)
+                .filter(c -> c.getChangeType() == ChangeType.TEMPORARY_RESIDENCE)
+                .orElseThrow(() -> new InvalidRequestException(
+                        "Resident does not have an open temporary residence period in this household"));
+        LocalDate currentEnd = open.getEndDate();
+        if (currentEnd == null) {
+            throw new InvalidRequestException(
+                    "Open temporary residence period has no expected end date to extend");
+        }
+        if (today.isBefore(currentEnd.minusDays(15))) {
+            throw new InvalidRequestException(
+                    "Chưa đến thời hạn gia hạn tạm trú (cửa sổ 15 ngày trước ngày kết thúc dự kiến)");
+        }
+        if (today.isAfter(currentEnd)) {
+            throw new InvalidRequestException(
+                    "Temporary residence period has already ended; register a new period instead");
+        }
+        LocalDate newEnd = request.newEndDate();
+        if (newEnd == null || !newEnd.isAfter(currentEnd)) {
+            throw new InvalidRequestException("New end date must be after the current end date");
+        }
+        if (newEnd.isAfter(currentEnd.plusYears(2))) {
+            throw new InvalidRequestException(
+                    "New end date must not exceed 2 years after the current end date");
+        }
+        open.setEndDate(newEnd);
+        PopulationChange saved = changes.save(open);
+        history.recordAction("PopulationChange", saved.getId(), "EXTEND_TEMPORARY_RESIDENCE",
+                "resident: " + resident.getFullName() + "; endDate: " + currentEnd + " -> " + newEnd);
         return ResponseMappers.toPopulationChangeResponse(saved);
     }
 

@@ -172,9 +172,21 @@ public class AuthService {
         users.save(user);
 
         boolean restricted = Boolean.TRUE.equals(user.getMustChangePassword());
-        String sessionId = sessions == null ? null : sessions.open(user.getUsername());
+        String sessionId = sessions == null ? null : sessions.open(user.getUsername(), currentDeviceInfo());
         String token = tokens.createToken(user.getUsername(), user.getRoles(), version(user), restricted, sessionId);
         return new AuthResponse("User logged in successfully", token);
+    }
+
+    /** UC017: User-Agent của request hiện tại (nếu có) để ghi thông tin thiết bị của phiên. */
+    private String currentDeviceInfo() {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes servletAttrs) {
+            String ua = servletAttrs.getRequest().getHeader("User-Agent");
+            if (ua != null && !ua.isBlank()) {
+                return ua.length() > 255 ? ua.substring(0, 255) : ua;
+            }
+        }
+        return null;
     }
 
     /** UC017: đăng xuất chỉ thu hồi phiên trên thiết bị hiện tại. */
@@ -215,7 +227,7 @@ public class AuthService {
         String sessionId = null;
         if (sessions != null) {
             sessions.revokeAll(user.getUsername());
-            sessionId = sessions.open(user.getUsername());
+            sessionId = sessions.open(user.getUsername(), currentDeviceInfo());
         }
         String token = tokens.createToken(user.getUsername(), user.getRoles(), version(user), false, sessionId);
         return new AuthResponse("Password changed successfully", token);

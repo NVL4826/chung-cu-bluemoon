@@ -12,6 +12,8 @@ export default function DonationPage() {
   const [campaigns, setCampaigns] = useState<DonationCampaign[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  // UC043 bước 5: hộ phải xác nhận lại số tiền trước khi lưu; chưa xác nhận thì chưa lưu.
+  const [amountConfirmed, setAmountConfirmed] = useState(false);
   const [form, setForm] = useState<DonationRequest>({
     householdId: 0, donationCampaignId: 0, amount: 0, donationDate: '',
   });
@@ -43,6 +45,10 @@ export default function DonationPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!amountConfirmed) {
+      setError('Please confirm the donation amount before saving');
+      return;
+    }
     setError(null);
     try {
       const payload: DonationRequest = {
@@ -57,6 +63,7 @@ export default function DonationPage() {
         await donationService.update(editingId, payload);
       }
       setEditingId(null);
+      setAmountConfirmed(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -81,12 +88,20 @@ export default function DonationPage() {
             </select>
           </Field>
           <Field label="Amount">
-            <input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} required />
+            <input type="number" step="1" min="0" value={form.amount} onChange={(e) => { setForm({ ...form, amount: Number(e.target.value) }); setAmountConfirmed(false); }} required />
           </Field>
+          <label className="field">
+            <input
+              type="checkbox"
+              checked={amountConfirmed}
+              onChange={(e) => setAmountConfirmed(e.target.checked)}
+            />{' '}
+            I confirm the donation amount of {Number(form.amount || 0).toLocaleString('vi-VN')} VND
+          </label>
           <Field label="Date">
             <input type="date" value={form.donationDate ?? ''} onChange={(e) => setForm({ ...form, donationDate: e.target.value })} />
           </Field>
-          <button className="btn" type="submit">{editingId === null ? 'Create' : 'Save changes'}</button>
+          <button className="btn" type="submit" disabled={!amountConfirmed}>{editingId === null ? 'Create' : 'Save changes'}</button>
         </form>
       </div>
       <div className="panel">
@@ -101,6 +116,7 @@ export default function DonationPage() {
           rows={items}
           onEdit={(row) => {
             setEditingId(row.id);
+            setAmountConfirmed(false);
             setForm({
               householdId: row.householdId, donationCampaignId: row.donationCampaignId,
               amount: row.amount, donationDate: row.donationDate ?? '',

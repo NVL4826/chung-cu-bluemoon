@@ -50,6 +50,12 @@ public final class Nv07Stats {
                                      long unpaidAll, long unpaidOverdue, long unpaidNotOverdue) {
     }
 
+    /** UC060 bước 2: một Đợt đóng góp để chọn (đợt mở quá hạn kết thúc hiển thị đã đóng hết thời gian). */
+    public record DonationCampaignOption(Integer campaignId, String campaignName, String donationTypeName,
+                                         LocalDate startDate, LocalDate endDate,
+                                         String displayStatus, boolean closedByTime) {
+    }
+
     public record DonationLine(Integer donationId, Integer householdId, String apartmentNumber, String headName,
                                long amountVnd, LocalDate donationDate) {
     }

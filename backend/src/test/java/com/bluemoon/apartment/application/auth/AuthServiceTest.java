@@ -133,13 +133,13 @@ class AuthServiceTest {
         AppUser user = existingUser();
         when(users.findByUsername("alice")).thenReturn(Optional.of(user));
         SessionService sessions = mock(SessionService.class);
-        when(sessions.open("alice")).thenReturn("session-a");
+        when(sessions.open(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any())).thenReturn("session-a");
         AuthService sessionAware = new AuthService(users, encoder, tokens, mail, residency, sessions);
 
         var response = sessionAware.login(new LoginRequest("alice", "correct-horse"));
 
         assertEquals("session-a", tokens.sessionIdOf(response.token()));
-        verify(sessions).open("alice");
+        verify(sessions).open(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

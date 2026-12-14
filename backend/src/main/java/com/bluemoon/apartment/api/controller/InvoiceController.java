@@ -3,6 +3,7 @@ package com.bluemoon.apartment.api.controller;
 import com.bluemoon.apartment.api.request.CancelInvoiceRequest;
 import com.bluemoon.apartment.api.request.CreateInvoiceRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
+import com.bluemoon.apartment.api.response.InvoiceCandidateRow;
 import com.bluemoon.apartment.api.response.InvoiceResponse;
 import com.bluemoon.apartment.application.service.InvoiceService;
 import jakarta.validation.Valid;
@@ -54,6 +55,17 @@ public class InvoiceController {
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<InvoiceResponse>> getById(@PathVariable Integer id) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Invoice retrieved successfully", invoices.getById(id)));
+    }
+
+    /** UC039 bước 2: hộ ứng viên lập hoá đơn trong đợt kèm khả năng (a)/(b)/(c). */
+    @GetMapping("/fee-batch/{feeBatchId}/candidates")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<java.util.List<InvoiceCandidateRow>>> listCandidates(
+            @PathVariable Integer feeBatchId,
+            @RequestParam(required = false) String apartmentNumber,
+            @RequestParam(required = false) String headName) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Invoice candidates retrieved successfully",
+                invoices.listCandidates(feeBatchId, apartmentNumber, headName)));
     }
 
     @GetMapping("/household/{householdId}")

@@ -151,7 +151,8 @@ public final class ResponseMappers {
                 vehicle.getHousehold() == null ? null : vehicle.getHousehold().getOwnerName(),
                 vehicle.getHousehold() != null
                         && vehicle.getHousehold().getStatus()
-                                == com.bluemoon.apartment.domain.vocabulary.HouseholdStatus.ENDED);
+                                == com.bluemoon.apartment.domain.vocabulary.HouseholdStatus.ENDED,
+                vehicle.getStatusChangedAt());
     }
 
     public static VehicleFeeResponse toVehicleFeeResponse(VehicleFee fee) {

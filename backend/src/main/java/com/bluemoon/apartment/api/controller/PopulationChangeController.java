@@ -1,5 +1,6 @@
 package com.bluemoon.apartment.api.controller;
 
+import com.bluemoon.apartment.api.request.ExtendTemporaryResidenceRequest;
 import com.bluemoon.apartment.api.request.PopulationChangeRequest;
 import com.bluemoon.apartment.api.response.ApiResponse;
 import com.bluemoon.apartment.api.response.PopulationChangeResponse;
@@ -39,6 +40,14 @@ public class PopulationChangeController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "Population change recorded successfully",
                         changes.create(request)));
+    }
+
+    /** UC009 luồng 4e: gia hạn đợt tạm trú đang mở trong cửa sổ 15 ngày trước khi kết thúc. */
+    @PostMapping("/extend-temporary-residence")
+    public ResponseEntity<ApiResponse<PopulationChangeResponse>> extendTemporaryResidence(
+            @Valid @RequestBody ExtendTemporaryResidenceRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Temporary residence extended successfully",
+                changes.extendTemporaryResidence(request)));
     }
 
     @GetMapping("/{id}")

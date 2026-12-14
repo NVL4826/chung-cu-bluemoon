@@ -1,13 +1,17 @@
 package com.bluemoon.apartment.application.service;
 
 import com.bluemoon.apartment.api.request.FeeCollectionRequest;
+import com.bluemoon.apartment.api.response.FeeBatchHouseholdBrief;
+import com.bluemoon.apartment.api.response.FeeBatchHouseholdCollectionsView;
 import com.bluemoon.apartment.api.response.FeeCollectionResponse;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.domain.entity.FeeBatch;
 import com.bluemoon.apartment.domain.entity.FeeCollection;
 import com.bluemoon.apartment.domain.entity.FeeType;
 import com.bluemoon.apartment.domain.entity.Household;
+import com.bluemoon.apartment.domain.repository.FeeBatchRepository;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
 import com.bluemoon.apartment.domain.repository.FeeTypeRepository;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
@@ -29,13 +33,22 @@ public class FeeCollectionService {
     private final HouseholdRepository households;
     private final FeeTypeRepository feeTypes;
     private final HistoryRecordService history;
+    private final FeeBatchRepository batches;
 
     public FeeCollectionService(FeeCollectionRepository collections, HouseholdRepository households,
                                 FeeTypeRepository feeTypes, HistoryRecordService history) {
+        this(collections, households, feeTypes, history, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public FeeCollectionService(FeeCollectionRepository collections, HouseholdRepository households,
+                                FeeTypeRepository feeTypes, HistoryRecordService history,
+                                FeeBatchRepository batches) {
         this.collections = collections;
         this.households = households;
         this.feeTypes = feeTypes;
         this.history = history;
+        this.batches = batches;
     }
 
     public FeeCollectionResponse create(FeeCollectionRequest request) {
@@ -163,6 +176,88 @@ public class FeeCollectionService {
         requireEditable(load(id));
         collections.deleteById(id);
         history.recordAction("FeeCollection", id, "DELETE");
+    }
+
+    private FeeBatch requireIssuedBatch(Integer feeBatchId) {
+        if (batches == null) {
+            throw new InvalidRequestException("Fee batch lookup is unavailable");
+        }
+        FeeBatch batch = batches.findById(feeBatchId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Fee batch not found with id: " + feeBatchId));
+        if (batch.getStatus() == com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus.DRAFT
+                || batch.getStatus() == com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus.DRAFT_CANCELLED) {
+            throw new InvalidRequestException(
+                    "Fee batch has not been issued; it has no fee collections yet");
+        }
+        return batch;
+    }
+
+    /**
+     * UC035 bước 2: danh sách hộ có Khoản thu trong đợt đã phát hành (lọc/hiển thị số căn, chủ hộ
+     * theo snapshot khi lập, gồm cả hộ đã kết thúc cư trú còn có khoản trong đợt).
+     */
+    @Transactional(readOnly = true)
+    public List<FeeBatchHouseholdBrief> listHouseholdsInBatch(Integer feeBatchId,
+                                                              String apartmentNumber, String headName) {
+        requireIssuedBatch(feeBatchId);
+        Map<Integer, List<FeeCollection>> byHousehold = new LinkedHashMap<>();
+        for (FeeCollection c : collections.findAllByFeeBatchId(feeBatchId)) {
+            byHousehold.computeIfAbsent(c.getHousehold().getId(), k -> new java.util.ArrayList<>()).add(c);
+        }
+        return byHousehold.entrySet().stream()
+                .map(e -> {
+                    FeeCollection first = e.getValue().get(0);
+                    long total = e.getValue().stream()
+                            .filter(c -> !Boolean.TRUE.equals(c.getVoided()))
+                            .mapToLong(c -> Math.round(c.getAmount() == null ? 0 : c.getAmount()))
+                            .sum();
+                    return new FeeBatchHouseholdBrief(e.getKey(), first.getSnapshotApartmentNumber(),
+                            first.getSnapshotHeadName(), e.getValue().size(), total);
+                })
+                .filter(b -> apartmentNumber == null || apartmentNumber.isBlank()
+                        || (b.snapshotApartmentNumber() != null && b.snapshotApartmentNumber()
+                                .toLowerCase(java.util.Locale.ROOT)
+                                .contains(apartmentNumber.trim().toLowerCase(java.util.Locale.ROOT))))
+                .filter(b -> headName == null || headName.isBlank()
+                        || com.bluemoon.apartment.common.validation.TextSearch
+                                .containsNormalized(b.snapshotHeadName(), headName))
+                .sorted(java.util.Comparator.comparing(
+                                (FeeBatchHouseholdBrief b) -> b.snapshotApartmentNumber() == null
+                                        ? "" : b.snapshotApartmentNumber(), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(b -> b.snapshotHeadName() == null ? "" : b.snapshotHeadName(),
+                                String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    /**
+     * UC035 bước 4: Khoản thu của hộ trong đợt, sắp tên Loại khoản thu tăng dần; lọc thêm theo loại
+     * khoản thu (tùy chọn, không đổi tổng toàn đợt). Khoản chưa nộp đã vô hiệu do thay thế đợt
+     * hiển thị nhãn replaced và bị loại khỏi "Tổng phải nộp trong đợt".
+     */
+    @Transactional(readOnly = true)
+    public FeeBatchHouseholdCollectionsView listByBatchHousehold(Integer feeBatchId, Integer householdId,
+                                                                 Integer feeTypeId) {
+        FeeBatch batch = requireIssuedBatch(feeBatchId);
+        List<FeeCollection> items = collections.findAllByFeeBatchId(feeBatchId).stream()
+                .filter(c -> c.getHousehold().getId().equals(householdId))
+                .toList();
+        long total = items.stream()
+                .filter(c -> !Boolean.TRUE.equals(c.getVoided()))
+                .mapToLong(c -> Math.round(c.getAmount() == null ? 0 : c.getAmount()))
+                .sum();
+        List<FeeCollectionResponse> sorted = items.stream()
+                .filter(c -> feeTypeId == null || c.getFeeType().getId().equals(feeTypeId))
+                .sorted(java.util.Comparator.comparing(
+                                (FeeCollection c) -> c.getFeeType() == null ? "" : c.getFeeType().getName(),
+                                String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(c -> c.getFeeType().getId()))
+                .map(ResponseMappers::toFeeCollectionResponse)
+                .toList();
+        String snapshotApartment = items.isEmpty() ? null : items.get(0).getSnapshotApartmentNumber();
+        String snapshotHead = items.isEmpty() ? null : items.get(0).getSnapshotHeadName();
+        return new FeeBatchHouseholdCollectionsView(batch.getId(), batch.getName(), householdId,
+                snapshotApartment, snapshotHead, sorted, total);
     }
 
     @Transactional(readOnly = true)

@@ -172,10 +172,12 @@ class SrsNv05Test {
         assertThrows(InvalidRequestException.class,
                 () -> f.vehicleService.create(new VehicleRequest(1, "ABCDEFGHIJKLMNOPQ", VehicleType.CAR, null)));
 
-        // Biển từng thuộc xe đã ngừng gửi được đăng ký lại
+        // Biển từng thuộc xe đã ngừng gửi: chưa xác nhận thì cảnh báo (UC047 đợt B2), xác nhận mới lưu
         f.vehicleService.stopSending(vehicle.getId(), "moved out");
+        assertThrows(InvalidRequestException.class, () -> f.vehicleService.registerByResident(
+                new ResidentVehicleRegisterRequest(1, "29A-11111", VehicleType.CAR, null)));
         var again = f.vehicleService.registerByResident(
-                new ResidentVehicleRegisterRequest(1, "29A-11111", VehicleType.CAR));
+                new ResidentVehicleRegisterRequest(1, "29A-11111", VehicleType.CAR, true));
         assertEquals("29A11111", again.licensePlate());
         assertEquals(VehicleStatus.PENDING_VERIFICATION, again.status());
         assertEquals(0, f.vehicles.stream().filter(v -> v.getStatus() == VehicleStatus.SENDING).count());

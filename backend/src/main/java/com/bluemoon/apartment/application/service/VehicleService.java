@@ -60,12 +60,15 @@ public class VehicleService {
         this.history = history;
     }
 
-    /** UC047 kênh BQT: đăng ký trực tiếp vào thẳng đang gửi. */
+    /** UC047 kênh BQT: đăng ký trực tiếp vào thẳng đang gửi; vị trí gửi là tùy chọn (gắn 1-1 nếu chọn). */
     public VehicleResponse create(VehicleRequest request) {
         Household household = requireActiveHousehold(request.householdId());
         String plate = LicensePlateValidator.normalize(request.licensePlate());
         requirePlateAvailable(plate, null);
-        Vehicle saved = vehicles.save(Vehicle.builder()
+        requirePlateHistoryConfirmed(plate, null, request.confirmPlateHistory());
+        ParkingSlot slot = request.parkingSlotId() == null ? null
+                : requireFreeSlot(request.parkingSlotId(), null);
+        Vehicle vehicle = Vehicle.builder()
                 .household(household)
                 .licensePlate(plate)
                 .type(request.type())
@@ -74,7 +77,13 @@ public class VehicleService {
                 .status(VehicleStatus.SENDING)
                 .statusChangedAt(LocalDateTime.now())
                 .createdBy(CurrentUser.currentUsername())
-                .build());
+                .build();
+        if (slot != null) {
+            slot.setEverAssigned(true);
+            slots.save(slot);
+            vehicle.setParkingSlot(slot);
+        }
+        Vehicle saved = vehicles.save(vehicle);
         history.recordAction("Vehicle", saved.getId(), "CREATE",
                 "licensePlate: -> " + plate + "; type: -> " + request.type()
                         + "; status: -> " + VehicleStatus.SENDING);
@@ -87,6 +96,7 @@ public class VehicleService {
         requireCallerHousehold(household.getId());
         String plate = LicensePlateValidator.normalize(request.licensePlate());
         requirePlateAvailable(plate, null);
+        requirePlateHistoryConfirmed(plate, null, request.confirmPlateHistory());
         Vehicle saved = vehicles.save(Vehicle.builder()
                 .household(household)
                 .licensePlate(plate)
@@ -254,6 +264,10 @@ public class VehicleService {
         }
         String plate = LicensePlateValidator.normalize(request.licensePlate());
         requirePlateAvailable(plate, id);
+        // UC048 bước 4: biển mới chỉ từng thuộc xe đã ngừng/đã huỷ thì cảnh báo, xác nhận mới lưu.
+        if (!plate.equals(LicensePlateValidator.normalize(vehicle.getLicensePlate()))) {
+            requirePlateHistoryConfirmed(plate, id, request.confirmPlateHistory());
+        }
         Household household = households.findById(request.householdId())
                 .orElseThrow(() -> new EntityNotFoundException("Household not found"));
 
@@ -284,6 +298,9 @@ public class VehicleService {
         }
         String plate = LicensePlateValidator.normalize(request.licensePlate());
         requirePlateAvailable(plate, id);
+        if (!plate.equals(LicensePlateValidator.normalize(vehicle.getLicensePlate()))) {
+            requirePlateHistoryConfirmed(plate, id, request.confirmPlateHistory());
+        }
         String oldPlate = vehicle.getLicensePlate();
         VehicleType oldType = vehicle.getType();
         vehicle.setLicensePlate(plate);
@@ -329,9 +346,17 @@ public class VehicleService {
         return unassignParkingSlot(id);
     }
 
+    /**
+     * UC046 bước 6: BQT xem mọi phương tiện; cư dân chỉ phương tiện của hộ mình tại thời điểm xem
+     * (hồ sơ đã kết thúc cư trú thì ngoài phạm vi, luồng 6a — không tiết lộ thông tin hộ khác).
+     */
     @Transactional(readOnly = true)
     public VehicleResponse getById(Integer id) {
-        return ResponseMappers.toVehicleResponse(load(id));
+        Vehicle vehicle = load(id);
+        if (!isAdminCaller()) {
+            requireOwnedByCaller(vehicle);
+        }
+        return ResponseMappers.toVehicleResponse(vehicle);
     }
 
     @Transactional(readOnly = true)
@@ -342,17 +367,97 @@ public class VehicleService {
     /** UC046: tra cứu theo trạng thái/loại/biển đã chuẩn hoá; sắp xếp biển tăng dần rồi ngày đăng ký giảm dần áp ở UI/service lịch cũ giữ nguyên phân trang. */
     @Transactional(readOnly = true)
     public List<VehicleResponse> search(VehicleStatus status, VehicleType type, String plateKeyword) {
-        String plate = plateKeyword == null || plateKeyword.isBlank() ? null
-                : plateKeyword.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[\\s-]", "");
+        return search(status, type, plateKeyword, null, null);
+    }
+
+    /**
+     * UC046 kênh BQT: lọc thêm theo hộ (số căn khớp chứa, chủ hộ không dấu — kể cả hộ đã kết thúc
+     * cư trú để đối chiếu xe cũ). Từ khoá biển: ký tự ngoài [A-Za-z0-9 khoảng trắng -] hoặc sau
+     * chuẩn hoá dài hơn 15 ký tự thì báo lỗi (luồng 4c); chỉ gồm khoảng trắng/dấu gạch ngang
+     * (chuẩn hoá thành rỗng) thì không lọc theo biển.
+     */
+    @Transactional(readOnly = true)
+    public List<VehicleResponse> search(VehicleStatus status, VehicleType type, String plateKeyword,
+                                        String apartmentNumber, String headName) {
+        String plate = normalizePlateKeyword(plateKeyword);
         return vehicles.findAll().stream()
                 .filter(v -> status == null || v.getStatus() == status)
                 .filter(v -> type == null || v.getType() == type)
-                .filter(v -> plate == null || v.getLicensePlate().contains(plate))
-                .sorted(java.util.Comparator.comparing(Vehicle::getLicensePlate)
+                .filter(v -> plate == null || LicensePlateValidator.normalize(v.getLicensePlate()).contains(plate))
+                .filter(v -> apartmentNumber == null || apartmentNumber.isBlank()
+                        || (v.getHousehold() != null && v.getHousehold().getApartmentNumber() != null
+                                && v.getHousehold().getApartmentNumber().toLowerCase(java.util.Locale.ROOT)
+                                        .contains(apartmentNumber.trim().toLowerCase(java.util.Locale.ROOT))))
+                .filter(v -> headName == null || headName.isBlank()
+                        || (v.getHousehold() != null
+                                && com.bluemoon.apartment.common.validation.TextSearch
+                                        .containsNormalized(v.getHousehold().getOwnerName(), headName)))
+                .sorted(java.util.Comparator.comparing(
+                                (Vehicle v) -> LicensePlateValidator.normalize(v.getLicensePlate()))
                         .thenComparing(Vehicle::getRegisteredDate,
                                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .map(ResponseMappers::toVehicleResponse)
                 .toList();
+    }
+
+    /** UC046 kênh cư dân: chỉ phương tiện của hộ mình (suy từ tài khoản → hồ sơ → hộ, còn cư trú). */
+    @Transactional(readOnly = true)
+    public List<VehicleResponse> searchMine(VehicleStatus status, VehicleType type, String plateKeyword) {
+        String plate = normalizePlateKeyword(plateKeyword);
+        Household mine = currentResidentHousehold();
+        return vehicles.findAll().stream()
+                .filter(v -> v.getHousehold() != null && mine.getId().equals(v.getHousehold().getId()))
+                .filter(v -> status == null || v.getStatus() == status)
+                .filter(v -> type == null || v.getType() == type)
+                .filter(v -> plate == null || LicensePlateValidator.normalize(v.getLicensePlate()).contains(plate))
+                .sorted(java.util.Comparator.comparing(
+                                (Vehicle v) -> LicensePlateValidator.normalize(v.getLicensePlate()))
+                        .thenComparing(Vehicle::getRegisteredDate,
+                                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .map(ResponseMappers::toVehicleResponse)
+                .toList();
+    }
+
+    static String normalizePlateKeyword(String plateKeyword) {
+        if (plateKeyword == null || plateKeyword.isBlank()) {
+            return null;
+        }
+        if (!plateKeyword.matches("[A-Za-z0-9\\s-]+")) {
+            throw new InvalidRequestException(
+                    "License plate keyword may only contain letters, digits, spaces and hyphens");
+        }
+        String normalized = plateKeyword.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[\\s-]", "");
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        if (normalized.length() > 15) {
+            throw new InvalidRequestException("License plate keyword must not exceed 15 characters after normalization");
+        }
+        return normalized;
+    }
+
+    private boolean isAdminCaller() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    private Household currentResidentHousehold() {
+        org.springframework.security.core.Authentication authentication =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getName())) {
+            throw new InvalidRequestException("Resident account is required for this action");
+        }
+        AppUser user = users.findByUsername(authentication.getName())
+                .orElseThrow(() -> new InvalidRequestException("Resident account is required for this action"));
+        if (user.getResident() == null || user.getResident().getHousehold() == null) {
+            throw new InvalidRequestException("Account is not linked to a household");
+        }
+        if (!residency.isResiding(user.getResident().getId())) {
+            throw new InvalidRequestException("Residency of this household has ended");
+        }
+        return user.getResident().getHousehold();
     }
 
     @Transactional(readOnly = true)
@@ -398,6 +503,43 @@ public class VehicleService {
             throw new InvalidRequestException("Household has ended");
         }
         return household;
+    }
+
+    /** UC047 bước 4/6: vị trí chọn phải còn dùng và chưa có xe đang gửi nào gắn (1-1). */
+    private ParkingSlot requireFreeSlot(Integer slotId, Integer excludeVehicleId) {
+        ParkingSlot slot = slots.findById(slotId)
+                .orElseThrow(() -> new EntityNotFoundException("Parking slot not found with id: " + slotId));
+        if (Boolean.TRUE.equals(slot.getStopped())) {
+            throw new InvalidRequestException("Parking slot has been stopped");
+        }
+        boolean occupied = vehicles.findAllByParkingSlotId(slotId).stream()
+                .anyMatch(v -> (excludeVehicleId == null || !v.getId().equals(excludeVehicleId))
+                        && v.getStatus() == VehicleStatus.SENDING);
+        if (occupied) {
+            throw new InvalidRequestException("Parking slot is already assigned to another vehicle");
+        }
+        return slot;
+    }
+
+    /** Biển đã chuẩn hoá từng thuộc phương tiện đã ngừng gửi/đã huỷ đăng ký nào (loại trừ chính xe đang sửa). */
+    private boolean hasPlateHistory(String normalizedPlate, Integer excludeId) {
+        return vehicles.findAll().stream()
+                .anyMatch(v -> (excludeId == null || !v.getId().equals(excludeId))
+                        && (v.getStatus() == VehicleStatus.STOPPED || v.getStatus() == VehicleStatus.CANCELLED)
+                        && LicensePlateValidator.normalize(v.getLicensePlate()).equals(normalizedPlate));
+    }
+
+    /**
+     * UC047 bước 4/4b + UC048 bước 4: biển chỉ từng thuộc xe đã ngừng/đã huỷ thì không chặn —
+     * yêu cầu xác nhận tiếp tục (bước 5) bằng cờ confirmPlateHistory; chưa xác nhận thì báo
+     * cảnh báo PLATE_HISTORY_WARNING để client hỏi người dùng rồi gửi lại kèm xác nhận.
+     */
+    private void requirePlateHistoryConfirmed(String normalizedPlate, Integer excludeId, Boolean confirmed) {
+        if (hasPlateHistory(normalizedPlate, excludeId) && !Boolean.TRUE.equals(confirmed)) {
+            throw new InvalidRequestException(
+                    "PLATE_HISTORY_WARNING: License plate từng thuộc phương tiện đã ngừng gửi/đã huỷ đăng ký; "
+                            + "xac nhan de tiep tuc luu");
+        }
     }
 
     private void requirePlateAvailable(String normalizedPlate, Integer excludeId) {

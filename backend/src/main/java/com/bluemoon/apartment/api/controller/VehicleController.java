@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/vehicles")
-@PreAuthorize("hasRole('ADMIN')")
 public class VehicleController {
     private final VehicleService vehicles;
 
@@ -35,6 +34,7 @@ public class VehicleController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> create(@Valid @RequestBody VehicleRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.create(request)));
     }
@@ -84,12 +84,14 @@ public class VehicleController {
     }
 
     @PostMapping("/{id}/verify")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> verify(@PathVariable Integer id,
                                                                @Valid @RequestBody VehicleVerifyRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.verify(id, request.approved(), request.reason())));
     }
 
     @PostMapping("/{id}/cancel-registration")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> cancelRegistration(@PathVariable Integer id,
                                                                            @RequestBody(required = false) VehicleReasonRequest request) {
         String reason = request == null ? null : request.reason();
@@ -97,6 +99,7 @@ public class VehicleController {
     }
 
     @PostMapping("/{id}/stop-sending")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> stopSending(@PathVariable Integer id,
                                                                     @RequestBody(required = false) VehicleReasonRequest request) {
         String reason = request == null ? null : request.reason();
@@ -104,36 +107,56 @@ public class VehicleController {
     }
 
     @PostMapping("/{id}/parking-slot")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> assignSlot(@PathVariable Integer id,
                                                                    @Valid @RequestBody AssignParkingSlotRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.assignParkingSlot(id, request.slotId())));
     }
 
     @DeleteMapping("/{id}/parking-slot")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> unassignSlot(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.unassignParkingSlot(id)));
     }
 
+    /** UC046 kênh BQT: lọc theo trạng thái/loại/biển và hộ (số căn/chủ hộ, kể cả hộ đã kết thúc). */
     @GetMapping("/search")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<java.util.List<VehicleResponse>>> search(
             @RequestParam(required = false) VehicleStatus status,
             @RequestParam(required = false) VehicleType type,
+            @RequestParam(required = false) String plate,
+            @RequestParam(required = false) String apartmentNumber,
+            @RequestParam(required = false) String headName) {
+        return ResponseEntity.ok(ApiResponse.ok(vehicles.search(status, type, plate, apartmentNumber, headName)));
+    }
+
+    /** UC046 kênh cư dân: chỉ phương tiện của hộ mình suy từ tài khoản. */
+    @GetMapping("/my-search")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<java.util.List<VehicleResponse>>> searchMine(
+            @RequestParam(required = false) VehicleStatus status,
+            @RequestParam(required = false) VehicleType type,
             @RequestParam(required = false) String plate) {
-        return ResponseEntity.ok(ApiResponse.ok(vehicles.search(status, type, plate)));
+        return ResponseEntity.ok(ApiResponse.ok(vehicles.searchMine(status, type, plate)));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> update(@PathVariable Integer id,
                                                                @Valid @RequestBody VehicleRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.update(id, request)));
     }
 
+    /** UC046 bước 6: BQT xem mọi xe; cư dân chỉ xe của hộ mình (kiểm phạm vi ở service). */
     @GetMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<VehicleResponse>> getById(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.getById(id)));
     }
 
     @GetMapping("/household/{householdId}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<VehicleResponse>>> listByHousehold(
             @PathVariable Integer householdId,
             @RequestParam(defaultValue = "0") int page,
@@ -145,6 +168,7 @@ public class VehicleController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<VehicleResponse>>> listAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,

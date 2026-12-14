@@ -270,6 +270,26 @@ export interface Vehicle {
   isActive: boolean;
   createdBy?: string;
   createdAt?: string;
+  status?: string;
+  statusReason?: string;
+  parkingSlotId?: number;
+  parkingSlotCode?: string;
+  apartmentNumber?: string;
+  householdHeadName?: string;
+  householdEnded?: boolean;
+  statusChangedAt?: string;
+}
+
+export interface ParkingSlot {
+  id: number;
+  code: string;
+  area?: string;
+  description?: string;
+  stopped?: boolean;
+  occupied?: boolean;
+  currentVehicleId?: number;
+  occupancyStatus?: string;
+  currentVehiclePlate?: string;
 }
 
 export interface VehicleFee {

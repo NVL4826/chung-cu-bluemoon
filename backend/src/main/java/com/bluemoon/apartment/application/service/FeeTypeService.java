@@ -151,7 +151,17 @@ public class FeeTypeService {
 
         String name = normalizeName(request.name());
         String description = normalizeDescription(request.description());
-        requireNameAvailable(name, id);
+        // UC028 Mục 1.3: chỉ kiểm trùng tên khi tên thực sự thay đổi so với trước khi sửa
+        // (loại đã ngừng có thể trùng tên loại đang còn áp dụng được tạo sau đó).
+        if (!name.equalsIgnoreCase(feeType.getName() == null ? "" : feeType.getName().trim())) {
+            requireNameAvailable(name, id);
+        }
+        // UC028 bước 4/4b: sửa cách tính dự kiến chỉ khi chưa dùng lập đợt thu nào ngoài
+        // các đợt đã huỷ soạn (gồm cả đợt soạn nháp đã cấu hình loại này).
+        if (request.calculationType() != feeType.getCalculationType() && isUsedInBatch(id)) {
+            throw new InvalidRequestException(
+                    "Cannot change calculation type: fee type has already been used to configure a fee batch");
+        }
 
         String oldName = feeType.getName();
         String oldDescription = feeType.getDescription();
@@ -168,10 +178,24 @@ public class FeeTypeService {
         return ResponseMappers.toFeeTypeResponse(saved);
     }
 
+    /** UC028: loại đã dùng lập đợt thu nào ngoài các đợt đã huỷ soạn chưa (cho sửa cách tính dự kiến). */
+    private boolean isUsedInBatch(Integer feeTypeId) {
+        if (batchTypes == null) {
+            return false;
+        }
+        return batchTypes.findAllByFeeTypeId(feeTypeId).stream()
+                .anyMatch(bt -> bt.getFeeBatch() == null
+                        || bt.getFeeBatch().getStatus() != com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus.DRAFT_CANCELLED);
+    }
+
     /** UC028: ngừng áp dụng loại khoản thu (không xoá cứng); loại đã ngừng không lập được đợt mới. */
     public FeeTypeResponse stopApplying(Integer id) {
         FeeType feeType = feeTypes.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Fee type not found with id: " + id));
+        // UC028 luồng 4c: loại đã ngừng không ngừng lại lần hai.
+        if (Boolean.FALSE.equals(feeType.getActive())) {
+            throw new InvalidRequestException("Fee type has already been stopped");
+        }
         feeType.setActive(false);
         FeeType saved = feeTypes.save(feeType);
         history.recordAction("FeeType", saved.getId(), "STOP_APPLYING");

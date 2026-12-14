@@ -1,12 +1,20 @@
 import api, { unwrap } from './api';
-import type { Page, TicketType, Vehicle, VehicleFee, VehicleFeeConfig, VehicleType } from '../types/domain';
+import type { Page, ParkingSlot, TicketType, Vehicle, VehicleFee, VehicleFeeConfig, VehicleType } from '../types/domain';
 
 export interface VehicleRequest {
   householdId: number;
   licensePlate: string;
   type: VehicleType;
   registeredDate?: string;
+  // UC047: vị trí gửi tùy chọn (kênh BQT đăng ký trực tiếp).
+  parkingSlotId?: number | null;
+  // UC047/UC048: xác nhận tiếp tục sau cảnh báo biển từng thuộc xe đã ngừng/đã huỷ.
+  confirmPlateHistory?: boolean;
 }
+
+export const parkingSlotService = {
+  listFree: () => unwrap<ParkingSlot[]>(api.get('/parking-slots', { params: { free: true } })),
+};
 
 export interface VehicleFeeRequest {
   vehicleId: number;

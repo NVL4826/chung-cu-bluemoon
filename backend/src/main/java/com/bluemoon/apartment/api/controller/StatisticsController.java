@@ -72,6 +72,15 @@ public class StatisticsController {
     }
 
     /** UC060 */
+    /** UC060 bước 2: danh sách Đợt đóng góp để chọn (lọc Loại/khoảng thời gian tùy chọn). */
+    @GetMapping("/donation-campaigns")
+    public ResponseEntity<ApiResponse<java.util.List<Nv07Stats.DonationCampaignOption>>> donationCampaignOptions(
+            @RequestParam(required = false) Integer donationTypeId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.ok(statistics.donationCampaignOptions(donationTypeId, from, to)));
+    }
+
     @GetMapping("/donation-campaigns/{campaignId}")
     public ResponseEntity<ApiResponse<Nv07Stats.DonationStatsView>> donationStats(
             @PathVariable Integer campaignId,

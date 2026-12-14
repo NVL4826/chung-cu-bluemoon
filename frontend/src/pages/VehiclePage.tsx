@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { vehicleService, type VehicleRequest } from '../services/vehicle.service';
+import { parkingSlotService, vehicleService, type VehicleRequest } from '../services/vehicle.service';
 import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
-import type { Household, Vehicle } from '../types/domain';
+import type { Household, ParkingSlot, Vehicle } from '../types/domain';
 import { VEHICLE_TYPES } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
@@ -10,21 +10,26 @@ import ResourceTable from '../components/ResourceTable';
 export default function VehiclePage() {
   const [items, setItems] = useState<Vehicle[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
+  const [slots, setSlots] = useState<ParkingSlot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [plateWarning, setPlateWarning] = useState<string | null>(null);
+  const [pendingPlateConfirm, setPendingPlateConfirm] = useState<VehicleRequest | null>(null);
   const [form, setForm] = useState<VehicleRequest>({
-    householdId: 0, licensePlate: '', type: 'MOTORBIKE', registeredDate: '',
+    householdId: 0, licensePlate: '', type: 'MOTORBIKE', registeredDate: '', parkingSlotId: null,
   });
 
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [vehicles, households] = await Promise.all([
+      const [vehicles, households, freeSlots] = await Promise.all([
         vehicleService.list(0, 100),
         householdService.listAll(),
+        parkingSlotService.listFree().catch(() => [] as ParkingSlot[]),
       ]);
       setItems(vehicles.content);
       setHouseholds(households);
+      setSlots(freeSlots);
       setForm((current) => (current.householdId === 0 && households[0]
         ? { ...current, householdId: households[0].id }
         : current));
@@ -37,23 +42,45 @@ export default function VehiclePage() {
     void reload();
   }, [reload]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function submitPayload(payload: VehicleRequest): Promise<boolean> {
     setError(null);
     try {
-      const payload: VehicleRequest = {
-        ...form,
-        registeredDate: form.registeredDate ? form.registeredDate : undefined,
-      };
       if (editingId === null) {
         await vehicleService.create(payload);
       } else {
         await vehicleService.update(editingId, payload);
       }
       setEditingId(null);
+      setPlateWarning(null);
+      setPendingPlateConfirm(null);
       await reload();
+      return true;
     } catch (err) {
-      setError(errorMessage(err));
+      const message = errorMessage(err);
+      // UC047/UC048: biển từng thuộc xe đã ngừng/đã huỷ — cảnh báo, chỉ lưu khi người dùng xác nhận.
+      if (message.includes('PLATE_HISTORY_WARNING')) {
+        setPlateWarning(message);
+        setPendingPlateConfirm(payload);
+      } else {
+        setError(message);
+      }
+      return false;
+    }
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const payload: VehicleRequest = {
+      ...form,
+      parkingSlotId: form.parkingSlotId ?? null,
+      registeredDate: form.registeredDate ? form.registeredDate : undefined,
+    };
+    await submitPayload(payload);
+  }
+
+  async function onConfirmPlateWarning() {
+    if (pendingPlateConfirm) {
+      await submitPayload({ ...pendingPlateConfirm, confirmPlateHistory: true });
     }
   }
 
@@ -61,6 +88,17 @@ export default function VehiclePage() {
     <div>
       <h1 className="page-title">Vehicles</h1>
       {error && <div className="error-box">{error}</div>}
+      {plateWarning && (
+        <div className="error-box" role="alert">
+          <p>{plateWarning}</p>
+          <button type="button" className="btn" onClick={onConfirmPlateWarning}>
+            Continue with this plate
+          </button>{' '}
+          <button type="button" className="btn secondary" onClick={() => { setPlateWarning(null); setPendingPlateConfirm(null); }}>
+            Cancel
+          </button>
+        </div>
+      )}
       <div className="panel">
         <h2>{editingId === null ? 'Register vehicle' : 'Edit vehicle'}</h2>
         <form className="form-grid" onSubmit={onSubmit}>
@@ -80,6 +118,12 @@ export default function VehiclePage() {
           <Field label="Registered date">
             <input type="date" value={form.registeredDate ?? ''} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
           </Field>
+          <Field label="Parking slot (optional)">
+            <select value={form.parkingSlotId ?? ''} onChange={(e) => setForm({ ...form, parkingSlotId: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">No slot</option>
+              {slots.map((s) => <option key={s.id} value={s.id}>{s.code}{s.description ? ` - ${s.description}` : ''}</option>)}
+            </select>
+          </Field>
           <button className="btn" type="submit">{editingId === null ? 'Create' : 'Save changes'}</button>
         </form>
       </div>
@@ -97,7 +141,7 @@ export default function VehiclePage() {
             setEditingId(row.id);
             setForm({
               householdId: row.householdId, licensePlate: row.licensePlate, type: row.type,
-              registeredDate: row.registeredDate ?? '',
+              registeredDate: row.registeredDate ?? '', parkingSlotId: row.parkingSlotId ?? null,
             });
           }}
           onDelete={async (row) => {
