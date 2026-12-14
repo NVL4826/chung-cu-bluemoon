@@ -8,6 +8,7 @@ import com.bluemoon.apartment.application.mail.MailGateway;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.common.error.UnauthenticatedException;
 import com.bluemoon.apartment.common.security.PasswordPolicy;
+import com.bluemoon.apartment.common.security.SessionService;
 import com.bluemoon.apartment.common.security.TokenProvider;
 import com.bluemoon.apartment.common.security.UsernameValidator;
 import com.bluemoon.apartment.domain.entity.AppUser;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Đối chiếu SRS NV02: BR-NV02-07/08/09, UC016-025 (khóa sai, đổi mật khẩu, kích hoạt, khóa/hủy, đặt lại). */
@@ -49,10 +51,14 @@ class SrsNv02Test {
     }
 
     private AuthService authService(AppUserRepository users) {
+        return authService(users, null);
+    }
+
+    private AuthService authService(AppUserRepository users, SessionService sessions) {
         TokenProvider tokens = new TokenProvider(SECRET, 3_600_000);
         ResidencyService residency = mock(ResidencyService.class);
         when(residency.isResiding(anyInt())).thenReturn(true);
-        return new AuthService(users, encoder, tokens, mock(MailGateway.class), residency);
+        return new AuthService(users, encoder, tokens, mock(MailGateway.class), residency, sessions);
     }
 
     // ---------- PasswordPolicy / UsernameValidator (BR-NV02-07) ----------
@@ -157,15 +163,17 @@ class SrsNv02Test {
     }
 
     @Test
-    void logoutBumpsTokenVersionRevokingSessions() {
+    void logoutRevokesCurrentDeviceSessionWithoutBumpingTokenVersion() {
         AppUserRepository users = mock(AppUserRepository.class);
+        SessionService sessions = mock(SessionService.class);
         AppUser user = activeUser();
         when(users.findByUsername("alice")).thenReturn(Optional.of(user));
-        when(users.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        AuthService auth = authService(users);
 
-        auth.logout("alice");
-        assertEquals(1, user.getTokenVersion());
+        AuthService auth = authService(users, sessions);
+        auth.logout("alice", "session-a");
+
+        verify(sessions).revoke("alice", "session-a");
+        assertEquals(0, user.getTokenVersion());
     }
 
     // ---------- UserService flows (UC018/019/020/025) ----------

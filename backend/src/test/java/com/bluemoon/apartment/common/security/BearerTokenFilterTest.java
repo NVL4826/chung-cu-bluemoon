@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class BearerTokenFilterTest {
     private static final String SECRET =
@@ -26,8 +29,9 @@ class BearerTokenFilterTest {
 
     private final UserDetailsService users = username -> {
         if ("alice".equals(username)) {
-            return User.withUsername("alice").password("hash")
-                    .authorities("ROLE_USER").build();
+            return new AppUserPrincipal("alice", "hash",
+                    java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")),
+                    com.bluemoon.apartment.domain.vocabulary.AccountStatus.ACTIVE, 0, false);
         }
         throw new UsernameNotFoundException("User not found with username: " + username);
     };
@@ -40,12 +44,16 @@ class BearerTokenFilterTest {
     }
 
     private MockFilterChain runWithHeader(String header) throws Exception {
+        return runWithHeader(filter, header);
+    }
+
+    private MockFilterChain runWithHeader(BearerTokenFilter target, String header) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/households");
         if (header != null) {
             request.addHeader("Authorization", header);
         }
         MockFilterChain chain = new MockFilterChain();
-        filter.doFilter(request, new MockHttpServletResponse(), chain);
+        target.doFilter(request, new MockHttpServletResponse(), chain);
         return chain;
     }
 
@@ -86,5 +94,31 @@ class BearerTokenFilterTest {
 
         assertNotNull(chain.getRequest());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void tokenWithInvalidSessionIsNotAuthenticated() throws Exception {
+        SessionService sessions = mock(SessionService.class);
+        when(sessions.isValid("session-a", "alice")).thenReturn(false);
+        BearerTokenFilter sessionFilter = new BearerTokenFilter(tokens, users, sessions);
+        String token = tokens.createToken("alice", Set.of(UserRole.USER), 0, false, "session-a");
+
+        runWithHeader(sessionFilter, "Bearer " + token);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(sessions, org.mockito.Mockito.never()).touch("session-a", "alice");
+    }
+
+    @Test
+    void tokenWithLiveSessionAuthenticatesAndRefreshesActivity() throws Exception {
+        SessionService sessions = mock(SessionService.class);
+        when(sessions.isValid("session-a", "alice")).thenReturn(true);
+        BearerTokenFilter sessionFilter = new BearerTokenFilter(tokens, users, sessions);
+        String token = tokens.createToken("alice", Set.of(UserRole.USER), 0, false, "session-a");
+
+        runWithHeader(sessionFilter, "Bearer " + token);
+
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(sessions).touch("session-a", "alice");
     }
 }

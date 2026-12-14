@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.security.core.Authentication;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -60,8 +61,17 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(Authentication authentication) {
-        authService.logout(authentication.getName());
+    public ResponseEntity<Void> logout(Authentication authentication, HttpServletRequest request) {
+        String bearer = request.getHeader("Authorization");
+        String sessionId = null;
+        if (bearer != null && bearer.startsWith("Bearer ")) {
+            try {
+                sessionId = authService.sessionIdOf(bearer.substring("Bearer ".length()).trim());
+            } catch (RuntimeException ignored) {
+                sessionId = null;
+            }
+        }
+        authService.logout(authentication.getName(), sessionId);
         return ResponseEntity.noContent().build();
     }
 

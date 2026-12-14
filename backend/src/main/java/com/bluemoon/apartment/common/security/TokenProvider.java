@@ -39,6 +39,11 @@ public class TokenProvider {
 
     /** Token gắn phiên bản thu hồi và loại phiên (đầy đủ/hạn chế phải đổi mật khẩu, BR-NV02-09). */
     public String createToken(String username, Set<UserRole> roles, int tokenVersion, boolean restricted) {
+        return createToken(username, roles, tokenVersion, restricted, null);
+    }
+
+    public String createToken(String username, Set<UserRole> roles, int tokenVersion,
+                              boolean restricted, String sessionId) {
         Instant now = Instant.now();
         Set<String> roleNames = new HashSet<>();
         if (roles != null) {
@@ -46,15 +51,22 @@ public class TokenProvider {
                 roleNames.add(role.name());
             }
         }
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(username)
                 .claim("roles", roleNames)
                 .claim("ver", tokenVersion)
                 .claim("restricted", restricted)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusMillis(expirationMs)))
-                .signWith(signingKey, Jwts.SIG.HS512)
-                .compact();
+                .expiration(Date.from(now.plusMillis(expirationMs)));
+        if (sessionId != null) {
+            builder.claim("sid", sessionId);
+        }
+        return builder.signWith(signingKey, Jwts.SIG.HS512).compact();
+    }
+
+    public String sessionIdOf(String token) {
+        Object sid = parseClaims(token).get("sid");
+        return sid instanceof String value ? value : null;
     }
 
     public int versionOf(String token) {

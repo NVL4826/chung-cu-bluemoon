@@ -28,8 +28,9 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    BearerTokenFilter bearerTokenFilter(TokenProvider tokens, UserDetailsService userDetailsService) {
-        return new BearerTokenFilter(tokens, userDetailsService);
+    BearerTokenFilter bearerTokenFilter(TokenProvider tokens, UserDetailsService userDetailsService,
+                                        SessionService sessions) {
+        return new BearerTokenFilter(tokens, userDetailsService, sessions);
     }
 
     @Bean

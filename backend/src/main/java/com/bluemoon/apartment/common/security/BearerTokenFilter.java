@@ -28,10 +28,17 @@ public class BearerTokenFilter extends OncePerRequestFilter {
 
     private final TokenProvider tokens;
     private final UserDetailsService userDetailsService;
+    private final SessionService sessions;
 
     public BearerTokenFilter(TokenProvider tokens, UserDetailsService userDetailsService) {
+        this(tokens, userDetailsService, null);
+    }
+
+    public BearerTokenFilter(TokenProvider tokens, UserDetailsService userDetailsService,
+                             SessionService sessions) {
         this.tokens = tokens;
         this.userDetailsService = userDetailsService;
+        this.sessions = sessions;
     }
 
     @Override
@@ -65,6 +72,16 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                             SecurityContextHolder.clearContext();
                             chain.doFilter(request, response);
                             return;
+                        }
+                        // UC017/BR-NV02-09: token mang mã phiên chỉ hợp lệ khi phiên còn sống.
+                        String sessionId = tokens.sessionIdOf(token);
+                        if (sessionId != null && sessions != null) {
+                            if (!sessions.isValid(sessionId, username)) {
+                                SecurityContextHolder.clearContext();
+                                chain.doFilter(request, response);
+                                return;
+                            }
+                            sessions.touch(sessionId, username);
                         }
                     }
                     var authentication = new UsernamePasswordAuthenticationToken(

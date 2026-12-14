@@ -9,6 +9,7 @@ import com.bluemoon.apartment.application.service.ResidencyService;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.UnauthenticatedException;
 import com.bluemoon.apartment.common.security.TokenProvider;
+import com.bluemoon.apartment.common.security.SessionService;
 import com.bluemoon.apartment.domain.entity.AppUser;
 import com.bluemoon.apartment.domain.repository.AppUserRepository;
 import com.bluemoon.apartment.domain.vocabulary.UserRole;
@@ -40,6 +41,7 @@ class AuthServiceTest {
     private BCryptPasswordEncoder encoder;
     private TokenProvider tokens;
     private AuthService auth;
+    private ResidencyService residency;
 
     @BeforeEach
     void setUp() {
@@ -47,7 +49,7 @@ class AuthServiceTest {
         mail = mock(MailGateway.class);
         encoder = new BCryptPasswordEncoder();
         tokens = new TokenProvider(SECRET, 3_600_000);
-        ResidencyService residency = mock(ResidencyService.class);
+        residency = mock(ResidencyService.class);
         when(residency.isResiding(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         auth = new AuthService(users, encoder, tokens, mail, residency);
     }
@@ -120,6 +122,20 @@ class AuthServiceTest {
         assertEquals("alice", tokens.subjectOf(response.token()));
         assertNotNull(user.getLastLoginAt());
         verify(users).save(user);
+    }
+
+    @Test
+    void loginOpensADeviceSessionAndPutsItsIdInTheToken() {
+        AppUser user = existingUser();
+        when(users.findByUsername("alice")).thenReturn(Optional.of(user));
+        SessionService sessions = mock(SessionService.class);
+        when(sessions.open("alice")).thenReturn("session-a");
+        AuthService sessionAware = new AuthService(users, encoder, tokens, mail, residency, sessions);
+
+        var response = sessionAware.login(new LoginRequest("alice", "correct-horse"));
+
+        assertEquals("session-a", tokens.sessionIdOf(response.token()));
+        verify(sessions).open("alice");
     }
 
     @Test

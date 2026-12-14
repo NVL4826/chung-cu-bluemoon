@@ -15,6 +15,7 @@ import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.common.error.UnauthenticatedException;
 import com.bluemoon.apartment.common.security.PasswordPolicy;
+import com.bluemoon.apartment.common.security.SessionService;
 import com.bluemoon.apartment.common.security.TokenProvider;
 import com.bluemoon.apartment.common.security.UsernameValidator;
 import com.bluemoon.apartment.common.validation.ContactValidator;
@@ -23,6 +24,7 @@ import com.bluemoon.apartment.domain.repository.AppUserRepository;
 import com.bluemoon.apartment.domain.vocabulary.AccountSource;
 import com.bluemoon.apartment.domain.vocabulary.AccountStatus;
 import com.bluemoon.apartment.domain.vocabulary.UserRole;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +44,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Xác thực theo SRS NV02: chính sách mật khẩu BR-NV02-07 (kèm khóa sai liên tiếp),
  * trạng thái tài khoản chờ kích hoạt/đang hoạt động/bị khóa/đã hủy, kiểm tra hồ sơ còn
  * đang cư trú khi đăng nhập (BR-NV02-08), phiên hạn chế phải đổi mật khẩu (BR-NV02-09)
- * và thu hồi phiên phía server qua tokenVersion (UC017).
+ * và phiên theo thiết bị cho UC017 (mở/thu hồi qua SessionService, JWT mang mã phiên).
  */
 @Service
 @Transactional
@@ -56,17 +58,26 @@ public class AuthService {
     private final TokenProvider tokens;
     private final MailGateway mail;
     private final ResidencyService residency;
+    private final SessionService sessions;
 
     /** Nhịp đăng ký theo nguồn trong tiến trình (UC021: 5/giờ, 10/24 giờ từ một nguồn). */
     private final Map<String, CopyOnWriteArrayList<LocalDateTime>> registrationAttempts = new ConcurrentHashMap<>();
 
     public AuthService(AppUserRepository users, PasswordEncoder passwordEncoder,
                        TokenProvider tokens, MailGateway mail, ResidencyService residency) {
+        this(users, passwordEncoder, tokens, mail, residency, null);
+    }
+
+    @Autowired
+    public AuthService(AppUserRepository users, PasswordEncoder passwordEncoder,
+                       TokenProvider tokens, MailGateway mail, ResidencyService residency,
+                       SessionService sessions) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
         this.mail = mail;
         this.residency = residency;
+        this.sessions = sessions;
     }
 
     /** UC021: tự đăng ký chỉ tạo tài khoản chờ kích hoạt, chưa gắn hồ sơ, không mở phiên. */
@@ -152,12 +163,23 @@ public class AuthService {
         users.save(user);
 
         boolean restricted = Boolean.TRUE.equals(user.getMustChangePassword());
-        String token = tokens.createToken(user.getUsername(), user.getRoles(), version(user), restricted);
+        String sessionId = sessions == null ? null : sessions.open(user.getUsername());
+        String token = tokens.createToken(user.getUsername(), user.getRoles(), version(user), restricted, sessionId);
         return new AuthResponse("User logged in successfully", token);
     }
 
-    /** UC017: đăng xuất thu hồi mọi phiên của tài khoản phía server. */
+    /** UC017: đăng xuất chỉ thu hồi phiên trên thiết bị hiện tại. */
     public void logout(String username) {
+        logout(username, null);
+    }
+
+    public void logout(String username, String sessionId) {
+        if (sessions != null && sessionId != null) {
+            sessions.revoke(username, sessionId);
+            return;
+        }
+
+        // Tương thích gọi cũ: client chưa mang mã phiên vẫn thu hồi theo tokenVersion.
         AppUser user = loadByUsername(username);
         user.setTokenVersion(version(user) + 1);
         user.setCurrentPasswordWrongCount(0);
@@ -180,7 +202,12 @@ public class AuthService {
         user.setCurrentPasswordWrongCount(0);
         user.setTokenVersion(version(user) + 1);
         users.save(user);
-        String token = tokens.createToken(user.getUsername(), user.getRoles(), version(user), false);
+        String sessionId = null;
+        if (sessions != null) {
+            sessions.revokeAll(user.getUsername());
+            sessionId = sessions.open(user.getUsername());
+        }
+        String token = tokens.createToken(user.getUsername(), user.getRoles(), version(user), false, sessionId);
         return new AuthResponse("Password changed successfully", token);
     }
 
@@ -272,6 +299,11 @@ public class AuthService {
     @Transactional(readOnly = true)
     public boolean validateToken(String token) {
         return tokens.isValid(token);
+    }
+
+    /** Đọc mã phiên từ JWT để UC017 chỉ thu hồi thiết bị hiện tại. */
+    public String sessionIdOf(String token) {
+        return tokens.sessionIdOf(token);
     }
 
     static String hashResetCode(String code) {
