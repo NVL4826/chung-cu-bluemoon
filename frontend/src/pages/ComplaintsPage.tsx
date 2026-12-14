@@ -9,6 +9,7 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Drawer, Flex, Form, Input, Modal, Select, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
@@ -18,6 +19,15 @@ function toIso(value: string): string | undefined {
 }
 
 export default function ComplaintsPage() {
+  const { t } = useLocale();
+  const complaintTypeLabel = (v: string): string =>
+    (v === 'COMPLAINT' ? t.pages.complaints.typeComplaint : v === 'SUGGESTION' ? t.pages.complaints.typeSuggestion : v);
+  const complaintStatusLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      NOT_RECEIVED: t.pages.complaints.statusNotReceived, RECEIVED: t.pages.complaints.statusReceived, PROCESSED: t.pages.complaints.statusProcessed,
+    };
+    return map[v] ?? v;
+  };
   // FE-6: vai trò từ AuthContext — ADMIN quản trị, còn lại là kênh cư dân.
   const { isAdmin: adminMode } = useAuth();
   const [items, setItems] = useState<Complaint[]>([]);
@@ -78,7 +88,7 @@ export default function ComplaintsPage() {
       await complaintService.submit({
         type: values.type, title: values.title.trim(), content: values.content.trim(),
       });
-      setSuccess('Complaint submitted.');
+      setSuccess(t.pages.complaints.submitted);
       submitForm.resetFields();
       setFormOpen(false);
       await reloadMine();
@@ -92,7 +102,7 @@ export default function ComplaintsPage() {
     setSuccess(null);
     try {
       await complaintService.receive(complaint.id);
-      setSuccess('Complaint received.');
+      setSuccess(t.pages.complaints.received);
       await reloadAdmin();
     } catch (err) {
       setError(errorMessage(err));
@@ -105,7 +115,7 @@ export default function ComplaintsPage() {
     setSuccess(null);
     try {
       await complaintService.process(processing.complaint.id, { response: values.response.trim() });
-      setSuccess('Complaint processed.');
+      setSuccess(t.pages.complaints.processed);
       setProcessing(null);
       await reloadAdmin();
     } catch (err) {
@@ -123,22 +133,22 @@ export default function ComplaintsPage() {
   }
 
   const columns = [
-    { key: 'title', label: 'Title' },
-    { key: 'type', label: 'Type' },
-    { key: 'householdLabel', label: 'Household', render: (r: Complaint) => r.householdLabel ?? '' },
-    { key: 'status', label: 'Status' },
-    { key: 'submittedAt', label: 'Submitted at' },
-    { key: 'submittedBy', label: 'Submitted by' },
+    { key: 'title', label: t.pages.complaints.titleCol },
+    { key: 'type', label: t.common.type, render: (r: Complaint) => complaintTypeLabel(r.type) },
+    { key: 'householdLabel', label: t.common.household, render: (r: Complaint) => r.householdLabel ?? '' },
+    { key: 'status', label: t.common.status, render: (r: Complaint) => complaintStatusLabel(r.status) },
+    { key: 'submittedAt', label: t.pages.complaints.submittedAt },
+    { key: 'submittedBy', label: t.pages.complaints.submittedBy },
   ];
 
   if (!adminMode) {
     return (
       <div>
         <PageHeader
-          title="My complaints"
+          title={t.pages.complaints.myTitle}
           extra={
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setFormOpen(true)}>
-              New complaint
+              {t.pages.complaints.newComplaint}
             </Button>
           }
         />
@@ -157,15 +167,15 @@ export default function ComplaintsPage() {
           }}
           title={success}></Alert>}
         <Drawer
-          title="Submit a complaint or suggestion"
+          title={t.pages.complaints.submitTitle}
           placement="right"
           open={formOpen}
           onClose={() => setFormOpen(false)}
           destroyOnHidden
           footer={
             <Flex justify="space-between">
-              <Button onClick={() => setFormOpen(false)} htmlType='button'>Cancel</Button>
-              <Button type='primary' onClick={() => submitForm.submit()}>Submit complaint</Button>
+              <Button onClick={() => setFormOpen(false)} htmlType='button'>{t.common.cancel}</Button>
+              <Button type='primary' onClick={() => submitForm.submit()}>{t.pages.complaints.submitComplaint}</Button>
             </Flex>
           }
         >
@@ -189,13 +199,13 @@ export default function ComplaintsPage() {
               alignItems: 'end'
             }}
           >
-            <Form.Item label="Complaint type" name="type" rules={[{ required: true, message: 'Complaint type' }]} style={{ marginBottom: 0 }}>
-              <Select options={COMPLAINT_TYPES.map((t) => ({ value: t, label: t }))} />
+            <Form.Item label={t.pages.complaints.complaintType} name="type" rules={[{ required: true, message: t.pages.complaints.complaintType }]} style={{ marginBottom: 0 }}>
+              <Select options={COMPLAINT_TYPES.map((ct) => ({ value: ct, label: complaintTypeLabel(ct) }))} />
             </Form.Item>
-            <Form.Item label="Complaint title" name="title" rules={[{ required: true, message: 'Complaint title' }]} style={{ marginBottom: 0 }}>
+            <Form.Item label={t.pages.complaints.complaintTitle} name="title" rules={[{ required: true, message: t.pages.complaints.complaintTitle }]} style={{ marginBottom: 0 }}>
               <Input maxLength={200} />
             </Form.Item>
-            <Form.Item label="Complaint content" name="content" rules={[{ required: true, message: 'Complaint content' }]} style={{ marginBottom: 0 }}>
+            <Form.Item label={t.pages.complaints.complaintContent} name="content" rules={[{ required: true, message: t.pages.complaints.complaintContent }]} style={{ marginBottom: 0 }}>
               <Input maxLength={5000} />
             </Form.Item>
           </Form>
@@ -209,16 +219,16 @@ export default function ComplaintsPage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Filter title">
+            <Field label={t.pages.complaints.filterTitle}>
               <Input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
             </Field>
-            <Field label="From">
+            <Field label={t.pages.complaints.from}>
               <AppDatePicker picker="datetime" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
             </Field>
-            <Field label="To">
+            <Field label={t.pages.complaints.to}>
               <AppDatePicker picker="datetime" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
             </Field>
-            <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>Search my complaints</Button>
+            <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>{t.pages.complaints.searchMine}</Button>
           </div>
         </Card>
         <Card style={{
@@ -228,7 +238,7 @@ export default function ComplaintsPage() {
             columns={columns}
             rows={items}
             extraActions={(row) => (
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View complaint</Button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>{t.pages.complaints.viewComplaint}</Button>
             )}
           />
         </Card>
@@ -242,12 +252,12 @@ export default function ComplaintsPage() {
                 marginTop: 0
               }}>{detail.title}</Typography.Title>
             <Typography.Text type='secondary'>
-              {detail.type} · {detail.status} · Household: {detail.householdLabel ?? ''}
-              {detail.receivedBy ? ` · Received by ${detail.receivedBy}` : ''}
-              {detail.processedBy ? ` · Processed by ${detail.processedBy}` : ''}
+              {complaintTypeLabel(detail.type)} · {complaintStatusLabel(detail.status)} · {t.common.household}: {detail.householdLabel ?? ''}
+              {detail.receivedBy ? ` · ${t.pages.complaints.receivedBy.replace('{name}', detail.receivedBy)}` : ''}
+              {detail.processedBy ? ` · ${t.pages.complaints.processedBy.replace('{name}', detail.processedBy)}` : ''}
             </Typography.Text>
             <p>{detail.content}</p>
-            {detail.response && <p>Response: {detail.response}</p>}
+            {detail.response && <p>{t.pages.complaints.response}: {detail.response}</p>}
           </Card>
         )}
       </div>
@@ -256,7 +266,7 @@ export default function ComplaintsPage() {
 
   return (
     <div>
-      <PageHeader title="Complaints" />
+      <PageHeader title={t.menu.complaints} />
       {error && <Alert
         type='error'
         showIcon
@@ -274,7 +284,7 @@ export default function ComplaintsPage() {
       {processing && (
         <Modal
           open
-          title={`Process complaint — ${processing.complaint.title}`}
+          title={t.pages.complaints.processTitle.replace('{title}', processing.complaint.title)}
           onCancel={() => setProcessing(null)}
           footer={null}
           destroyOnHidden
@@ -290,11 +300,11 @@ export default function ComplaintsPage() {
               alignItems: 'end'
             }}
           >
-            <Form.Item label="Processing response" name="response" rules={[{ required: true, message: 'Processing response' }]} style={{ marginBottom: 0 }}>
+            <Form.Item label={t.pages.complaints.processingResponse} name="response" rules={[{ required: true, message: t.pages.complaints.processingResponse }]} style={{ marginBottom: 0 }}>
               <Input maxLength={5000} />
             </Form.Item>
-            <Button htmlType='submit' type='primary'>Confirm processing</Button>
-            <Button onClick={() => setProcessing(null)} htmlType='button'>Cancel</Button>
+            <Button htmlType='submit' type='primary'>{t.pages.complaints.confirmProcessing}</Button>
+            <Button onClick={() => setProcessing(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -307,34 +317,34 @@ export default function ComplaintsPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Filter status">
+          <Field label={t.pages.complaints.filterStatus}>
             <AppSelect value={adminFilters.status} onChange={(e) => setAdminFilters({ ...adminFilters, status: e.target.value })}>
-              <option value="">All statuses</option>
-              {COMPLAINT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              <option value="">{t.pages.complaints.allStatuses}</option>
+              {COMPLAINT_STATUSES.map((s) => <option key={s} value={s}>{complaintStatusLabel(s)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Filter type">
+          <Field label={t.pages.complaints.filterType}>
             <AppSelect value={adminFilters.type} onChange={(e) => setAdminFilters({ ...adminFilters, type: e.target.value })}>
-              <option value="">All types</option>
-              {COMPLAINT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              <option value="">{t.pages.complaints.allTypes}</option>
+              {COMPLAINT_TYPES.map((ct) => <option key={ct} value={ct}>{complaintTypeLabel(ct)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Filter title">
+          <Field label={t.pages.complaints.filterTitle}>
             <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
           </Field>
-          <Field label="From">
+          <Field label={t.pages.complaints.from}>
             <AppDatePicker picker="datetime" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
           </Field>
-          <Field label="To">
+          <Field label={t.pages.complaints.to}>
             <AppDatePicker picker="datetime" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
           </Field>
-          <Field label="Apartment number">
+          <Field label={t.pages.complaints.apartmentNumber}>
             <Input value={adminFilters.apartmentNumber} onChange={(e) => setAdminFilters({ ...adminFilters, apartmentNumber: e.target.value })} />
           </Field>
-          <Field label="Head name">
+          <Field label={t.pages.complaints.headName}>
             <Input value={adminFilters.headName} onChange={(e) => setAdminFilters({ ...adminFilters, headName: e.target.value })} />
           </Field>
-          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>Search complaints</Button>
+          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>{t.pages.complaints.searchComplaints}</Button>
         </div>
       </Card>
       <Card style={{
@@ -345,13 +355,13 @@ export default function ComplaintsPage() {
           rows={items}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View complaint</Button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>{t.pages.complaints.viewComplaint}</Button>
               {row.status === 'NOT_RECEIVED' && (
                 <Button
                   onClick={() => void onReceive(row)}
                   htmlType='button'
                   size='small'
-                  type='primary'>Receive complaint</Button>
+                  type='primary'>{t.pages.complaints.receiveComplaint}</Button>
               )}
               {row.status === 'RECEIVED' && (
                 <Button
@@ -359,7 +369,7 @@ export default function ComplaintsPage() {
                   htmlType='button'
                   size='small'
                   type='primary'>
-                  Process complaint
+                  {t.pages.complaints.processComplaint}
                 </Button>
               )}
             </>
@@ -376,12 +386,12 @@ export default function ComplaintsPage() {
               marginTop: 0
             }}>{detail.title}</Typography.Title>
           <Typography.Text type='secondary'>
-            {detail.type} · {detail.status} · Household: {detail.householdLabel ?? ''}
-            {detail.receivedBy ? ` · Received by ${detail.receivedBy}` : ''}
-            {detail.processedBy ? ` · Processed by ${detail.processedBy}` : ''}
+            {complaintTypeLabel(detail.type)} · {complaintStatusLabel(detail.status)} · {t.common.household}: {detail.householdLabel ?? ''}
+            {detail.receivedBy ? ` · ${t.pages.complaints.receivedBy.replace('{name}', detail.receivedBy)}` : ''}
+            {detail.processedBy ? ` · ${t.pages.complaints.processedBy.replace('{name}', detail.processedBy)}` : ''}
           </Typography.Text>
           <p>{detail.content}</p>
-          {detail.response && <p>Response: {detail.response}</p>}
+          {detail.response && <p>{t.pages.complaints.response}: {detail.response}</p>}
         </Card>
       )}
     </div>

@@ -11,6 +11,7 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Form, Input, Modal, Select, Tabs, Typography } from 'antd';
 
 function toIso(value: string): string | undefined {
@@ -19,6 +20,10 @@ function toIso(value: string): string | undefined {
 }
 
 export default function NotificationsPage() {
+  const { t } = useLocale();
+  const N = t.pages.notifications;
+  const audienceLabel = (v: string): string =>
+    (v === 'ALL' ? N.audAll : v === 'HOUSEHOLD' ? N.audHousehold : v === 'FEE_BATCH' ? N.audFeeBatch : v);
   // FE-6: vai trò từ AuthContext — ADMIN quản trị, còn lại xem hộp thư của mình.
   const { isAdmin: adminMode } = useAuth();
   const [items, setItems] = useState<NotificationRecord[]>([]);
@@ -95,7 +100,7 @@ export default function NotificationsPage() {
     setSuccess(null);
     try {
       await notificationService.send(buildPayload(values));
-      setSuccess('Notification sent.');
+      setSuccess(N.sent);
       setPreviewed(false);
       setForm({ title: '', content: '', audience: 'ALL', householdId: 0, feeBatchId: 0 });
       sendForm.resetFields();
@@ -110,7 +115,7 @@ export default function NotificationsPage() {
     setSuccess(null);
     try {
       await notificationService.retract(note.id);
-      setSuccess('Notification retracted.');
+      setSuccess(N.retracted);
       await reloadAdmin();
     } catch (err) {
       setError(errorMessage(err));
@@ -133,14 +138,14 @@ export default function NotificationsPage() {
   const feeBatchName = (id: number) => feeBatches.find((b) => b.id === id)?.name ?? String(id);
 
   const columns = [
-    { key: 'title', label: 'Title' },
-    { key: 'audience', label: 'Audience' },
+    { key: 'title', label: N.notifTitle },
+    { key: 'audience', label: N.audience, render: (r: NotificationRecord) => audienceLabel(r.audience) },
     {
-      key: 'householdLabel', label: 'Household',
+      key: 'householdLabel', label: t.common.household,
       render: (r: NotificationRecord) => r.householdLabel ?? (r.householdId ? householdLabel(r.householdId) : ''),
     },
-    { key: 'sentAt', label: 'Sent at' },
-    { key: 'active', label: 'Active', render: (r: NotificationRecord) => (r.active ? 'Yes' : 'No') },
+    { key: 'sentAt', label: N.sentAt },
+    { key: 'active', label: N.activeCol, render: (r: NotificationRecord) => (r.active ? t.common.yes : t.common.no) },
   ];
 
   const detailPanel = detail && (
@@ -153,11 +158,11 @@ export default function NotificationsPage() {
           marginTop: 0
         }}>{detail.title}</Typography.Title>
       <Typography.Text type='secondary'>
-        Audience: {detail.audience}
-        {detail.householdLabel ? ` · Household: ${detail.householdLabel}` : ''}
-        {detail.feeBatchName ? ` · Fee batch: ${detail.feeBatchName}` : ''}
-        {detail.sentAt ? ` · Sent at ${detail.sentAt}` : ''}
-        {detail.retractedAt ? ` · Retracted at ${detail.retractedAt}` : ''}
+        {N.audience}: {audienceLabel(detail.audience)}
+        {detail.householdLabel ? ` · ${N.householdWord}: ${detail.householdLabel}` : ''}
+        {detail.feeBatchName ? ` · ${N.feeBatchWord}: ${detail.feeBatchName}` : ''}
+        {detail.sentAt ? ` · ${N.sentAtWord} ${detail.sentAt}` : ''}
+        {detail.retractedAt ? ` · ${N.retractedAtWord} ${detail.retractedAt}` : ''}
       </Typography.Text>
       <p>{detail.content}</p>
     </Card>
@@ -166,7 +171,7 @@ export default function NotificationsPage() {
   if (!adminMode) {
     return (
       <div>
-        <PageHeader title="My notifications" />
+        <PageHeader title={t.pages.notifications.myTitle} />
         {error && <Alert
           type='error'
           showIcon
@@ -190,16 +195,16 @@ export default function NotificationsPage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Filter title">
+            <Field label={t.pages.notifications.filterTitle}>
               <Input value={mineFilters.title} onChange={(e) => setMineFilters({ ...mineFilters, title: e.target.value })} />
             </Field>
-            <Field label="From">
+            <Field label={t.pages.notifications.from}>
               <AppDatePicker picker="datetime" value={mineFilters.from} onChange={(e) => setMineFilters({ ...mineFilters, from: e.target.value })} />
             </Field>
-            <Field label="To">
+            <Field label={t.pages.notifications.to}>
               <AppDatePicker picker="datetime" value={mineFilters.to} onChange={(e) => setMineFilters({ ...mineFilters, to: e.target.value })} />
             </Field>
-            <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>Search my notifications</Button>
+            <Button onClick={() => void reloadMine()} htmlType='button' type='primary'>{t.pages.notifications.searchMine}</Button>
           </div>
         </Card>
         <Card style={{
@@ -209,7 +214,7 @@ export default function NotificationsPage() {
             columns={columns}
             rows={items}
             extraActions={(row) => (
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View notification</Button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>{t.pages.notifications.viewNotification}</Button>
             )}
           />
         </Card>
@@ -220,7 +225,7 @@ export default function NotificationsPage() {
 
   return (
     <div>
-      <PageHeader title="Notifications" />
+      <PageHeader title={t.pages.notifications.notificationsTab} />
       {error && <Alert
         type='error'
         showIcon
@@ -239,7 +244,7 @@ export default function NotificationsPage() {
         defaultActiveKey="notifications"
         items={[
           {
-            key: 'notifications', label: 'Notifications',
+            key: 'notifications', label: t.pages.notifications.notificationsTab,
             children: (
               <>
       <Card style={{
@@ -251,37 +256,37 @@ export default function NotificationsPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Filter audience">
+          <Field label={t.pages.notifications.filterAudience}>
             <AppSelect value={adminFilters.audience} onChange={(e) => setAdminFilters({ ...adminFilters, audience: e.target.value })}>
-              <option value="">All audiences</option>
-              {NOTIFICATION_AUDIENCES.map((a) => <option key={a} value={a}>{a}</option>)}
+              <option value="">{t.pages.notifications.allAudiences}</option>
+              {NOTIFICATION_AUDIENCES.map((a) => <option key={a} value={a}>{audienceLabel(a)}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Filter active">
+          <Field label={t.pages.notifications.filterActive}>
             <AppSelect value={adminFilters.active} onChange={(e) => setAdminFilters({ ...adminFilters, active: e.target.value })}>
-              <option value="">All</option>
-              <option value="true">Active</option>
-              <option value="false">Retracted</option>
+              <option value="">{t.common.all}</option>
+              <option value="true">{t.pages.notifications.activeOption}</option>
+              <option value="false">{t.pages.notifications.retractedOption}</option>
             </AppSelect>
           </Field>
-          <Field label="Filter title">
+          <Field label={t.pages.notifications.filterTitle}>
             <Input value={adminFilters.title} onChange={(e) => setAdminFilters({ ...adminFilters, title: e.target.value })} />
           </Field>
-          <Field label="From">
+          <Field label={t.pages.notifications.from}>
             <AppDatePicker picker="datetime" value={adminFilters.from} onChange={(e) => setAdminFilters({ ...adminFilters, from: e.target.value })} />
           </Field>
-          <Field label="To">
+          <Field label={t.pages.notifications.to}>
             <AppDatePicker picker="datetime" value={adminFilters.to} onChange={(e) => setAdminFilters({ ...adminFilters, to: e.target.value })} />
           </Field>
-          <Field label="Filter household">
+          <Field label={t.pages.notifications.filterHousehold}>
             <AppSelect value={adminFilters.householdId} onChange={(e) => setAdminFilters({ ...adminFilters, householdId: Number(e.target.value) })}>
-              <option value={0}>All households</option>
+              <option value={0}>{t.pages.notifications.allHouseholds}</option>
               {households.map((h) => (
                 <option key={h.id} value={h.id}>{h.householdCode} - {h.apartmentNumber}</option>
               ))}
             </AppSelect>
           </Field>
-          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>Search notifications</Button>
+          <Button onClick={() => void reloadAdmin()} htmlType='button' type='primary'>{t.pages.notifications.searchNotifications}</Button>
         </div>
       </Card>
       <Card style={{
@@ -292,9 +297,9 @@ export default function NotificationsPage() {
           rows={items}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View notification</Button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>{t.pages.notifications.viewNotification}</Button>
               {row.active && (
-                <Button onClick={() => setRetractTarget(row)} htmlType='button' size='small' danger>Retract notification</Button>
+                <Button onClick={() => setRetractTarget(row)} htmlType='button' size='small' danger>{t.pages.notifications.retractNotification}</Button>
               )}
             </>
           )}
@@ -304,7 +309,7 @@ export default function NotificationsPage() {
             ),
           },
           {
-            key: 'send', label: 'Send notification',
+            key: 'send', label: t.pages.notifications.sendTab,
             children: (
       <Card style={{
         marginBottom: 18
@@ -334,38 +339,38 @@ export default function NotificationsPage() {
             alignItems: 'end'
           }}
         >
-          <Form.Item label="Notification title" name="title" rules={[{ required: true, message: 'Notification title' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.notifications.notifTitle} name="title" rules={[{ required: true, message: t.pages.notifications.notifTitle }]} style={{ marginBottom: 0 }}>
             <Input maxLength={200} />
           </Form.Item>
-          <Form.Item label="Notification content" name="content" rules={[{ required: true, message: 'Notification content' }]} style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.notifications.notifContent} name="content" rules={[{ required: true, message: t.pages.notifications.notifContent }]} style={{ marginBottom: 0 }}>
             <Input maxLength={5000} />
           </Form.Item>
-          <Form.Item label="Audience" name="audience" rules={[{ required: true, message: 'Audience' }]} style={{ marginBottom: 0 }}>
-            <Select options={NOTIFICATION_AUDIENCES.map((a) => ({ value: a, label: a }))} />
+          <Form.Item label={t.pages.notifications.audience} name="audience" rules={[{ required: true, message: t.pages.notifications.audience }]} style={{ marginBottom: 0 }}>
+            <Select options={NOTIFICATION_AUDIENCES.map((a) => ({ value: a, label: audienceLabel(a) }))} />
           </Form.Item>
           {(watchedAudience ?? form.audience) === 'HOUSEHOLD' && (
             <Form.Item
-              label="Target household"
+              label={t.pages.notifications.targetHousehold}
               name="householdId"
               rules={[{
-                validator: (_, value: number) => (value ? Promise.resolve() : Promise.reject(new Error('Target household'))),
+                validator: (_, value: number) => (value ? Promise.resolve() : Promise.reject(new Error(t.pages.notifications.targetHousehold))),
               }]}
               style={{ marginBottom: 0 }}
             >
               <Select options={[
-                { value: 0, label: 'Select household' },
+                { value: 0, label: t.pages.notifications.selectHousehold },
                 ...households.map((h) => ({ value: h.id, label: `${h.householdCode} - ${h.apartmentNumber}` })),
               ]} />
             </Form.Item>
           )}
-          <Form.Item label="Related fee batch (optional)" name="feeBatchId" style={{ marginBottom: 0 }}>
+          <Form.Item label={t.pages.notifications.relatedFeeBatch} name="feeBatchId" style={{ marginBottom: 0 }}>
             <Select options={[
-              { value: 0, label: 'None' },
+              { value: 0, label: t.pages.notifications.none },
               ...feeBatches.map((b) => ({ value: b.id, label: b.name })),
             ]} />
           </Form.Item>
-          <Button onClick={() => setPreviewed(true)} htmlType='button'>Preview notification</Button>
-          <Button htmlType='submit' type='primary'>Send notification</Button>
+          <Button onClick={() => setPreviewed(true)} htmlType='button'>{t.pages.notifications.previewNotification}</Button>
+          <Button htmlType='submit' type='primary'>{t.pages.notifications.sendNotification}</Button>
         </Form>
         {previewed && (
           <Card style={{
@@ -375,11 +380,11 @@ export default function NotificationsPage() {
               level={2}
               style={{
                 marginTop: 0
-              }}>Preview</Typography.Title>
+              }}>{t.pages.notifications.preview}</Typography.Title>
             <Typography.Text type='secondary'>
-              Audience: {form.audience}
-              {form.audience === 'HOUSEHOLD' && form.householdId ? ` · Household: ${householdLabel(form.householdId)}` : ''}
-              {form.feeBatchId ? ` · Fee batch: ${feeBatchName(form.feeBatchId)}` : ''}
+              {t.pages.notifications.audience}: {audienceLabel(form.audience)}
+              {form.audience === 'HOUSEHOLD' && form.householdId ? ` · ${t.pages.notifications.householdWord}: ${householdLabel(form.householdId)}` : ''}
+              {form.feeBatchId ? ` · ${t.pages.notifications.feeBatchWord}: ${feeBatchName(form.feeBatchId)}` : ''}
             </Typography.Text>
             <p><strong>{form.title}</strong></p>
             <p>{form.content}</p>
@@ -393,16 +398,16 @@ export default function NotificationsPage() {
 
       <Modal
         open={retractTarget !== null}
-        title="Retract notification"
+        title={t.pages.notifications.retractTitle}
         onOk={() => { const note = retractTarget; setRetractTarget(null); if (note) void onRetract(note); }}
         onCancel={() => setRetractTarget(null)}
-        okText="Confirm retract"
+        okText={t.pages.notifications.confirmRetract}
         okType="danger"
-        cancelText="Cancel"
+        cancelText={t.common.cancel}
         destroyOnHidden
       >
         <Typography.Text>
-          Retract notification{retractTarget ? ` "${retractTarget.title}"` : ''}? It will no longer be visible to recipients.
+          {t.pages.notifications.retractBody.replace('{title}', retractTarget?.title ?? '')}
         </Typography.Text>
       </Modal>
       {detailPanel}

@@ -26,6 +26,7 @@ import AppSelect from '../components/AppSelect';
 import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Input, Typography, Table, Tabs, Checkbox } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
@@ -35,6 +36,10 @@ const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
  * gửi xe (tổng quan + đào xuống theo loại xe).
  */
 export default function Nv07StatisticsPage() {
+  const { t } = useLocale();
+  const S = t.pages.nv07;
+  const vehicleTypeLabel = (v: string): string =>
+    (v === 'MOTORBIKE' ? t.pages.vehicles.typeMotorbike : v === 'CAR' ? t.pages.vehicles.typeCar : v);
   const [batches, setBatches] = useState<FeeBatch[]>([]);
   const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
@@ -166,10 +171,10 @@ export default function Nv07StatisticsPage() {
   return (
     <div>
       <PageHeader
-        title="Fee & Parking Statistics"
+        title={t.menu.feeParkingStatistics}
         extra={
-          <Field label="Fee batch">
-            <AppSelect value={batchId || undefined} placeholder="Select fee batch" onChange={(e) => setBatchId(Number(e.target.value))}>
+          <Field label={S.feeBatch}>
+            <AppSelect value={batchId || undefined} placeholder={S.selectFeeBatch} onChange={(e) => setBatchId(Number(e.target.value))}>
               {batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </AppSelect>
           </Field>
@@ -187,7 +192,7 @@ export default function Nv07StatisticsPage() {
         defaultActiveKey="households"
         items={[
           {
-            key: 'households', label: 'Households',
+            key: 'households', label: t.pages.nv07.tabHouseholds,
             children: (
       <Card style={{
         marginBottom: 18
@@ -198,67 +203,67 @@ export default function Nv07StatisticsPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Household filter">
+          <Field label={S.householdFilter}>
             <AppSelect value={queryForm.householdId} onChange={(e) => setQueryForm({ ...queryForm, householdId: Number(e.target.value) })}>
-              <option value={0}>All households</option>
+              <option value={0}>{S.allHouseholds}</option>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Fee type filter">
+          <Field label={S.feeTypeFilter}>
             <AppSelect value={queryForm.feeTypeId} onChange={(e) => setQueryForm({ ...queryForm, feeTypeId: Number(e.target.value) })}>
-              <option value={0}>All fee types</option>
+              <option value={0}>{S.allFeeTypes}</option>
               {feeTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Status filter">
+          <Field label={S.statusFilter}>
             <AppSelect value={queryForm.status} onChange={(e) => setQueryForm({ ...queryForm, status: e.target.value })}>
-              <option value="">All statuses</option>
-              <option value="PAID">Paid in full</option>
-              <option value="PARTIALLY_PAID">Partially paid</option>
-              <option value="NOT_PAID">Nothing paid</option>
+              <option value="">{S.allStatuses}</option>
+              <option value="PAID">{S.paidInFullOpt}</option>
+              <option value="PARTIALLY_PAID">{S.partiallyPaidOpt}</option>
+              <option value="NOT_PAID">{S.nothingPaidOpt}</option>
             </AppSelect>
           </Field>
-          <Field label="Apartment number filter">
+          <Field label={S.apartmentNumberFilter}>
             <Input value={queryForm.apartmentNumber} onChange={(e) => setQueryForm({ ...queryForm, apartmentNumber: e.target.value })} />
           </Field>
-          <Field label="Head name filter">
+          <Field label={t.pages.nv07.headNameFilter}>
             <Input value={queryForm.headName} onChange={(e) => setQueryForm({ ...queryForm, headName: e.target.value })} />
           </Field>
-          <Button onClick={() => void loadHouseholdQuery()} htmlType='button' type='primary'>Query households</Button>
+          <Button onClick={() => void loadHouseholdQuery()} htmlType='button' type='primary'>{t.pages.nv07.queryHouseholds}</Button>
         </div>
         {householdView && (
           <>
             <Typography.Text type='secondary'>
-              Batch totals — Required: {vnd(householdView.batchRequiredVnd)} · Paid: {vnd(householdView.batchPaidVnd)}{' '}
-              · Outstanding: {vnd(householdView.batchOutstandingVnd)} · Data as at {householdView.viewedAt}
+              {t.pages.nv07.batchTotals} — {t.pages.nv07.required}: {vnd(householdView.batchRequiredVnd)} · {t.pages.nv07.paidWord}: {vnd(householdView.batchPaidVnd)}{' '}
+              · {t.pages.nv07.outstanding}: {vnd(householdView.batchOutstandingVnd)} · {t.pages.nv07.dataAsAtWord} {householdView.viewedAt}
             </Typography.Text>
             <Typography.Text type='secondary'>
-              Listed households — Required: {vnd(householdView.listedRequiredVnd)} · Paid: {vnd(householdView.listedPaidVnd)}{' '}
-              · Outstanding: {vnd(householdView.listedOutstandingVnd)}
+              {t.pages.nv07.listedHouseholds} — {t.pages.nv07.required}: {vnd(householdView.listedRequiredVnd)} · {t.pages.nv07.paidWord}: {vnd(householdView.listedPaidVnd)}{' '}
+              · {t.pages.nv07.outstanding}: {vnd(householdView.listedOutstandingVnd)}
             </Typography.Text>
             <Table
               columns={[{
-                title: 'Apartment',
+                title: t.common.apartment,
                 key: 'c0',
                 render: (_, row) => <>{row.apartmentNumber}</>
               }, {
-                title: 'Head of household',
+                title: t.pages.nv07.headOfHousehold,
                 key: 'c1',
                 render: (_, row) => <>{row.headName}</>
               }, {
-                title: 'Required',
+                title: t.pages.nv07.required,
                 key: 'c2',
                 render: (_, row) => <>{vnd(row.requiredVnd)}</>
               }, {
-                title: 'Paid',
+                title: t.pages.nv07.paidWord,
                 key: 'c3',
                 render: (_, row) => <>{vnd(row.paidVnd)}</>
               }, {
-                title: 'Outstanding',
+                title: t.pages.nv07.outstanding,
                 key: 'c4',
                 render: (_, row) => <>{vnd(row.outstandingVnd)}</>
               }, {
-                title: 'Status',
+                title: t.common.status,
                 key: 'c5',
                 render: (_, row) => <>{row.status}</>
               }]}
@@ -275,26 +280,26 @@ export default function Nv07StatisticsPage() {
                   level={2}
                   style={{
                     marginTop: 0
-                  }}>Household detail — {householdView.detail.headName}</Typography.Title>
+                  }}>{t.pages.nv07.householdDetail.replace('{name}', householdView.detail.headName ?? '')}</Typography.Title>
                 <Table
                   columns={[{
-                    title: 'Fee type',
+                    title: t.pages.nv07.feeType,
                     key: 'c0',
                     render: (_, item) => <>{item.feeTypeName}</>
                   }, {
-                    title: 'Required',
+                    title: t.pages.nv07.required,
                     key: 'c1',
                     render: (_, item) => <>{vnd(item.requiredVnd)}</>
                   }, {
-                    title: 'Paid',
+                    title: t.pages.nv07.paidWord,
                     key: 'c2',
                     render: (_, item) => <>{vnd(item.paidVnd)}</>
                   }, {
-                    title: 'Outstanding',
+                    title: t.pages.nv07.outstanding,
                     key: 'c3',
                     render: (_, item) => <>{vnd(item.outstandingVnd)}</>
                   }, {
-                    title: 'Due date',
+                    title: t.pages.nv07.dueDate,
                     key: 'c4',
                     render: (_, item) => <>{item.dueDate ?? ''}</>
                   }]}
@@ -313,12 +318,12 @@ export default function Nv07StatisticsPage() {
             ),
           },
           {
-            key: 'by-type', label: 'By fee type',
+            key: 'by-type', label: t.pages.nv07.tabByType,
             children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Button onClick={() => void loadTypeSummary()} htmlType='button' type='primary'>Run type summary</Button>
+        <Button onClick={() => void loadTypeSummary()} htmlType='button' type='primary'>{t.pages.nv07.runTypeSummary}</Button>
         {typeView && (
           <>
             <Table
@@ -328,17 +333,17 @@ export default function Nv07StatisticsPage() {
               dataSource={typeView.rows}
               rowKey={(row) => row.feeTypeId}
               columns={[
-                { title: 'Fee type', key: 'feeTypeName', render: (_: unknown, row) => row.feeTypeName },
-                { title: 'Required', key: 'requiredVnd', render: (_: unknown, row) => vnd(row.requiredVnd) },
-                { title: 'Paid', key: 'paidVnd', render: (_: unknown, row) => vnd(row.paidVnd) },
-                { title: 'Outstanding', key: 'outstandingVnd', render: (_: unknown, row) => vnd(row.outstandingVnd) },
-                { title: 'Households with fee', key: 'householdsWithFee', render: (_: unknown, row) => row.householdsWithFee },
-                { title: 'Households paid', key: 'householdsPaid', render: (_: unknown, row) => row.householdsPaid },
+                { title: t.pages.nv07.feeType, key: 'feeTypeName', render: (_: unknown, row) => row.feeTypeName },
+                { title: t.pages.nv07.required, key: 'requiredVnd', render: (_: unknown, row) => vnd(row.requiredVnd) },
+                { title: t.pages.nv07.paidWord, key: 'paidVnd', render: (_: unknown, row) => vnd(row.paidVnd) },
+                { title: t.pages.nv07.outstanding, key: 'outstandingVnd', render: (_: unknown, row) => vnd(row.outstandingVnd) },
+                { title: t.pages.nv07.householdsWithFee, key: 'householdsWithFee', render: (_: unknown, row) => row.householdsWithFee },
+                { title: t.pages.nv07.householdsPaid, key: 'householdsPaid', render: (_: unknown, row) => row.householdsPaid },
               ]}
               summary={() => (
                 <Table.Summary>
                   <Table.Summary.Row>
-                    <Table.Summary.Cell index={0}><strong>Total</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={0}><strong>{t.pages.nv07.totalWord}</strong></Table.Summary.Cell>
                     <Table.Summary.Cell index={1}><strong>{vnd(typeView.totalRequiredVnd)}</strong></Table.Summary.Cell>
                     <Table.Summary.Cell index={2}><strong>{vnd(typeView.totalPaidVnd)}</strong></Table.Summary.Cell>
                     <Table.Summary.Cell index={3}><strong>{vnd(typeView.totalOutstandingVnd)}</strong></Table.Summary.Cell>
@@ -351,24 +356,24 @@ export default function Nv07StatisticsPage() {
           </>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12, alignItems: 'end', marginTop: 16 }}>
-          <Field label="Counts cutoff date">
+          <Field label={t.pages.nv07.countsCutoff}>
             <AppDatePicker value={countsCutoff} onChange={(e) => setCountsCutoff(e.target.value)} />
           </Field>
-          <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>Run household counts</Button>
+          <Button onClick={() => void loadCounts()} htmlType='button' type='primary'>{t.pages.nv07.runCounts}</Button>
         </div>
         {countsView && (
           <Typography.Text type='secondary'>
-            Total households: {countsView.totalHouseholds} · Paid in full: {countsView.paidAll} · Unpaid:{' '}
-            {countsView.unpaidAll} · Unpaid overdue: {countsView.unpaidOverdue} · Unpaid not yet overdue:{' '}
+            {t.pages.nv07.totalHouseholdsWord}: {countsView.totalHouseholds} · {t.pages.nv07.paidInFullWord}: {countsView.paidAll} · {t.pages.nv07.unpaidWord}:{' '}
+            {countsView.unpaidAll} · {t.pages.nv07.unpaidOverdueWord}: {countsView.unpaidOverdue} · {t.pages.nv07.unpaidNotYetOverdueWord}:{' '}
             {countsView.unpaidNotOverdue}
-            {countsView.cutoffDate ? ` · Cutoff ${countsView.cutoffDate}` : ''}
+            {countsView.cutoffDate ? ` · ${t.pages.nv07.cutoffWord} ${countsView.cutoffDate}` : ''}
           </Typography.Text>
         )}
       </Card>
             ),
           },
           {
-            key: 'overdue', label: 'Overdue',
+            key: 'overdue', label: t.pages.nv07.tabOverdue,
             children: (
       <Card style={{
         marginBottom: 18
@@ -379,16 +384,16 @@ export default function Nv07StatisticsPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Overdue cutoff date">
+          <Field label={t.pages.nv07.overdueCutoff}>
             <AppDatePicker value={overdueForm.cutoffDate} onChange={(e) => setOverdueForm({ ...overdueForm, cutoffDate: e.target.value })} />
           </Field>
-          <Field label="Overdue household">
+          <Field label={t.pages.nv07.overdueHousehold}>
             <AppSelect value={overdueForm.householdId} onChange={(e) => setOverdueForm({ ...overdueForm, householdId: Number(e.target.value) })}>
               <option value={0}>All households</option>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Overdue fee type">
+          <Field label={t.pages.nv07.overdueFeeType}>
             <AppSelect value={overdueForm.feeTypeId} onChange={(e) => setOverdueForm({ ...overdueForm, feeTypeId: Number(e.target.value) })}>
               <option value={0}>All fee types</option>
               {feeTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -398,31 +403,31 @@ export default function Nv07StatisticsPage() {
             checked={overdueForm.overdueOnly}
             onChange={(e) => setOverdueForm({ ...overdueForm, overdueOnly: e.target.checked })}
           >
-            Overdue only
+            {t.pages.nv07.overdueOnly}
           </Checkbox>
-          <Button onClick={() => void loadOverdue()} htmlType='button' type='primary'>List overdue households</Button>
+          <Button onClick={() => void loadOverdue()} htmlType='button' type='primary'>{t.pages.nv07.listOverdue}</Button>
         </div>
         {overdueView && (
           <>
             <Typography.Text type='secondary'>
-              Households: {overdueView.householdCount} · Total outstanding: {vnd(overdueView.totalOutstandingVnd)}
-              {overdueView.cutoffDate ? ` · Cutoff ${overdueView.cutoffDate}` : ''}
+              {t.pages.nv07.householdsWord}: {overdueView.householdCount} · {t.pages.nv07.totalOutstanding}: {vnd(overdueView.totalOutstandingVnd)}
+              {overdueView.cutoffDate ? ` · ${t.pages.nv07.cutoffWord} ${overdueView.cutoffDate}` : ''}
             </Typography.Text>
             <Table
               columns={[{
-                title: 'Apartment',
+                title: t.common.apartment,
                 key: 'c0',
                 render: (_, row) => <>{row.apartmentNumber}</>
               }, {
-                title: 'Head of household',
+                title: t.pages.nv07.headOfHousehold,
                 key: 'c1',
                 render: (_, row) => <>{row.headName}</>
               }, {
-                title: 'Outstanding',
+                title: t.pages.nv07.outstanding,
                 key: 'c2',
                 render: (_, row) => <>{vnd(row.outstandingVnd)}</>
               }, {
-                title: 'Fee items',
+                title: t.pages.nv07.feeItems,
                 key: 'c3',
                 render: (_, row) => <>{row.items.map((item) => `${item.feeTypeName}: ${vnd(item.outstandingVnd)}`).join('; ')}</>
               }]}
@@ -439,7 +444,7 @@ export default function Nv07StatisticsPage() {
             ),
           },
           {
-            key: 'donations', label: 'Donations',
+            key: 'donations', label: t.pages.nv07.tabDonations,
             children: (
       <Card style={{
         marginBottom: 18
@@ -450,44 +455,44 @@ export default function Nv07StatisticsPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Donation type">
+          <Field label={t.pages.nv07.donationType}>
             <AppSelect value={donationFilter.donationTypeId} onChange={(e) => setDonationFilter({ ...donationFilter, donationTypeId: Number(e.target.value) })}>
-              <option value={0}>All donation types</option>
+              <option value={0}>{t.pages.nv07.allDonationTypes}</option>
               {donationTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Campaigns from">
+          <Field label={t.pages.nv07.campaignsFrom}>
             <AppDatePicker value={donationFilter.from} onChange={(e) => setDonationFilter({ ...donationFilter, from: e.target.value })} />
           </Field>
-          <Field label="Campaigns to">
+          <Field label={t.pages.nv07.campaignsTo}>
             <AppDatePicker value={donationFilter.to} onChange={(e) => setDonationFilter({ ...donationFilter, to: e.target.value })} />
           </Field>
-          <Button onClick={() => void loadCampaignOptions()} htmlType='button' type='primary'>Load donation campaigns</Button>
+          <Button onClick={() => void loadCampaignOptions()} htmlType='button' type='primary'>{t.pages.nv07.loadCampaigns}</Button>
         </div>
         {campaignOptions.length > 0 && (
           <Table
             columns={[{
-              title: 'Campaign',
+              title: t.pages.nv07.campaignCol,
               key: 'c0',
               render: (_, option) => <>{option.campaignName}</>
             }, {
-              title: 'Donation type',
+              title: t.pages.nv07.donationType,
               key: 'c1',
               render: (_, option) => <>{option.donationTypeName}</>
             }, {
-              title: 'Start',
+              title: t.pages.nv07.startCol,
               key: 'c2',
               render: (_, option) => <>{option.startDate}</>
             }, {
-              title: 'End',
+              title: t.pages.nv07.endCol,
               key: 'c3',
               render: (_, option) => <>{option.endDate ?? ''}</>
             }, {
-              title: 'Status',
+              title: t.common.status,
               key: 'c4',
-              render: (_, option) => <>{option.closedByTime ? 'Closed (time ended)' : option.displayStatus}</>
+              render: (_, option) => <>{option.closedByTime ? t.pages.nv07.closedTimeEnded : option.displayStatus}</>
             }, {
-              title: 'Actions',
+              title: t.common.actions,
               key: 'c5',
 
               render: (_, option) => <>
@@ -496,7 +501,7 @@ export default function Nv07StatisticsPage() {
                   htmlType='button'
                   size='small'
                   type='primary'>
-                  View donation statistics
+                  {t.pages.nv07.viewDonationStats}
                 </Button>
               </>
             }]}
@@ -511,30 +516,30 @@ export default function Nv07StatisticsPage() {
         {donationView && (
           <>
             <Typography.Text type='secondary'>
-              {donationView.donationTypeName} · Donated: {vnd(donationView.donatedTotalVnd)}
-              {donationView.targetAmount ? ` of target ${vnd(donationView.targetAmount)} (${donationView.achievement ?? ''})` : ''}{' '}
-              · Donating households: {donationView.donatingHouseholds} · Registered unpaid:{' '}
-              {donationView.registeredUnpaidHouseholds} · Data as at {donationView.viewedAt}
+              {donationView.donationTypeName} · {t.pages.nv07.donatedWord}: {vnd(donationView.donatedTotalVnd)}
+              {donationView.targetAmount ? ` ${t.pages.nv07.ofTarget.replace('{target}', vnd(donationView.targetAmount)).replace('{pct}', donationView.achievement ?? '')}` : ''}{' '}
+              · {t.pages.nv07.donatingHouseholds}: {donationView.donatingHouseholds} · {t.pages.nv07.registeredUnpaid}:{' '}
+              {donationView.registeredUnpaidHouseholds} · {t.pages.nv07.dataAsAtWord} {donationView.viewedAt}
             </Typography.Text>
             <Table
               columns={[{
-                title: 'Apartment',
+                title: t.common.apartment,
                 key: 'c0',
                 render: (_, line) => <>{line.apartmentNumber}</>
               }, {
-                title: 'Head of household',
+                title: t.pages.nv07.headOfHousehold,
                 key: 'c1',
                 render: (_, line) => <>{line.headName}</>
               }, {
-                title: 'Amount',
+                title: t.common.amount,
                 key: 'c2',
                 render: (_, line) => <>{vnd(line.amountVnd)}</>
               }, {
-                title: 'Donation date',
+                title: t.pages.nv07.donationDate,
                 key: 'c3',
                 render: (_, line) => <>{line.donationDate}</>
               }, {
-                title: 'Recorded at',
+                title: t.pages.nv07.recordedAt,
                 key: 'c4',
                 render: (_, line) => <>{line.recordedAt ?? ''}</>
               }]}
@@ -551,26 +556,26 @@ export default function Nv07StatisticsPage() {
             ),
           },
           {
-            key: 'parking', label: 'Parking',
+            key: 'parking', label: t.pages.nv07.tabParking,
             children: (
       <Card style={{
         marginBottom: 18
       }}>
-        <Button onClick={() => void loadParkingStats()} htmlType='button' type='primary'>Run parking statistics</Button>
+        <Button onClick={() => void loadParkingStats()} htmlType='button' type='primary'>{t.pages.nv07.runParking}</Button>
         {parkingView && (
           <>
             <Typography.Text type='secondary'>
-              Total vehicles sending: {parkingView.totalVehicles} · Households with vehicles:{' '}
-              {parkingView.householdsWithVehicles} · Data as at {parkingView.viewedAt}
+              {t.pages.nv07.totalVehiclesSending}: {parkingView.totalVehicles} · {t.pages.nv07.householdsWithVehicles}:{' '}
+              {parkingView.householdsWithVehicles} · {t.pages.nv07.dataAsAtWord} {parkingView.viewedAt}
               {parkingView.message ? ` · ${parkingView.message}` : ''}
             </Typography.Text>
             <Table
               columns={[{
-                title: 'Vehicle type',
+                title: t.pages.nv07.vehicleType,
                 key: 'c0',
-                render: (_, row) => <>{row.type}</>
+                render: (_, row) => <>{vehicleTypeLabel(row.type)}</>
               }, {
-                title: 'Count',
+                title: t.pages.nv07.count,
                 key: 'c1',
                 render: (_, row) => <>{row.count}</>
               }]}
@@ -584,36 +589,36 @@ export default function Nv07StatisticsPage() {
           </>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12, alignItems: 'end', marginTop: 16 }}>
-          <Field label="Drill-down vehicle type">
+          <Field label={t.pages.nv07.drillDownType}>
             <AppSelect value={drillType} onChange={(e) => setDrillType(e.target.value)}>
-              <option value="">All types</option>
+              <option value="">{t.pages.nv07.allTypes}</option>
               {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
             </AppSelect>
           </Field>
-          <Button onClick={() => void loadParkingHouseholds()} htmlType='button' type='primary'>List parking households</Button>
+          <Button onClick={() => void loadParkingHouseholds()} htmlType='button' type='primary'>{t.pages.nv07.listParkingHouseholds}</Button>
         </div>
         {parkingHouseholdsView && (
           <>
             {parkingHouseholdsView.message && <Typography.Text type='secondary'>{parkingHouseholdsView.message}</Typography.Text>}
             <Table
               columns={[{
-                title: 'Apartment',
+                title: t.common.apartment,
                 key: 'c0',
                 render: (_, row) => <>{row.apartmentNumber}</>
               }, {
-                title: 'Head of household',
+                title: t.pages.nv07.headOfHousehold,
                 key: 'c1',
                 render: (_, row) => <>{row.headName}</>
               }, {
-                title: 'Motorbikes',
+                title: t.pages.nv07.motorbikes,
                 key: 'c2',
                 render: (_, row) => <>{row.motorbikeCount}</>
               }, {
-                title: 'Cars',
+                title: t.pages.nv07.cars,
                 key: 'c3',
                 render: (_, row) => <>{row.carCount}</>
               }, {
-                title: 'Total',
+                title: t.pages.nv07.totalWord,
                 key: 'c4',
                 render: (_, row) => <>{row.totalCount}</>
               }]}

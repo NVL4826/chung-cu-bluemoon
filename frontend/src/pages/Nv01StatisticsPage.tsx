@@ -13,65 +13,66 @@ import type {
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Table, Tabs, Typography } from 'antd';
 
-export function residentValueLabel(criterion: ResidentStatsCriterion, value: string): string {
+export function residentValueLabel(criterion: ResidentStatsCriterion, value: string, lb: Record<string, string>): string {
   if (criterion === 'AGE') {
     switch (value) {
       case 'AGE_0_5':
-        return '0–5 years';
+        return lb.age0_5;
       case 'AGE_6_17':
-        return '6–17 years';
+        return lb.age6_17;
       case 'AGE_18_59':
-        return '18–59 years';
+        return lb.age18_59;
       default:
-        return '60 years and over';
+        return lb.age60Plus;
     }
   }
   if (criterion === 'GENDER') {
     switch (value) {
       case 'MALE':
-        return 'Male';
+        return lb.genderMale;
       case 'FEMALE':
-        return 'Female';
+        return lb.genderFemale;
       default:
-        return 'Other';
+        return lb.genderOther;
     }
   }
   switch (value) {
     case 'PERMANENT':
-      return 'Permanent residence';
+      return lb.resPermanent;
     case 'TEMPORARY_RESIDENCE':
-      return 'Temporary residence';
+      return lb.resTemporary;
     case 'TEMPORARY_ABSENCE':
-      return 'Temporary absence';
+      return lb.resAbsence;
     case 'MOVED_OUT':
-      return 'Moved out';
+      return lb.resMovedOut;
     default:
-      return 'Deceased';
+      return lb.resDeceased;
   }
 }
 
-export function apartmentValueLabel(criterion: ApartmentStatsCriterion, value: string): string {
+export function apartmentValueLabel(criterion: ApartmentStatsCriterion, value: string, lb: Record<string, string>): string {
   if (criterion === 'STATUS') {
-    return value === 'OCCUPIED' ? 'Occupied' : 'Empty';
+    return value === 'OCCUPIED' ? lb.aptOccupied : lb.aptEmpty;
   }
   if (criterion === 'AREA') {
     switch (value) {
       case 'UNDER_50':
-        return 'Under 50 m²';
+        return lb.areaUnder50;
       case 'FROM_50_TO_UNDER_100':
-        return '50 to under 100 m²';
+        return lb.area50_100;
       case 'FROM_100_TO_UNDER_150':
-        return '100 to under 150 m²';
+        return lb.area100_150;
       default:
-        return '150 m² and over';
+        return lb.area150Plus;
     }
   }
   if (value === 'UNKNOWN') {
-    return criterion === 'FLOOR' ? 'No floor recorded' : 'No type recorded';
+    return criterion === 'FLOOR' ? lb.noFloor : lb.noType;
   }
-  return criterion === 'FLOOR' ? `Floor ${value}` : value;
+  return criterion === 'FLOOR' ? lb.floorValue.replace('{value}', value) : value;
 }
 
 function percent(value: number | null): string {
@@ -79,6 +80,8 @@ function percent(value: number | null): string {
 }
 
 export default function Nv01StatisticsPage() {
+  const { t } = useLocale();
+  const S = t.pages.nv01;
   const [residentCriterion, setResidentCriterion] = useState<ResidentStatsCriterion>('AGE');
   const [residentScope, setResidentScope] = useState<ResidentStatsScope>('RESIDING');
   const [residentView, setResidentView] = useState<ResidentStatsView | null>(null);
@@ -120,13 +123,13 @@ export default function Nv01StatisticsPage() {
 
   return (
     <div>
-      <PageHeader title="Population Statistics" />
+      <PageHeader title={t.menu.populationStatistics} />
 
       <Tabs
         defaultActiveKey="residents"
         items={[
           {
-            key: 'residents', label: 'Residents',
+            key: 'residents', label: t.menu.residents,
             children: (
       <Card style={{
         marginBottom: 18
@@ -137,19 +140,19 @@ export default function Nv01StatisticsPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Criterion">
+          <Field label={S.criterion}>
             <AppSelect
               value={residentCriterion}
               onChange={(e) => setResidentCriterion(e.target.value as ResidentStatsCriterion)}
             >
               <option value="AGE" disabled={residentScope !== 'RESIDING'}>
-                Age{residentScope !== 'RESIDING' ? ' (residing scope only)' : ''}
+                {residentScope !== 'RESIDING' ? S.ageResidingOnly : S.age}
               </option>
-              <option value="GENDER">Gender</option>
-              <option value="RESIDENCY_STATUS">Residency status</option>
+              <option value="GENDER">{S.gender}</option>
+              <option value="RESIDENCY_STATUS">{S.residencyStatus}</option>
             </AppSelect>
           </Field>
-          <Field label="Scope">
+          <Field label={S.scope}>
             <AppSelect
               value={residentScope}
               onChange={(e) => {
@@ -160,12 +163,12 @@ export default function Nv01StatisticsPage() {
                 }
               }}
             >
-              <option value="RESIDING">Currently residing</option>
-              <option value="ENDED">Residency ended</option>
-              <option value="ALL">All</option>
+              <option value="RESIDING">{S.currentlyResiding}</option>
+              <option value="ENDED">{S.scopeEnded}</option>
+              <option value="ALL">{t.common.all}</option>
             </AppSelect>
           </Field>
-          <Button onClick={() => void loadResidents()} htmlType='button' type='primary'>Run statistics</Button>
+          <Button onClick={() => void loadResidents()} htmlType='button' type='primary'>{S.runStatistics}</Button>
         </div>
         {residentError && <Alert
           type='error'
@@ -177,9 +180,9 @@ export default function Nv01StatisticsPage() {
         {residentView && (
           <>
             <Typography.Text type='secondary'>
-              Criterion: {residentView.criterion} · Scope: {residentView.scope} · Data as at {residentView.viewedAt}
+              {S.criterionScopeLine.replace('{criterion}', residentView.criterion).replace('{scope}', residentView.scope).replace('{when}', residentView.viewedAt)}
             </Typography.Text>
-            {residentView.total === 0 && <Typography.Text type='secondary'>No data in the selected scope.</Typography.Text>}
+            {residentView.total === 0 && <Typography.Text type='secondary'>{S.noDataScope}</Typography.Text>}
             <Table
               size="small"
               pagination={false}
@@ -187,14 +190,14 @@ export default function Nv01StatisticsPage() {
               dataSource={residentView.rows}
               rowKey={(row) => row.value}
               columns={[
-                { title: 'Value', key: 'value', render: (_: unknown, row) => residentValueLabel(residentView.criterion, row.value) },
-                { title: 'Residents', key: 'count', render: (_: unknown, row) => row.count },
-                { title: 'Share', key: 'share', render: (_: unknown, row) => percent(row.percentage) },
+                { title: S.value, key: 'value', render: (_: unknown, row) => residentValueLabel(residentView.criterion, row.value, S) },
+                { title: S.residentsCount, key: 'count', render: (_: unknown, row) => row.count },
+                { title: S.share, key: 'share', render: (_: unknown, row) => percent(row.percentage) },
               ]}
               summary={() => (
                 <Table.Summary>
                   <Table.Summary.Row>
-                    <Table.Summary.Cell index={0}><strong>Total</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={0}><strong>{S.total}</strong></Table.Summary.Cell>
                     <Table.Summary.Cell index={1}><strong>{residentView.total}</strong></Table.Summary.Cell>
                     <Table.Summary.Cell index={2}>{residentView.total === 0 ? '' : '100.0%'}</Table.Summary.Cell>
                   </Table.Summary.Row>
@@ -207,7 +210,7 @@ export default function Nv01StatisticsPage() {
             ),
           },
           {
-            key: 'apartments', label: 'Apartments',
+            key: 'apartments', label: t.menu.apartments,
             children: (
       <Card style={{
         marginBottom: 18
@@ -218,18 +221,18 @@ export default function Nv01StatisticsPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Criterion">
+          <Field label={S.criterion}>
             <AppSelect
               value={apartmentCriterion}
               onChange={(e) => setApartmentCriterion(e.target.value as ApartmentStatsCriterion)}
             >
-              <option value="STATUS">Status (empty/occupied)</option>
-              <option value="FLOOR">Floor</option>
-              <option value="TYPE">Apartment type</option>
-              <option value="AREA">Area</option>
+              <option value="STATUS">{S.optStatus}</option>
+              <option value="FLOOR">{S.optFloor}</option>
+              <option value="TYPE">{S.optType}</option>
+              <option value="AREA">{S.optArea}</option>
             </AppSelect>
           </Field>
-          <Button onClick={() => void loadApartments()} htmlType='button' type='primary'>Run statistics</Button>
+          <Button onClick={() => void loadApartments()} htmlType='button' type='primary'>{S.runStatistics}</Button>
         </div>
         {apartmentError && <Alert
           type='error'
@@ -239,12 +242,12 @@ export default function Nv01StatisticsPage() {
           }}
           title={apartmentError}></Alert>}
         {apartmentView && apartmentView.empty && (
-          <Typography.Text type='secondary'>No apartment data yet. Add apartments first.</Typography.Text>
+          <Typography.Text type='secondary'>{S.noApartmentData}</Typography.Text>
         )}
         {apartmentView && !apartmentView.empty && (
           <>
             <Typography.Text type='secondary'>
-              Criterion: {apartmentView.criterion} · Data as at {apartmentView.viewedAt}
+              {S.criterion}: {apartmentView.criterion} · {S.dataAsAt.replace('{when}', apartmentView.viewedAt)}
             </Typography.Text>
             <Table
               size="small"
@@ -253,14 +256,14 @@ export default function Nv01StatisticsPage() {
               dataSource={apartmentView.rows}
               rowKey={(row) => row.value}
               columns={[
-                { title: 'Value', key: 'value', render: (_: unknown, row) => apartmentValueLabel(apartmentView.criterion, row.value) },
-                { title: 'Apartments', key: 'count', render: (_: unknown, row) => row.count },
-                { title: 'Share', key: 'share', render: (_: unknown, row) => percent(row.percentage) },
+                { title: S.value, key: 'value', render: (_: unknown, row) => apartmentValueLabel(apartmentView.criterion, row.value, S) },
+                { title: S.apartmentsCount, key: 'count', render: (_: unknown, row) => row.count },
+                { title: S.share, key: 'share', render: (_: unknown, row) => percent(row.percentage) },
               ]}
               summary={() => (
                 <Table.Summary>
                   <Table.Summary.Row>
-                    <Table.Summary.Cell index={0}><strong>Total</strong></Table.Summary.Cell>
+                    <Table.Summary.Cell index={0}><strong>{S.total}</strong></Table.Summary.Cell>
                     <Table.Summary.Cell index={1}><strong>{apartmentView.total}</strong></Table.Summary.Cell>
                     <Table.Summary.Cell index={2}>100.0%</Table.Summary.Cell>
                   </Table.Summary.Row>
