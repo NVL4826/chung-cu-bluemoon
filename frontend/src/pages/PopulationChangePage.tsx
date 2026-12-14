@@ -40,7 +40,7 @@ export default function PopulationChangePage() {
     setError(null);
     try {
       const [changes, residents, households] = await Promise.all([
-        populationChangeService.list(0, 100).then((p) => p.content),
+        populationChangeService.listAll(),
         residentService.listAll(),
         householdService.listAll(),
       ]);
@@ -64,7 +64,7 @@ export default function PopulationChangePage() {
     setFilterHouseholdId(0);
     setError(null);
     try {
-      setItems(id ? await populationChangeService.listByResident(id) : (await populationChangeService.list(0, 100)).content);
+      setItems(id ? await populationChangeService.listByResident(id) : await populationChangeService.listAll());
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -75,7 +75,7 @@ export default function PopulationChangePage() {
     setFilterResidentId(0);
     setError(null);
     try {
-      setItems(id ? await populationChangeService.listByHousehold(id) : (await populationChangeService.list(0, 100)).content);
+      setItems(id ? await populationChangeService.listByHousehold(id) : await populationChangeService.listAll());
     } catch (err) {
       setError(errorMessage(err));
     }

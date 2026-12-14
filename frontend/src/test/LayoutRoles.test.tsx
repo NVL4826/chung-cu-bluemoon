@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import Layout from '../components/Layout';
+import { AuthProvider } from '../context/AuthContext';
+import { TOKEN_KEY } from '../services/api';
+
+vi.mock('../services/auth.service', () => ({
+  authService: {
+    validateToken: vi.fn().mockResolvedValue(true),
+    logout: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+function tokenWithRoles(roles: string[]): string {
+  const payload = btoa(JSON.stringify({ roles })).replace(/=+$/g, '');
+  return `header.${payload}.signature`;
+}
+
+function renderLayout() {
+  render(
+    <MemoryRouter>
+      <AuthProvider>
+        <Layout />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe('Layout role-based menu (FE-6)', () => {
+  it('resident sees only self-service links, no admin menus', () => {
+    localStorage.clear();
+    localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
+    renderLayout();
+
+    expect(screen.getByRole('link', { name: 'Resident Donations' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Vehicles' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Complaints' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Profile' })).toBeTruthy();
+    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'NV07 Statistics', 'Parking Slots']) {
+      expect(screen.queryByRole('link', { name: label })).toBeNull();
+    }
+  });
+
+  it('admin sees the management menus', () => {
+    localStorage.clear();
+    localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
+    renderLayout();
+
+    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'NV07 Statistics', 'Parking Slots', 'Complaints', 'Notifications', 'Profile']) {
+      expect(screen.getByRole('link', { name: label })).toBeTruthy();
+    }
+  });
+});

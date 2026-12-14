@@ -4,6 +4,14 @@ import userEvent from '@testing-library/user-event';
 import NotificationsPage from '../pages/NotificationsPage';
 import { notificationService } from '../services/notification.service';
 import { TOKEN_KEY } from '../services/api';
+import { AuthProvider } from '../context/AuthContext';
+
+vi.mock('../services/auth.service', () => ({
+  authService: {
+    validateToken: vi.fn().mockResolvedValue(true),
+    logout: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 vi.mock('../services/notification.service', () => ({
   notificationService: {
@@ -57,7 +65,11 @@ describe('NotificationsPage (UC051-053)', () => {
   it('admin previews then sends a household notification and can retract it', async () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
     const user = userEvent.setup();
-    render(<NotificationsPage />);
+    render(
+      <AuthProvider>
+        <NotificationsPage />
+      </AuthProvider>,
+    );
 
     expect(await screen.findByText('Water maintenance')).toBeTruthy();
     expect(notificationService.listMine).not.toHaveBeenCalled();
@@ -83,7 +95,11 @@ describe('NotificationsPage (UC051-053)', () => {
   it('resident sees own inbox and opens a notification', async () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
     const user = userEvent.setup();
-    render(<NotificationsPage />);
+    render(
+      <AuthProvider>
+        <NotificationsPage />
+      </AuthProvider>,
+    );
 
     expect(await screen.findByText('Water maintenance')).toBeTruthy();
     expect(notificationService.listForAdmin).not.toHaveBeenCalled();

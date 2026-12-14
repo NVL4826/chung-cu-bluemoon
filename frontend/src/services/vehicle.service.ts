@@ -1,4 +1,4 @@
-import api, { unwrap } from './api';
+import api, { fetchAllPages, unwrap } from './api';
 import type { Page, ParkingSlot, TicketType, Vehicle, VehicleFee, VehicleFeeConfig, VehicleType } from '../types/domain';
 
 export interface VehicleRequest {
@@ -50,13 +50,19 @@ export interface VehicleFeeConfigRequest {
   price: number;
 }
 
+/** UC047 kênh cư dân: đăng ký xe cho hộ mình (backend kiểm phạm vi hộ của tài khoản). */
+export interface ResidentVehicleRegisterRequest {
+  householdId: number;
+  licensePlate: string;
+  type: VehicleType;
+  confirmPlateHistory?: boolean;
+}
+
 export const vehicleService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<Vehicle>>(api.get('/vehicles', { params: { page, size } })),
-  listAll: async (): Promise<Vehicle[]> => {
-    const page = await unwrap<Page<Vehicle>>(api.get('/vehicles', { params: { page: 0, size: 200 } }));
-    return page.content;
-  },
+  // FE-6: gom trang 20 mục thay tải một trang 200.
+  listAll: () => fetchAllPages<Vehicle>((page, size) => vehicleService.list(page, size)),
   // UC046 kênh cư dân: chỉ phương tiện của hộ mình suy từ tài khoản.
   searchMine: (params?: { status?: string; type?: string; plate?: string }) =>
     unwrap<Vehicle[]>(api.get('/vehicles/my-search', { params })),
@@ -76,11 +82,26 @@ export const vehicleService = {
     unwrap<Vehicle>(api.post(`/vehicles/${id}/parking-slot`, { slotId })),
   unassignSlot: (id: number) =>
     unwrap<Vehicle>(api.delete(`/vehicles/${id}/parking-slot`)),
+  // UC047/048 kênh cư dân: tự đăng ký/sửa chờ/huỷ/ngừng gửi/gắn-gỡ vị trí trong hộ mình.
+  registerByResident: (data: ResidentVehicleRegisterRequest) =>
+    unwrap<Vehicle>(api.post('/vehicles/resident-register', data)),
+  residentUpdate: (id: number, data: VehicleRequest) =>
+    unwrap<Vehicle>(api.put(`/vehicles/${id}/resident`, data)),
+  residentCancel: (id: number, data?: { reason?: string }) =>
+    unwrap<Vehicle>(api.post(`/vehicles/${id}/resident-cancel`, data)),
+  residentStopSending: (id: number, data?: { reason?: string }) =>
+    unwrap<Vehicle>(api.post(`/vehicles/${id}/resident-stop-sending`, data)),
+  residentAssignSlot: (id: number, slotId: number) =>
+    unwrap<Vehicle>(api.post(`/vehicles/${id}/resident-parking-slot`, { slotId })),
+  residentUnassignSlot: (id: number) =>
+    unwrap<Vehicle>(api.delete(`/vehicles/${id}/resident-parking-slot`)),
 };
 
 export const vehicleFeeService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<VehicleFee>>(api.get('/vehicle-fees', { params: { page, size } })),
+  // FE-6: gom trang 20 mục thay tải list(0, 100).
+  listAll: () => fetchAllPages<VehicleFee>((page, size) => vehicleFeeService.list(page, size)),
   listByVehicle: (vehicleId: number, page = 0, size = 20) =>
     unwrap<Page<VehicleFee>>(api.get(`/vehicle-fees/vehicle/${vehicleId}`, { params: { page, size } })),
   listByVehicleAndMonth: (vehicleId: number, monthYear: string, page = 0, size = 20) =>

@@ -1,4 +1,4 @@
-import api, { unwrap } from './api';
+import api, { fetchAllPages, unwrap } from './api';
 import type { ChangeType, Page, PopulationChange } from '../types/domain';
 
 export interface PopulationChangeRequest {
@@ -25,6 +25,8 @@ export interface ExtendTemporaryResidenceRequest {
 export const populationChangeService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<PopulationChange>>(api.get('/population-changes', { params: { page, size } })),
+  // FE-6: gom trang 20 mục thay tải list(0, 100).
+  listAll: () => fetchAllPages<PopulationChange>((page, size) => populationChangeService.list(page, size)),
   getById: (id: number) => unwrap<PopulationChange>(api.get(`/population-changes/${id}`)),
   listByResident: (residentId: number) =>
     unwrap<PopulationChange[]>(api.get(`/population-changes/resident/${residentId}`)),

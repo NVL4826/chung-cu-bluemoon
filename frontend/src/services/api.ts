@@ -36,9 +36,21 @@ export async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Pro
   return response.data.data;
 }
 
+/** FE-6: xung đột lạc quan 409 — trang gọi dùng tín hiệu này để tự tải lại danh sách. */
+export function isConflict(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 409;
+}
+
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as { message?: string } | Map<string, string> | undefined;
+    if (error.response?.status === 409) {
+      const serverText = data && typeof data === 'object' && 'message' in data && data.message
+        ? data.message
+        : 'This record was changed by another user';
+      // FE-6: thông báo xung đột thống nhất kèm hướng dẫn tải lại.
+      return `${serverText} — reload the list and try again`;
+    }
     if (data && typeof data === 'object' && 'message' in data && data.message) {
       return data.message;
     }

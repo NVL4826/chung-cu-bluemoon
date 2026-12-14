@@ -1,29 +1,28 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { TOKEN_KEY } from '../services/api';
-
-/** UC046: vai trò từ claim roles trong JWT — cư dân (không ADMIN) dùng màn tra cứu hộ mình. */
-function jwtRoles(): string[] {
-  try {
-    const token = localStorage.getItem(TOKEN_KEY) ?? '';
-    const payload = token.split('.')[1];
-    if (!payload) return [];
-    const parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { roles?: string[] };
-    return parsed.roles ?? [];
-  } catch {
-    return [];
-  }
-}
-import { parkingSlotService, vehicleService, type VehicleRequest } from '../services/vehicle.service';
+import { useAuth } from '../context/AuthContext';
+import {
+  parkingSlotService, vehicleService,
+  type ResidentVehicleRegisterRequest, type VehicleRequest,
+} from '../services/vehicle.service';
 import { householdService } from '../services/household.service';
-import { errorMessage } from '../services/api';
+import { errorMessage, isConflict } from '../services/api';
 import type { Household, ParkingSlot, Vehicle } from '../types/domain';
 import { VEHICLE_TYPES } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 
 type VehicleActionMode = 'verify' | 'stop' | 'cancel';
+type ResidentActionMode = 'cancel' | 'stop';
+
+/** UC047/048 kênh cư dân: payload chờ xác nhận sau cảnh báo biển lịch sử. */
+type ResidentPending =
+  | { mode: 'register'; request: ResidentVehicleRegisterRequest }
+  | { mode: 'update'; id: number; request: VehicleRequest };
 
 export default function VehiclePage() {
+  // FE-6: vai trò lấy từ AuthContext dùng chung (ADMIN quản trị, còn lại kênh cư dân hộ mình).
+  const { isAdmin } = useAuth();
+  const residentMode = !isAdmin;
   const [items, setItems] = useState<Vehicle[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
   const [slots, setSlots] = useState<ParkingSlot[]>([]);
@@ -32,8 +31,17 @@ export default function VehiclePage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
   const [plateWarning, setPlateWarning] = useState<string | null>(null);
-  const [residentMode] = useState(() => !jwtRoles().includes('ADMIN'));
   const [plateKeyword, setPlateKeyword] = useState('');
+  const [residentForm, setResidentForm] = useState<{
+    householdId: number; licensePlate: string; type: VehicleRequest['type'];
+  }>({ householdId: 0, licensePlate: '', type: 'MOTORBIKE' });
+  const [residentEditingId, setResidentEditingId] = useState<number | null>(null);
+  const [residentEditingVersion, setResidentEditingVersion] = useState<number | undefined>(undefined);
+  const [residentPending, setResidentPending] = useState<ResidentPending | null>(null);
+  const [residentAction, setResidentAction] = useState<{
+    mode: ResidentActionMode; vehicle: Vehicle; reason: string;
+  } | null>(null);
+  const [residentAssignTarget, setResidentAssignTarget] = useState<{ vehicle: Vehicle; slotId: string } | null>(null);
   const [pendingPlateConfirm, setPendingPlateConfirm] = useState<VehicleRequest | null>(null);
   const [form, setForm] = useState<VehicleRequest>({
     householdId: 0, licensePlate: '', type: 'MOTORBIKE', registeredDate: '', parkingSlotId: null,
@@ -55,7 +63,12 @@ export default function VehiclePage() {
     setError(null);
     if (residentMode) {
       try {
-        setItems(await vehicleService.searchMine(plateKeyword.trim() ? { plate: plateKeyword.trim() } : undefined));
+        const mine = await vehicleService.searchMine(plateKeyword.trim() ? { plate: plateKeyword.trim() } : undefined);
+        setItems(mine);
+        // Hộ của tài khoản suy từ xe hộ mình đã có (backend không có endpoint đọc hộ riêng).
+        setResidentForm((current) => (current.householdId === 0 && mine[0]
+          ? { ...current, householdId: mine[0].householdId }
+          : current));
       } catch (err) {
         setError(errorMessage(err));
       }
@@ -114,6 +127,8 @@ export default function VehiclePage() {
         setPendingPlateConfirm(payload);
       } else {
         setError(message);
+        // FE-6: xung đột 409 — tự tải lại danh sách để thấy trạng thái mới nhất.
+        if (isConflict(err)) await reload();
       }
       return false;
     }
@@ -131,8 +146,132 @@ export default function VehiclePage() {
   }
 
   async function onConfirmPlateWarning() {
+    if (residentPending) {
+      const pending = residentPending;
+      setResidentPending(null);
+      setPlateWarning(null);
+      await submitResidentPending(
+        pending.mode === 'register'
+          ? { ...pending, request: { ...pending.request, confirmPlateHistory: true } }
+          : { ...pending, request: { ...pending.request, confirmPlateHistory: true } },
+      );
+      return;
+    }
     if (pendingPlateConfirm) {
       await submitPayload({ ...pendingPlateConfirm, confirmPlateHistory: true });
+    }
+  }
+
+  async function submitResidentPending(pending: ResidentPending): Promise<boolean> {
+    setError(null);
+    try {
+      if (pending.mode === 'register') {
+        await vehicleService.registerByResident(pending.request);
+      } else {
+        await vehicleService.residentUpdate(pending.id, pending.request);
+      }
+      setResidentEditingId(null);
+      setResidentEditingVersion(undefined);
+      setResidentForm((current) => ({ ...current, licensePlate: '' }));
+      setPlateWarning(null);
+      setResidentPending(null);
+      setSuccess('Your vehicle was saved.');
+      await reload();
+      return true;
+    } catch (err) {
+      const message = errorMessage(err);
+      if (message.includes('PLATE_HISTORY_WARNING')) {
+        setPlateWarning(message);
+        setResidentPending(pending);
+      } else {
+        setError(message);
+        if (isConflict(err)) await reload();
+      }
+      return false;
+    }
+  }
+
+  async function onResidentSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (residentEditingId === null) {
+      await submitResidentPending({
+        mode: 'register',
+        request: {
+          householdId: residentForm.householdId,
+          licensePlate: residentForm.licensePlate,
+          type: residentForm.type,
+        },
+      });
+    } else {
+      await submitResidentPending({
+        mode: 'update',
+        id: residentEditingId,
+        request: {
+          householdId: residentForm.householdId,
+          licensePlate: residentForm.licensePlate,
+          type: residentForm.type,
+          version: residentEditingVersion,
+        },
+      });
+    }
+  }
+
+  function startResidentEdit(row: Vehicle) {
+    setResidentEditingId(row.id);
+    setResidentEditingVersion(row.version);
+    setResidentForm({
+      householdId: row.householdId, licensePlate: row.licensePlate, type: row.type,
+    });
+  }
+
+  async function submitResidentAction(event: FormEvent) {
+    event.preventDefault();
+    if (!residentAction) return;
+    setError(null);
+    setSuccess(null);
+    try {
+      const payload = { reason: residentAction.reason ? residentAction.reason : undefined };
+      if (residentAction.mode === 'cancel') {
+        await vehicleService.residentCancel(residentAction.vehicle.id, payload);
+        setSuccess('Vehicle registration cancelled.');
+      } else {
+        await vehicleService.residentStopSending(residentAction.vehicle.id, payload);
+        setSuccess('Vehicle sending stopped.');
+      }
+      setResidentAction(null);
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+      if (isConflict(err)) await reload();
+    }
+  }
+
+  async function onResidentAssignSlot(event: FormEvent) {
+    event.preventDefault();
+    if (!residentAssignTarget) return;
+    setError(null);
+    setSuccess(null);
+    try {
+      await vehicleService.residentAssignSlot(
+        residentAssignTarget.vehicle.id, Number(residentAssignTarget.slotId),
+      );
+      setSuccess('Parking slot assigned.');
+      setResidentAssignTarget(null);
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function onResidentUnassignSlot(vehicle: Vehicle) {
+    setError(null);
+    setSuccess(null);
+    try {
+      await vehicleService.residentUnassignSlot(vehicle.id);
+      setSuccess('Parking slot released.');
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
     }
   }
 
@@ -202,9 +341,104 @@ export default function VehiclePage() {
       <div>
         <h1 className="page-title">My household vehicles</h1>
         {error && <div className="error-box">{error}</div>}
+        {success && <div className="success-box">{success}</div>}
+        {plateWarning && (
+          <div className="error-box" role="alert">
+            <p>{plateWarning}</p>
+            <button type="button" className="btn" onClick={onConfirmPlateWarning}>
+              Continue with this plate
+            </button>{' '}
+            <button type="button" className="btn secondary" onClick={() => { setPlateWarning(null); setResidentPending(null); }}>
+              Cancel
+            </button>
+          </div>
+        )}
+        <div className="panel">
+          <h2>{residentEditingId === null ? 'Register my vehicle' : 'Edit my pending vehicle'}</h2>
+          <form className="form-grid" onSubmit={onResidentSubmit}>
+            <Field label="Household ID">
+              <input
+                type="number" value={residentForm.householdId || ''}
+                onChange={(e) => setResidentForm({ ...residentForm, householdId: Number(e.target.value) })}
+                required
+              />
+            </Field>
+            <Field label="License plate">
+              <input
+                value={residentForm.licensePlate}
+                onChange={(e) => setResidentForm({ ...residentForm, licensePlate: e.target.value })}
+                required
+              />
+            </Field>
+            <Field label="Type">
+              <select
+                value={residentForm.type}
+                onChange={(e) => setResidentForm({ ...residentForm, type: e.target.value as VehicleRequest['type'] })}
+              >
+                {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </Field>
+            <button className="btn" type="submit">
+              {residentEditingId === null ? 'Register my vehicle' : 'Save my vehicle'}
+            </button>
+            {residentEditingId !== null && (
+              <button
+                className="btn secondary" type="button"
+                onClick={() => { setResidentEditingId(null); setResidentEditingVersion(undefined); }}
+              >
+                Cancel edit
+              </button>
+            )}
+          </form>
+        </div>
+
+        {residentAction && (
+          <div className="panel">
+            <h2>
+              {residentAction.mode === 'cancel' && `Cancel registration — ${residentAction.vehicle.licensePlate}`}
+              {residentAction.mode === 'stop' && `Stop sending — ${residentAction.vehicle.licensePlate}`}
+            </h2>
+            <form className="form-grid" onSubmit={submitResidentAction}>
+              {residentAction.mode === 'cancel' ? (
+                <Field label="Cancellation reason">
+                  <input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
+                </Field>
+              ) : (
+                <Field label="Stop reason">
+                  <input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
+                </Field>
+              )}
+              <button className="btn" type="submit">
+                {residentAction.mode === 'cancel' ? 'Confirm cancellation' : 'Confirm stop sending'}
+              </button>
+              <button className="btn secondary" type="button" onClick={() => setResidentAction(null)}>Cancel</button>
+            </form>
+          </div>
+        )}
+
+        {residentAssignTarget && (
+          <div className="panel">
+            <h2>Assign parking slot — {residentAssignTarget.vehicle.licensePlate}</h2>
+            <p className="empty">
+              Parking slot list is managed by the board; enter the slot ID given to your household.
+            </p>
+            <form className="form-grid" onSubmit={onResidentAssignSlot}>
+              <Field label="Parking slot ID">
+                <input
+                  type="number" value={residentAssignTarget.slotId}
+                  onChange={(e) => setResidentAssignTarget({ ...residentAssignTarget, slotId: e.target.value })}
+                  required
+                />
+              </Field>
+              <button className="btn" type="submit">Confirm assign slot</button>
+              <button className="btn secondary" type="button" onClick={() => setResidentAssignTarget(null)}>Cancel</button>
+            </form>
+          </div>
+        )}
+
         <div className="panel">
           <div className="form-grid">
-            <Field label="License plate">
+            <Field label="Search by plate">
               <input value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder="Plate keyword" />
             </Field>
             <button className="btn" type="button" onClick={() => void reload()}>Search</button>
@@ -215,9 +449,48 @@ export default function VehiclePage() {
               { key: 'type', label: 'Type' },
               { key: 'registeredDate', label: 'Registered' },
               { key: 'status', label: 'Status' },
-              { key: 'parkingSlotCode', label: 'Parking slot' },
+              { key: 'parkingSlotCode', label: 'Parking slot', render: (r) => r.parkingSlotCode ?? '' },
             ]}
             rows={items}
+            extraActions={(row) => (
+              <>
+                {row.status === 'PENDING_VERIFICATION' && (
+                  <>
+                    <button type="button" className="btn small" onClick={() => startResidentEdit(row)}>
+                      Edit my vehicle
+                    </button>
+                    <button
+                      type="button" className="btn small danger"
+                      onClick={() => setResidentAction({ mode: 'cancel', vehicle: row, reason: '' })}
+                    >
+                      Cancel my registration
+                    </button>
+                  </>
+                )}
+                {row.status === 'SENDING' && (
+                  <>
+                    <button
+                      type="button" className="btn small danger"
+                      onClick={() => setResidentAction({ mode: 'stop', vehicle: row, reason: '' })}
+                    >
+                      Stop sending
+                    </button>
+                    {row.parkingSlotId ? (
+                      <button type="button" className="btn small secondary" onClick={() => void onResidentUnassignSlot(row)}>
+                        Release parking slot
+                      </button>
+                    ) : (
+                      <button
+                        type="button" className="btn small secondary"
+                        onClick={() => setResidentAssignTarget({ vehicle: row, slotId: '' })}
+                      >
+                        Assign parking slot
+                      </button>
+                    )}
+                  </>
+                )}
+              </>
+            )}
           />
         </div>
       </div>

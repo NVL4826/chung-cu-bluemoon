@@ -20,10 +20,10 @@ export default function UtilityBillPage() {
     setError(null);
     try {
       const [bills, households] = await Promise.all([
-        utilityBillService.list(0, 100),
+        utilityBillService.listAll(),
         householdService.listAll(),
       ]);
-      setItems(bills.content);
+      setItems(bills);
       setHouseholds(households);
       setForm((current) => (current.householdId === 0 && households[0]
         ? { ...current, householdId: households[0].id }

@@ -7,7 +7,7 @@ import { householdService, residentService } from '../services/household.service
 
 vi.mock('../services/populationChange.service', () => ({
   populationChangeService: {
-    list: vi.fn(), create: vi.fn(), getById: vi.fn(),
+    list: vi.fn(), listAll: vi.fn(), create: vi.fn(), getById: vi.fn(),
     listByResident: vi.fn(), listByHousehold: vi.fn(), extendTemporaryResidence: vi.fn(),
   },
 }));
@@ -20,13 +20,10 @@ vi.mock('../services/household.service', () => ({
 describe('PopulationChangePage (FE-1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(populationChangeService.list).mockResolvedValue({
-      content: [{
+    vi.mocked(populationChangeService.listAll).mockResolvedValue([{
         id: 1, residentId: 5, residentName: 'An', householdId: 2, householdCode: 'HH01',
         changeType: 'MOVE_IN', startDate: '2026-01-01', isApproved: false,
-      }],
-      totalElements: 1, totalPages: 1, number: 0, size: 100,
-    } as never);
+      }] as never);
     vi.mocked(populationChangeService.create).mockResolvedValue({} as never);
     vi.mocked(populationChangeService.getById).mockResolvedValue({
       id: 1, residentId: 5, residentName: 'An', householdId: 2, householdCode: 'HH01',
@@ -73,14 +70,11 @@ describe('PopulationChangePage (FE-1)', () => {
   });
 
   it('extends an open temporary residence with the new end date and resident version', async () => {
-    vi.mocked(populationChangeService.list).mockResolvedValue({
-      content: [{
+    vi.mocked(populationChangeService.listAll).mockResolvedValue([{
         id: 2, residentId: 5, residentName: 'An', householdId: 2, householdCode: 'HH01',
         changeType: 'TEMPORARY_RESIDENCE', startDate: '2026-01-01', expectedEndDate: '2026-12-20',
         isApproved: true,
-      }],
-      totalElements: 1, totalPages: 1, number: 0, size: 100,
-    } as never);
+      }] as never);
     vi.mocked(residentService.listAll).mockResolvedValue([
       { id: 5, fullName: 'An', householdId: 2, version: 3, isOwner: false },
     ] as never);

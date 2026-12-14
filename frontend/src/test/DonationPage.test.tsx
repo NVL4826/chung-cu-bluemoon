@@ -7,7 +7,7 @@ import { householdService } from '../services/household.service';
 
 vi.mock('../services/donation.service', () => ({
   donationService: {
-    list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
+    list: vi.fn(), listAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
     listByCampaign: vi.fn(), listRegisteredUnpaid: vi.fn(),
     register: vi.fn(), pay: vi.fn(), cancelRegistration: vi.fn(),
   },
@@ -21,7 +21,7 @@ vi.mock('../services/household.service', () => ({
 describe('DonationPage (UC043)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(donationService.list).mockResolvedValue({ content: [], totalElements: 0 } as never);
+    vi.mocked(donationService.listAll).mockResolvedValue([] as never);
     vi.mocked(donationService.create).mockResolvedValue({} as never);
     vi.mocked(householdService.listAll).mockResolvedValue([
       { id: 1, householdCode: 'HH01' },

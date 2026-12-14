@@ -5,13 +5,30 @@ import { TOKEN_KEY } from '../services/api';
 interface AuthState {
   token: string | null;
   username: string | null;
+  /** FE-6: vai trò từ claim roles trong JWT, giải mã dùng chung cho menu/guard/trang theo vai trò. */
+  roles: string[];
+  isAdmin: boolean;
   login: (username: string, token: string) => void;
   logout: () => void;
+}
+
+export function rolesFromToken(token: string | null): string[] {
+  if (!token) return [];
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return [];
+    const parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { roles?: unknown };
+    return Array.isArray(parsed.roles) ? parsed.roles.filter((r): r is string => typeof r === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 const AuthContext = createContext<AuthState>({
   token: null,
   username: null,
+  roles: [],
+  isAdmin: false,
   login: () => undefined,
   logout: () => undefined,
 });
@@ -19,6 +36,7 @@ const AuthContext = createContext<AuthState>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [username, setUsername] = useState<string | null>(() => localStorage.getItem('auth_username'));
+  const roles = rolesFromToken(token);
 
   useEffect(() => {
     if (!token) return;
@@ -48,7 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsername(null);
   };
 
-  return <AuthContext.Provider value={{ token, username, login, logout }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ token, username, roles, isAdmin: roles.includes('ADMIN'), login, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export const useAuth = () => useContext(AuthContext);

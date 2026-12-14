@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { TOKEN_KEY } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { notificationService, type SendNotificationRequest } from '../services/notification.service';
 import { householdService } from '../services/household.service';
 import { feeBatchService } from '../services/feeBatch.service';
@@ -9,26 +9,14 @@ import { NOTIFICATION_AUDIENCES } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 
-/** UC051-053: vai trò từ claim roles trong JWT — ADMIN quản trị, còn lại xem hộp thư của mình. */
-function jwtRoles(): string[] {
-  try {
-    const token = localStorage.getItem(TOKEN_KEY) ?? '';
-    const payload = token.split('.')[1];
-    if (!payload) return [];
-    const parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { roles?: string[] };
-    return parsed.roles ?? [];
-  } catch {
-    return [];
-  }
-}
-
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
   return value.length === 16 ? `${value}:00` : value;
 }
 
 export default function NotificationsPage() {
-  const [adminMode] = useState(() => jwtRoles().includes('ADMIN'));
+  // FE-6: vai trò từ AuthContext — ADMIN quản trị, còn lại xem hộp thư của mình.
+  const { isAdmin: adminMode } = useAuth();
   const [items, setItems] = useState<NotificationRecord[]>([]);
   const [detail, setDetail] = useState<NotificationRecord | null>(null);
   const [error, setError] = useState<string | null>(null);

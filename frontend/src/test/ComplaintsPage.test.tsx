@@ -4,6 +4,14 @@ import userEvent from '@testing-library/user-event';
 import ComplaintsPage from '../pages/ComplaintsPage';
 import { complaintService } from '../services/complaint.service';
 import { TOKEN_KEY } from '../services/api';
+import { AuthProvider } from '../context/AuthContext';
+
+vi.mock('../services/auth.service', () => ({
+  authService: {
+    validateToken: vi.fn().mockResolvedValue(true),
+    logout: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 vi.mock('../services/complaint.service', () => ({
   complaintService: {
@@ -44,7 +52,11 @@ describe('ComplaintsPage (UC054-056)', () => {
   it('admin filters, receives and processes a complaint with a response', async () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
     const user = userEvent.setup();
-    render(<ComplaintsPage />);
+    render(
+      <AuthProvider>
+        <ComplaintsPage />
+      </AuthProvider>,
+    );
 
     expect(await screen.findByText('Noisy corridor')).toBeTruthy();
     expect(complaintService.listMine).not.toHaveBeenCalled();
@@ -61,7 +73,11 @@ describe('ComplaintsPage (UC054-056)', () => {
   it('resident submits a new complaint and views own complaints', async () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
     const user = userEvent.setup();
-    render(<ComplaintsPage />);
+    render(
+      <AuthProvider>
+        <ComplaintsPage />
+      </AuthProvider>,
+    );
 
     expect(await screen.findByText('Noisy corridor')).toBeTruthy();
     expect(complaintService.listForAdmin).not.toHaveBeenCalled();

@@ -6,7 +6,7 @@ import { vehicleFeeService, vehicleService } from '../services/vehicle.service';
 
 vi.mock('../services/vehicle.service', () => ({
   vehicleFeeService: {
-    list: vi.fn(), create: vi.fn(), update: vi.fn(), createDayTicket: vi.fn(),
+    list: vi.fn(), listAll: vi.fn(), create: vi.fn(), update: vi.fn(), createDayTicket: vi.fn(),
     renew: vi.fn(), markPaid: vi.fn(), remove: vi.fn(),
     listByVehicle: vi.fn(), listByVehicleAndMonth: vi.fn(),
   },
@@ -21,9 +21,7 @@ const fee = {
 describe('VehicleFeePage (FE-4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(vehicleFeeService.list).mockResolvedValue({
-      content: [fee], totalElements: 1, totalPages: 1, number: 0, size: 20,
-    } as never);
+    vi.mocked(vehicleFeeService.listAll).mockResolvedValue([fee] as never);
     vi.mocked(vehicleService.listAll).mockResolvedValue([
       { id: 7, licensePlate: '29A-11111' },
       { id: 8, licensePlate: '30B-22222' },

@@ -43,6 +43,8 @@ export interface DonationTypeDetail {
 export const donationService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<Donation>>(api.get('/donations', { params: { page, size } })),
+  // FE-6: gom trang 20 mục thay tải list(0, 100).
+  listAll: () => fetchAllPages<Donation>((page, size) => donationService.list(page, size)),
   listByHousehold: (householdId: number) =>
     unwrap<Donation[]>(api.get(`/donations/household/${householdId}`)),
   listByCampaign: (campaignId: number) =>

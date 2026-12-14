@@ -27,12 +27,12 @@ export default function DonationPage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [page, households, campaignList] = await Promise.all([
-        donationService.list(0, 100),
+      const [allDonations, households, campaignList] = await Promise.all([
+        donationService.listAll(),
         householdService.listAll(),
         donationCampaignService.listAll(),
       ]);
-      setItems(page.content);
+      setItems(allDonations);
       setHouseholds(households);
       setCampaigns(campaignList);
       setForm((current) => ({

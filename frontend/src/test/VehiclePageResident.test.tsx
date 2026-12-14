@@ -4,6 +4,14 @@ import VehiclePage from '../pages/VehiclePage';
 import { parkingSlotService, vehicleService } from '../services/vehicle.service';
 import { householdService } from '../services/household.service';
 import { TOKEN_KEY } from '../services/api';
+import { AuthProvider } from '../context/AuthContext';
+
+vi.mock('../services/auth.service', () => ({
+  authService: {
+    validateToken: vi.fn().mockResolvedValue(true),
+    logout: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 vi.mock('../services/vehicle.service', () => ({
   vehicleService: {
@@ -47,7 +55,11 @@ describe('VehiclePage resident mode (UC046)', () => {
 
   it('resident sees only own-household vehicles via my-search, without the admin form', async () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     expect(await screen.findByText('My household vehicles')).toBeTruthy();
     expect(vehicleService.searchMine).toHaveBeenCalled();
@@ -62,7 +74,11 @@ describe('VehiclePage resident mode (UC046)', () => {
       registeredDate: '2026-01-02', isActive: true, status: 'SENDING',
     }] as never);
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['ADMIN']));
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     expect(await screen.findByText('Register vehicle')).toBeTruthy();
     expect(vehicleService.search).toHaveBeenCalled();

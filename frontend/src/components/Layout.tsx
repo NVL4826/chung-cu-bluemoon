@@ -1,42 +1,51 @@
 import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 
-const LINKS: Array<[string, string]> = [
-  ['/dashboard', 'Dashboard'],
-  ['/households', 'Households'],
-  ['/residents', 'Residents'],
-  ['/apartments', 'Apartments'],
-  ['/fees', 'Fees'],
-  ['/fee-batches', 'Fee Batches'],
-  ['/invoices', 'Invoices'],
-  ['/fee-batch-payment-status', 'Payment Status'],
-  ['/nv01-statistics', 'NV01 Statistics'],
-  ['/nv07-statistics', 'NV07 Statistics'],
-  ['/complaints', 'Complaints'],
-  ['/notifications', 'Notifications'],
-  ['/profile', 'Profile'],
-  ['/utility-bills', 'Utility Bills'],
-  ['/vehicles', 'Vehicles'],
-  ['/vehicle-fees', 'Vehicle Fees'],
-  ['/vehicle-fee-configs', 'Vehicle Fee Configs'],
-  ['/donations', 'Donations'],
-  ['/donation-types', 'Donation Types'],
-  ['/parking-slots', 'Parking Slots'],
-  ['/donation-campaigns', 'Donation Campaigns'],
-  ['/population-changes', 'Population Changes'],
-  ['/residency-profiles', 'Residency Profiles'],
-  ['/users', 'Users'],
-  ['/history', 'History'],
+interface LinkItem {
+  to: string;
+  label: string;
+  /** FE-6: menu quản trị chỉ hiện với ADMIN; cư dân chỉ thấy kênh tự phục vụ. */
+  adminOnly?: boolean;
+}
+
+const LINKS: LinkItem[] = [
+  { to: '/dashboard', label: 'Dashboard', adminOnly: true },
+  { to: '/households', label: 'Households', adminOnly: true },
+  { to: '/residents', label: 'Residents', adminOnly: true },
+  { to: '/apartments', label: 'Apartments', adminOnly: true },
+  { to: '/fees', label: 'Fees', adminOnly: true },
+  { to: '/fee-batches', label: 'Fee Batches', adminOnly: true },
+  { to: '/invoices', label: 'Invoices', adminOnly: true },
+  { to: '/fee-batch-payment-status', label: 'Payment Status', adminOnly: true },
+  { to: '/nv01-statistics', label: 'NV01 Statistics', adminOnly: true },
+  { to: '/nv07-statistics', label: 'NV07 Statistics', adminOnly: true },
+  { to: '/utility-bills', label: 'Utility Bills', adminOnly: true },
+  { to: '/vehicles', label: 'Vehicles' },
+  { to: '/vehicle-fees', label: 'Vehicle Fees', adminOnly: true },
+  { to: '/vehicle-fee-configs', label: 'Vehicle Fee Configs', adminOnly: true },
+  { to: '/donations', label: 'Donations', adminOnly: true },
+  { to: '/resident-donations', label: 'Resident Donations' },
+  { to: '/donation-types', label: 'Donation Types', adminOnly: true },
+  { to: '/parking-slots', label: 'Parking Slots', adminOnly: true },
+  { to: '/donation-campaigns', label: 'Donation Campaigns', adminOnly: true },
+  { to: '/population-changes', label: 'Population Changes', adminOnly: true },
+  { to: '/residency-profiles', label: 'Residency Profiles', adminOnly: true },
+  { to: '/complaints', label: 'Complaints' },
+  { to: '/notifications', label: 'Notifications' },
+  { to: '/profile', label: 'Profile' },
+  { to: '/users', label: 'Users', adminOnly: true },
+  { to: '/history', label: 'History', adminOnly: true },
 ];
 
 export default function Layout() {
-  const { username, logout } = useAuth();
+  const { username, logout, isAdmin } = useAuth();
+  const visibleLinks = LINKS.filter((link) => !link.adminOnly || isAdmin);
   return (
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">Blue Moon</div>
         <nav>
-          {LINKS.map(([to, label]) => (
+          {visibleLinks.map(({ to, label }) => (
             <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
               {label}
             </NavLink>

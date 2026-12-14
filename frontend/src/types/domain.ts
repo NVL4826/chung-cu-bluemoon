@@ -1005,4 +1005,19 @@ export interface HistoryRecord {
   entityId: string;
   actionType: string;
   timestamp?: string;
+  performedBy?: string | null;
+  details?: string | null;
+}
+
+export type DonationRegistrationViewStatus =
+  | 'NOT_REGISTERED' | 'REGISTERED' | 'PAID' | 'CANCELLED';
+
+/** UC043 kênh cư dân: bốn trạng thái đăng ký của hộ trong một đợt đóng góp. */
+export interface DonationRegistrationView {
+  campaignId: number;
+  campaignName?: string;
+  householdId: number;
+  status: DonationRegistrationViewStatus;
+  donationId?: number | null;
+  amount?: number | null;
 }

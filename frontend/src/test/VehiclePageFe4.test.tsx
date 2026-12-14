@@ -5,6 +5,14 @@ import VehiclePage from '../pages/VehiclePage';
 import { parkingSlotService, vehicleService } from '../services/vehicle.service';
 import { householdService } from '../services/household.service';
 import { TOKEN_KEY } from '../services/api';
+import { AuthProvider } from '../context/AuthContext';
+
+vi.mock('../services/auth.service', () => ({
+  authService: {
+    validateToken: vi.fn().mockResolvedValue(true),
+    logout: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 vi.mock('../services/vehicle.service', () => ({
   vehicleService: {
@@ -57,7 +65,11 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
   it('searches through the UC046 search endpoint with filters instead of loading a page', async () => {
     const user = userEvent.setup();
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     await screen.findByText('30B-22222');
     expect(vehicleService.search).toHaveBeenCalled();
@@ -74,7 +86,11 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
   it('verifies a pending vehicle as approved with a reason', async () => {
     const user = userEvent.setup();
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     await user.click((await screen.findAllByRole('button', { name: 'Verify' }))[0]);
     await user.type(screen.getByLabelText('Verification reason'), 'Plate matches papers');
@@ -87,7 +103,11 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
   it('rejects verification with a reason', async () => {
     const user = userEvent.setup();
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     await user.click((await screen.findAllByRole('button', { name: 'Verify' }))[0]);
     await user.selectOptions(screen.getByLabelText('Verification decision'), 'rejected');
@@ -101,7 +121,11 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
   it('stops a sending vehicle with a reason', async () => {
     const user = userEvent.setup();
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     await user.click(await screen.findByRole('button', { name: 'Stop sending' }));
     await user.type(screen.getByLabelText('Stop reason'), 'Resident moved away');
@@ -114,7 +138,11 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
   it('cancels a sending registration requiring a reason, and releases its slot', async () => {
     const user = userEvent.setup();
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     await user.click(await screen.findByRole('button', { name: 'Release parking slot' }));
     await waitFor(() => expect(vehicleService.unassignSlot).toHaveBeenCalledWith(3));
@@ -133,7 +161,11 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
       { ...sending, parkingSlotId: undefined, parkingSlotCode: undefined },
     ] as never);
     const user = userEvent.setup();
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     await user.click(await screen.findByRole('button', { name: 'Assign parking slot' }));
     await user.selectOptions(await screen.findByLabelText('Parking slot'), '6');
@@ -144,7 +176,11 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
   it('sends the vehicle version when editing', async () => {
     const user = userEvent.setup();
-    render(<VehiclePage />);
+    render(
+      <AuthProvider>
+        <VehiclePage />
+      </AuthProvider>,
+    );
 
     await user.click((await screen.findAllByRole('button', { name: 'Edit' }))[0]);
     await user.clear(screen.getByLabelText('License plate'));

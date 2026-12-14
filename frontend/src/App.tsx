@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router';
 import Layout from './components/Layout';
 import PrivateRoute from './components/PrivateRoute';
+import AdminRoute from './components/AdminRoute';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ForgotResetPage from './pages/ForgotResetPage';
@@ -29,6 +30,7 @@ import ProfilePage from './pages/ProfilePage';
 import ComplaintsPage from './pages/ComplaintsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import Nv07StatisticsPage from './pages/Nv07StatisticsPage';
+import ResidentDonationPage from './pages/ResidentDonationPage';
 
 export default function App() {
   return (
@@ -45,31 +47,32 @@ export default function App() {
         )}
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="households" element={<HouseholdPage />} />
-        <Route path="residents" element={<ResidentPage />} />
-        <Route path="apartments" element={<ApartmentPage />} />
-        <Route path="residency-profiles" element={<ResidencyProfilePage />} />
-        <Route path="fees" element={<FeeManagementPage />} />
-        <Route path="fee-batches" element={<FeeBatchPage />} />
-        <Route path="invoices" element={<InvoicePage />} />
-        <Route path="fee-batch-payment-status" element={<HouseholdPaymentStatusPage />} />
-        <Route path="nv01-statistics" element={<Nv01StatisticsPage />} />
-        <Route path="utility-bills" element={<UtilityBillPage />} />
+        <Route path="dashboard" element={<AdminRoute><DashboardPage /></AdminRoute>} />
+        <Route path="households" element={<AdminRoute><HouseholdPage /></AdminRoute>} />
+        <Route path="residents" element={<AdminRoute><ResidentPage /></AdminRoute>} />
+        <Route path="apartments" element={<AdminRoute><ApartmentPage /></AdminRoute>} />
+        <Route path="residency-profiles" element={<AdminRoute><ResidencyProfilePage /></AdminRoute>} />
+        <Route path="fees" element={<AdminRoute><FeeManagementPage /></AdminRoute>} />
+        <Route path="fee-batches" element={<AdminRoute><FeeBatchPage /></AdminRoute>} />
+        <Route path="invoices" element={<AdminRoute><InvoicePage /></AdminRoute>} />
+        <Route path="fee-batch-payment-status" element={<AdminRoute><HouseholdPaymentStatusPage /></AdminRoute>} />
+        <Route path="nv01-statistics" element={<AdminRoute><Nv01StatisticsPage /></AdminRoute>} />
+        <Route path="utility-bills" element={<AdminRoute><UtilityBillPage /></AdminRoute>} />
         <Route path="vehicles" element={<VehiclePage />} />
-        <Route path="vehicle-fees" element={<VehicleFeePage />} />
-        <Route path="vehicle-fee-configs" element={<VehicleFeeConfigPage />} />
-        <Route path="donations" element={<DonationPage />} />
-        <Route path="donation-types" element={<DonationTypePage />} />
-        <Route path="parking-slots" element={<ParkingSlotPage />} />
-        <Route path="donation-campaigns" element={<DonationCampaignPage />} />
-        <Route path="population-changes" element={<PopulationChangePage />} />
+        <Route path="vehicle-fees" element={<AdminRoute><VehicleFeePage /></AdminRoute>} />
+        <Route path="vehicle-fee-configs" element={<AdminRoute><VehicleFeeConfigPage /></AdminRoute>} />
+        <Route path="donations" element={<AdminRoute><DonationPage /></AdminRoute>} />
+        <Route path="resident-donations" element={<ResidentDonationPage />} />
+        <Route path="donation-types" element={<AdminRoute><DonationTypePage /></AdminRoute>} />
+        <Route path="parking-slots" element={<AdminRoute><ParkingSlotPage /></AdminRoute>} />
+        <Route path="donation-campaigns" element={<AdminRoute><DonationCampaignPage /></AdminRoute>} />
+        <Route path="population-changes" element={<AdminRoute><PopulationChangePage /></AdminRoute>} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="complaints" element={<ComplaintsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
-        <Route path="nv07-statistics" element={<Nv07StatisticsPage />} />
-        <Route path="users" element={<UserManagementPage />} />
-        <Route path="history" element={<HistoryPage />} />
+        <Route path="nv07-statistics" element={<AdminRoute><Nv07StatisticsPage /></AdminRoute>} />
+        <Route path="users" element={<AdminRoute><UserManagementPage /></AdminRoute>} />
+        <Route path="history" element={<AdminRoute><HistoryPage /></AdminRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

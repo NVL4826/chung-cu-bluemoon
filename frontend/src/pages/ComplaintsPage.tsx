@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { TOKEN_KEY } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { complaintService } from '../services/complaint.service';
 import { errorMessage } from '../services/api';
 import type { Complaint, ComplaintType } from '../types/domain';
@@ -7,26 +7,14 @@ import { COMPLAINT_STATUSES, COMPLAINT_TYPES } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 
-/** UC054-056: vai trò từ claim roles trong JWT — ADMIN quản trị, còn lại là kênh cư dân. */
-function jwtRoles(): string[] {
-  try {
-    const token = localStorage.getItem(TOKEN_KEY) ?? '';
-    const payload = token.split('.')[1];
-    if (!payload) return [];
-    const parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { roles?: string[] };
-    return parsed.roles ?? [];
-  } catch {
-    return [];
-  }
-}
-
 function toIso(value: string): string | undefined {
   if (!value) return undefined;
   return value.length === 16 ? `${value}:00` : value;
 }
 
 export default function ComplaintsPage() {
-  const [adminMode] = useState(() => jwtRoles().includes('ADMIN'));
+  // FE-6: vai trò từ AuthContext — ADMIN quản trị, còn lại là kênh cư dân.
+  const { isAdmin: adminMode } = useAuth();
   const [items, setItems] = useState<Complaint[]>([]);
   const [detail, setDetail] = useState<Complaint | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -8,6 +8,7 @@ export const historyService = {
     unwrap<HistoryRecord[]>(api.get(`/history/entity-type/${entityType}`)),
   listByActionType: (actionType: string) =>
     unwrap<HistoryRecord[]>(api.get(`/history/action-type/${actionType}`)),
-  listByEntity: (entityType: string, entityId: number) =>
+  // FE-6: đào xuống toàn bộ lịch sử của một bản ghi (entityId dạng chuỗi như backend trả).
+  listByEntity: (entityType: string, entityId: string) =>
     unwrap<HistoryRecord[]>(api.get(`/history/entity/${entityType}/${entityId}`)),
 };

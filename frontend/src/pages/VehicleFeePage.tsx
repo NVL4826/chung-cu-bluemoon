@@ -17,10 +17,10 @@ export default function VehicleFeePage() {
     setError(null);
     try {
       const [fees, vehicleList] = await Promise.all([
-        vehicleFeeService.list(0, 100),
+        vehicleFeeService.listAll(),
         vehicleService.listAll(),
       ]);
-      setItems(fees.content);
+      setItems(fees);
       setVehicles(vehicleList);
       setForm((current) => (current.vehicleId === 0 && vehicleList[0]
         ? { ...current, vehicleId: vehicleList[0].id }
