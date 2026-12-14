@@ -219,6 +219,34 @@ export interface HouseholdPaymentDetail {
   cancelledPayments: CancelledPaymentHistory[];
 }
 
+/** UC004/UC014: một dòng giá trị thống kê kèm số lượng và tỷ lệ % (trống khi tổng bằng 0). */
+export interface Nv01StatsRow {
+  value: string;
+  count: number;
+  percentage: number | null;
+}
+
+export type ResidentStatsCriterion = 'AGE' | 'GENDER' | 'RESIDENCY_STATUS';
+export type ResidentStatsScope = 'RESIDING' | 'ENDED' | 'ALL';
+
+export interface ResidentStatsView {
+  criterion: ResidentStatsCriterion;
+  scope: ResidentStatsScope;
+  viewedAt: string;
+  total: number;
+  rows: Nv01StatsRow[];
+}
+
+export type ApartmentStatsCriterion = 'STATUS' | 'FLOOR' | 'TYPE' | 'AREA';
+
+export interface ApartmentStatsView {
+  criterion: ApartmentStatsCriterion;
+  viewedAt: string;
+  total: number;
+  empty: boolean;
+  rows: Nv01StatsRow[];
+}
+
 export interface UtilityBill {
   id: number;
   householdId: number;

@@ -1,7 +1,9 @@
 package com.bluemoon.apartment.api.controller;
 
 import com.bluemoon.apartment.api.response.ApiResponse;
+import com.bluemoon.apartment.api.response.Nv01Stats;
 import com.bluemoon.apartment.api.response.Nv07Stats;
+import com.bluemoon.apartment.application.service.Nv01StatisticsService;
 import com.bluemoon.apartment.application.service.StatisticsService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -14,15 +16,32 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 
-/** SRS NV07/UC057-UC062: truy vấn và thống kê chỉ dành cho Ban quản trị. */
+/** SRS NV01/UC004+UC014 và NV07/UC057-UC062: truy vấn và thống kê chỉ dành cho Ban quản trị. */
 @RestController
 @RequestMapping("/api/v1/statistics")
 @PreAuthorize("hasRole('ADMIN')")
 public class StatisticsController {
     private final StatisticsService statistics;
+    private final Nv01StatisticsService nv01Statistics;
 
-    public StatisticsController(StatisticsService statistics) {
+    public StatisticsController(StatisticsService statistics, Nv01StatisticsService nv01Statistics) {
         this.statistics = statistics;
+        this.nv01Statistics = nv01Statistics;
+    }
+
+    /** UC004: thống kê nhân khẩu theo tiêu chí (độ tuổi/giới tính/trạng thái) và phạm vi trạng thái. */
+    @GetMapping("/residents")
+    public ResponseEntity<ApiResponse<Nv01Stats.ResidentStatsView>> residentStats(
+            @RequestParam(required = false) String criterion,
+            @RequestParam(required = false) String scope) {
+        return ResponseEntity.ok(ApiResponse.ok(nv01Statistics.residentStats(criterion, scope)));
+    }
+
+    /** UC014: thống kê căn hộ theo tiêu chí (trạng thái/tầng/loại/diện tích) trên toàn bộ danh mục. */
+    @GetMapping("/apartments")
+    public ResponseEntity<ApiResponse<Nv01Stats.ApartmentStatsView>> apartmentStats(
+            @RequestParam(required = false) String criterion) {
+        return ResponseEntity.ok(ApiResponse.ok(nv01Statistics.apartmentStats(criterion)));
     }
 
     /** UC057 */
