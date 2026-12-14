@@ -2,17 +2,22 @@ package com.bluemoon.apartment.application.service;
 
 import com.bluemoon.apartment.api.request.CreateFeeBatchRequest;
 import com.bluemoon.apartment.api.request.FeeBatchTypeRequest;
+import com.bluemoon.apartment.api.request.OnBehalfAmountRequest;
+import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.Donation;
 import com.bluemoon.apartment.domain.entity.DonationCampaign;
 import com.bluemoon.apartment.domain.entity.FeeBatch;
+import com.bluemoon.apartment.domain.entity.FeeBatchHouseholdAmount;
 import com.bluemoon.apartment.domain.entity.FeeBatchType;
 import com.bluemoon.apartment.domain.entity.FeeCollection;
 import com.bluemoon.apartment.domain.entity.FeeType;
 import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.Resident;
+import com.bluemoon.apartment.domain.entity.Vehicle;
 import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
 import com.bluemoon.apartment.domain.repository.DonationRepository;
+import com.bluemoon.apartment.domain.repository.FeeBatchHouseholdAmountRepository;
 import com.bluemoon.apartment.domain.repository.FeeBatchRepository;
 import com.bluemoon.apartment.domain.repository.FeeBatchTypeRepository;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
@@ -25,6 +30,8 @@ import com.bluemoon.apartment.domain.vocabulary.DonationRegistrationStatus;
 import com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus;
 import com.bluemoon.apartment.domain.vocabulary.FeeCalculationType;
 import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
+import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
+import com.bluemoon.apartment.domain.vocabulary.VehicleType;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -39,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -49,24 +57,35 @@ class SrsNv03Test {
     private static class Fixture {
         final List<FeeBatch> batches = new ArrayList<>();
         final List<FeeBatchType> batchTypes = new ArrayList<>();
+        final List<FeeBatchHouseholdAmount> householdAmounts = new ArrayList<>();
         final List<FeeCollection> collections = new ArrayList<>();
+        final List<Vehicle> vehicles = new ArrayList<>();
         final AtomicInteger batchIds = new AtomicInteger(1);
         final AtomicInteger typeIds = new AtomicInteger(1);
+        final AtomicInteger householdAmountIds = new AtomicInteger(1);
         final AtomicInteger collectionIds = new AtomicInteger(1);
+        final LocalDate dueDate = LocalDate.now().plusDays(30);
 
         final Household household = Household.builder().id(1).householdCode("HH01")
                 .apartmentNumber("A-101").areaM2(50.0).ownerName("Legacy Owner")
                 .status(HouseholdStatus.ACTIVE).build();
         final Household ended = Household.builder().id(2).householdCode("HH02")
                 .apartmentNumber("A-102").areaM2(80.0).status(HouseholdStatus.ENDED).build();
-        final FeeType areaFee = FeeType.builder().id(10).name("Area fee").active(true).build();
-        final FeeType flatFee = FeeType.builder().id(11).name("Flat fee").active(true).build();
+        final Household secondActive = Household.builder().id(3).householdCode("HH03")
+                .apartmentNumber("A-103").areaM2(40.0).status(HouseholdStatus.ACTIVE).build();
+        final FeeType areaFee = FeeType.builder().id(10).name("Area fee").active(true)
+                .calculationType(FeeCalculationType.PER_AREA).build();
+        final FeeType vehicleFee = FeeType.builder().id(11).name("Vehicle fee").active(true)
+                .calculationType(FeeCalculationType.PER_VEHICLE).build();
+        final FeeType onBehalfFee = FeeType.builder().id(12).name("On-behalf fee").active(true)
+                .calculationType(FeeCalculationType.COLLECTION_ON_BEHALF).build();
 
         final FeeBatchService service;
 
         Fixture() {
             FeeBatchRepository batchRepo = mock(FeeBatchRepository.class);
             FeeBatchTypeRepository typeRepo = mock(FeeBatchTypeRepository.class);
+            FeeBatchHouseholdAmountRepository householdAmountRepo = mock(FeeBatchHouseholdAmountRepository.class);
             FeeTypeRepository feeTypeRepo = mock(FeeTypeRepository.class);
             FeeCollectionRepository collectionRepo = mock(FeeCollectionRepository.class);
             HouseholdRepository householdRepo = mock(HouseholdRepository.class);
@@ -89,9 +108,28 @@ class SrsNv03Test {
             });
             when(typeRepo.findAllByFeeBatchId(any())).thenAnswer(inv -> batchTypes.stream()
                     .filter(t -> t.getFeeBatch().getId().equals(inv.getArgument(0))).toList());
+            doAnswer(inv -> {
+                batchTypes.removeIf(t -> t.getFeeBatch().getId().equals(inv.getArgument(0)));
+                return null;
+            }).when(typeRepo).deleteAllByFeeBatchId(any());
+            when(householdAmountRepo.save(any())).thenAnswer(inv -> {
+                FeeBatchHouseholdAmount a = inv.getArgument(0);
+                if (a.getId() == null) a.setId(householdAmountIds.getAndIncrement());
+                if (!householdAmounts.contains(a)) householdAmounts.add(a);
+                return a;
+            });
+            when(householdAmountRepo.findAllByFeeBatchTypeId(any())).thenAnswer(inv -> householdAmounts.stream()
+                    .filter(a -> a.getFeeBatchType().getId().equals(inv.getArgument(0))).toList());
+            doAnswer(inv -> {
+                householdAmounts.removeIf(a -> a.getFeeBatchType().getId().equals(inv.getArgument(0)));
+                return null;
+            }).when(householdAmountRepo).deleteAllByFeeBatchTypeId(any());
             when(feeTypeRepo.findById(any())).thenAnswer(inv -> {
                 int id = inv.getArgument(0);
-                return Optional.ofNullable(id == 10 ? areaFee : id == 11 ? flatFee : null);
+                if (id == 10) return Optional.of(areaFee);
+                if (id == 11) return Optional.of(vehicleFee);
+                if (id == 12) return Optional.of(onBehalfFee);
+                return Optional.empty();
             });
             when(collectionRepo.save(any())).thenAnswer(inv -> {
                 FeeCollection c = inv.getArgument(0);
@@ -109,23 +147,38 @@ class SrsNv03Test {
                             && c.getYearMonth().equals(inv.getArgument(2))
                             && !Boolean.TRUE.equals(c.getVoided()))
                     .toList());
-            when(householdRepo.findAll()).thenReturn(List.of(household, ended));
+            when(householdRepo.findAll()).thenReturn(List.of(household, ended, secondActive));
             when(householdRepo.findById(any())).thenAnswer(inv -> {
                 int id = inv.getArgument(0);
-                return Optional.ofNullable(id == 1 ? household : id == 2 ? ended : null);
+                if (id == 1) return Optional.of(household);
+                if (id == 2) return Optional.of(ended);
+                if (id == 3) return Optional.of(secondActive);
+                return Optional.empty();
+            });
+            when(householdRepo.existsById(any())).thenAnswer(inv -> {
+                int id = inv.getArgument(0);
+                return id == 1 || id == 2 || id == 3;
             });
             when(residentRepo.findAllByHouseholdId(any())).thenReturn(List.of(
                     Resident.builder().id(9).fullName("Head An").isOwner(true).build()));
-            when(vehicleRepo.findAllByHouseholdId(any())).thenReturn(List.of());
+            when(vehicleRepo.findAllByHouseholdId(any())).thenAnswer(inv -> vehicles.stream()
+                    .filter(v -> v.getHousehold() != null && v.getHousehold().getId().equals(inv.getArgument(0)))
+                    .toList());
 
-            this.service = new FeeBatchService(batchRepo, typeRepo, feeTypeRepo, collectionRepo,
-                    householdRepo, residentRepo, vehicleRepo);
+            this.service = new FeeBatchService(batchRepo, typeRepo, householdAmountRepo, feeTypeRepo,
+                    collectionRepo, householdRepo, residentRepo, vehicleRepo);
         }
 
         CreateFeeBatchRequest request(YearMonth period) {
-            return new CreateFeeBatchRequest("May", period, LocalDate.of(2026, 5, 15), List.of(
-                    new FeeBatchTypeRequest(10, FeeCalculationType.PER_AREA, 10_000L, null),
-                    new FeeBatchTypeRequest(11, FeeCalculationType.PER_HOUSEHOLD, 0L, null)));
+            return new CreateFeeBatchRequest("May", null, period, dueDate, List.of(
+                    new FeeBatchTypeRequest(10, 10_000L, null, null, null),
+                    new FeeBatchTypeRequest(11, null, 50_000L, 200_000L, null)));
+        }
+
+        void addVehicle(Household household, String plate, VehicleType type, VehicleStatus status) {
+            vehicles.add(Vehicle.builder().id(vehicles.size() + 1).household(household)
+                    .licensePlate(plate).type(type).status(status)
+                    .isActive(status == VehicleStatus.SENDING).build());
         }
     }
 
@@ -136,20 +189,22 @@ class SrsNv03Test {
         assertEquals(FeeBatchStatus.DRAFT, draft.status());
 
         var preview = f.service.preview(draft.id());
-        // Chỉ hộ ACTIVE; PER_AREA 50m2 x 10.000 = 500.000; PER_HOUSEHOLD 0₫ không sinh dòng.
-        assertEquals(1, preview.rows().size());
-        assertEquals(500_000L, preview.totalAmountVnd());
+        // Chỉ hộ ACTIVE (HH01, HH03); PER_AREA 50m2 x 10.000 = 500.000 và 40m2 x 10.000 = 400.000;
+        // loại theo phương tiện không hộ nào có xe đang gửi nên không sinh dòng.
+        assertEquals(2, preview.rows().size());
+        assertEquals(900_000L, preview.totalAmountVnd());
         assertTrue(preview.conflicts().isEmpty());
         assertTrue(f.collections.isEmpty());
 
         var issued = f.service.issue(draft.id());
         assertEquals(FeeBatchStatus.ISSUED, issued.status());
-        assertEquals(1, f.collections.size());
-        FeeCollection item = f.collections.get(0);
+        assertEquals(2, f.collections.size());
+        FeeCollection item = f.collections.stream()
+                .filter(c -> c.getHousehold().getId().equals(1)).findFirst().orElseThrow();
         assertEquals("A-101", item.getSnapshotApartmentNumber());
         assertEquals("Head An", item.getSnapshotHeadName());
         assertEquals(50.0, item.getSnapshotAreaM2());
-        assertEquals(LocalDate.of(2026, 5, 15), item.getDueDate());
+        assertEquals(f.dueDate, item.getDueDate());
         assertFalse(item.getVoided());
     }
 
@@ -165,8 +220,8 @@ class SrsNv03Test {
         assertThrows(InvalidRequestException.class, () -> f.service.issue(second.id()));
 
         assertThrows(InvalidRequestException.class, () -> f.service.createDraft(
-                new CreateFeeBatchRequest("X", YearMonth.of(2026, 6), null, List.of(
-                        new FeeBatchTypeRequest(10, FeeCalculationType.PER_AREA, 10_000_001L, null)))));
+                new CreateFeeBatchRequest("X", null, YearMonth.of(2026, 6), null, List.of(
+                        new FeeBatchTypeRequest(10, 10_000_001L, null, null, null)))));
     }
 
     @Test
@@ -188,10 +243,14 @@ class SrsNv03Test {
         var cancelled = f.service.cancelDraft(secondDraft.id());
         assertEquals(FeeBatchStatus.DRAFT_CANCELLED, cancelled.status());
 
-        // Khoản đã nộp giữ ở đợt cũ không sinh lại ở đợt thay thế.
+        // Khoản đã nộp của HH01 giữ ở đợt cũ không sinh lại; khoản chưa nộp của HH03 bị vô hiệu
+        // ở đợt cũ nên đợt thay thế sinh lại đúng một khoản cho HH03.
         int collectionsBefore = f.collections.size();
         f.service.issue(replacement.id());
-        assertEquals(collectionsBefore, f.collections.size());
+        assertEquals(collectionsBefore + 1, f.collections.size());
+        var regenerated = f.collections.get(f.collections.size() - 1);
+        assertEquals(3, regenerated.getHousehold().getId());
+        assertFalse(regenerated.getVoided());
         var closed = f.service.close(replacement.id());
         assertEquals(FeeBatchStatus.CLOSED, closed.status());
     }
@@ -208,6 +267,136 @@ class SrsNv03Test {
         // Đợt thay thế phát hành lại được vì khoản vô hiệu không còn tính trùng.
         var issued = f.service.issue(replacement.id());
         assertEquals(FeeBatchStatus.ISSUED, issued.status());
+    }
+
+    // ---------- UC033: cấu hình theo cách tính dự kiến của loại ----------
+
+    @Test
+    void perVehiclePricingSumsEachVehicleTypeAndSkipsHouseholdsWithoutVehicles() {
+        Fixture f = new Fixture();
+        f.addVehicle(f.household, "29A-11111", VehicleType.MOTORBIKE, VehicleStatus.SENDING);
+        f.addVehicle(f.household, "30A-22222", VehicleType.CAR, VehicleStatus.SENDING);
+        f.addVehicle(f.household, "31A-33333", VehicleType.CAR, VehicleStatus.STOPPED);
+        f.addVehicle(f.secondActive, "29B-44444", VehicleType.MOTORBIKE, VehicleStatus.SENDING);
+
+        var draft = f.service.createDraft(new CreateFeeBatchRequest("Xe", null, YearMonth.of(2026, 5),
+                f.dueDate, List.of(new FeeBatchTypeRequest(11, null, 50_000L, 200_000L, null))));
+
+        var preview = f.service.preview(draft.id());
+        assertEquals(2, preview.rows().size());
+        var hh01 = preview.rows().stream().filter(r -> r.householdId().equals(1)).findFirst().orElseThrow();
+        assertEquals(250_000L, hh01.amountVnd()); // 1 xe máy 50.000 + 1 ô tô 200.000; xe đã ngừng không tính
+        assertTrue(hh01.basis().contains("29A-11111"));
+        assertTrue(hh01.basis().contains("30A-22222"));
+        assertFalse(hh01.basis().contains("31A-33333"));
+        var hh03 = preview.rows().stream().filter(r -> r.householdId().equals(3)).findFirst().orElseThrow();
+        assertEquals(50_000L, hh03.amountVnd());
+
+        f.service.issue(draft.id());
+        assertEquals(2, f.collections.size());
+    }
+
+    @Test
+    void perVehicleDraftMayMissPriceButIssueRequiresPriceForPresentVehicleType() {
+        Fixture f = new Fixture();
+        f.addVehicle(f.household, "30A-22222", VehicleType.CAR, VehicleStatus.SENDING);
+
+        // Lưu nháp chưa nhập giá ô tô được; phát hành bị chặn vì có ô tô đang gửi.
+        var draft = f.service.createDraft(new CreateFeeBatchRequest("Xe", null, YearMonth.of(2026, 5),
+                f.dueDate, List.of(new FeeBatchTypeRequest(11, null, 50_000L, null, null))));
+        assertEquals(FeeBatchStatus.DRAFT, draft.status());
+        var blocked = assertThrows(InvalidRequestException.class, () -> f.service.issue(draft.id()));
+        assertTrue(blocked.getMessage().contains("Car unit price is required"), blocked.getMessage());
+
+        // Không có xe máy đang gửi nào trong snapshot thì không bắt buộc giá xe máy.
+        var ok = f.service.createDraft(new CreateFeeBatchRequest("Xe 2", null, YearMonth.of(2026, 6),
+                f.dueDate, List.of(new FeeBatchTypeRequest(11, null, null, 200_000L, null))));
+        f.service.issue(ok.id());
+        assertEquals(1, f.collections.size());
+        assertEquals(200_000.0, f.collections.get(0).getAmount());
+    }
+
+    @Test
+    void onBehalfAmountsApplyPerHouseholdAndBlankMeansNotApplied() {
+        Fixture f = new Fixture();
+        var draft = f.service.createDraft(new CreateFeeBatchRequest("Thu hộ", null, YearMonth.of(2026, 5),
+                f.dueDate, List.of(new FeeBatchTypeRequest(12, null, null, null, List.of(
+                        new OnBehalfAmountRequest(1, 123_000L),
+                        new OnBehalfAmountRequest(2, 456_000L))))));
+
+        // HH03 không nhập (ô trống) = không áp; HH02 đã kết thúc cư trú bị bỏ qua khi phát hành.
+        var preview = f.service.preview(draft.id());
+        assertEquals(1, preview.rows().size());
+        assertEquals(1, preview.rows().get(0).householdId());
+        assertEquals(123_000L, preview.rows().get(0).amountVnd());
+
+        var saved = f.service.getById(draft.id());
+        var amounts = saved.types().get(0).onBehalfAmounts();
+        assertEquals(2, amounts.size());
+        assertEquals(123_000L, amounts.get(0).amountVnd());
+
+        f.service.issue(draft.id());
+        assertEquals(1, f.collections.size());
+        assertEquals(123_000.0, f.collections.get(0).getAmount());
+    }
+
+    @Test
+    void onBehalfRejectsZeroOverCapDuplicateAndUnknownHousehold() {
+        Fixture f = new Fixture();
+        assertThrows(InvalidRequestException.class, () -> f.service.createDraft(
+                onBehalfRequest(List.of(new OnBehalfAmountRequest(1, 0L)))));
+        assertThrows(InvalidRequestException.class, () -> f.service.createDraft(
+                onBehalfRequest(List.of(new OnBehalfAmountRequest(1, 100_000_001L)))));
+        assertThrows(InvalidRequestException.class, () -> f.service.createDraft(
+                onBehalfRequest(List.of(new OnBehalfAmountRequest(1, 10_000L),
+                        new OnBehalfAmountRequest(1, 20_000L)))));
+        assertThrows(EntityNotFoundException.class, () -> f.service.createDraft(
+                onBehalfRequest(List.of(new OnBehalfAmountRequest(999, 10_000L)))));
+    }
+
+    private CreateFeeBatchRequest onBehalfRequest(List<OnBehalfAmountRequest> amounts) {
+        return new CreateFeeBatchRequest("Thu hộ", null, YearMonth.of(2026, 5), null,
+                List.of(new FeeBatchTypeRequest(12, null, null, null, amounts)));
+    }
+
+    @Test
+    void draftMayBeIncompleteButIssueRequiresConfigurationAndNonPastDueDate() {
+        Fixture f = new Fixture();
+
+        var missingPrice = f.service.createDraft(new CreateFeeBatchRequest("Thiếu giá", null,
+                YearMonth.of(2026, 5), f.dueDate,
+                List.of(new FeeBatchTypeRequest(10, null, null, null, null))));
+        assertThrows(InvalidRequestException.class, () -> f.service.issue(missingPrice.id()));
+
+        var pastDue = f.service.createDraft(new CreateFeeBatchRequest("Quá hạn nộp", null,
+                YearMonth.of(2026, 6), LocalDate.now().minusDays(1),
+                List.of(new FeeBatchTypeRequest(10, 10_000L, null, null, null))));
+        var blocked = assertThrows(InvalidRequestException.class, () -> f.service.issue(pastDue.id()));
+        assertTrue(blocked.getMessage().contains("Due date"), blocked.getMessage());
+    }
+
+    @Test
+    void stoppedFeeTypeBlocksNewBatchButSavedDraftCanStillBeUpdated() {
+        Fixture f = new Fixture();
+        var draft = f.service.createDraft(f.request(YearMonth.of(2026, 5)));
+
+        f.areaFee.setActive(false);
+        assertThrows(InvalidRequestException.class, () -> f.service.createDraft(f.request(YearMonth.of(2026, 6))));
+
+        // Đợt nháp đã lưu trước khi ngừng vẫn sửa/phát hành được (BR-NV03-01).
+        var updated = f.service.updateDraft(draft.id(), f.request(YearMonth.of(2026, 5)));
+        assertEquals(draft.id(), updated.id());
+        f.service.issue(draft.id());
+        assertEquals(FeeBatchStatus.ISSUED, f.batches.get(0).getStatus());
+    }
+
+    @Test
+    void sameFeeTypeCannotBeConfiguredTwiceInOneBatch() {
+        Fixture f = new Fixture();
+        assertThrows(InvalidRequestException.class, () -> f.service.createDraft(
+                new CreateFeeBatchRequest("Trùng loại", null, YearMonth.of(2026, 5), null, List.of(
+                        new FeeBatchTypeRequest(10, 10_000L, null, null, null),
+                        new FeeBatchTypeRequest(10, 20_000L, null, null, null)))));
     }
 
     // ---------- Donation registration (UC043/044) ----------

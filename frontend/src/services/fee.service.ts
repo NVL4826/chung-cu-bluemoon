@@ -1,7 +1,12 @@
 import api, { unwrap } from './api';
-import type { FeeCollection, FeeType, Page } from '../types/domain';
+import type { FeeCalculationType, FeeCollection, FeeType, Page } from '../types/domain';
 
-export type FeeTypeRequest = Omit<FeeType, 'id' | 'createdBy' | 'createdAt'>;
+/** UC027: danh mục chỉ gồm tên, mô tả tùy chọn và cách tính dự kiến; đơn giá nhập ở đợt thu. */
+export interface FeeTypeRequest {
+  name: string;
+  description?: string | null;
+  calculationType: FeeCalculationType;
+}
 export interface FeeCollectionRequest {
   householdId: number;
   feeTypeId: number;
@@ -16,7 +21,7 @@ export interface FeeCollectionRequest {
 export const feeTypeService = {
   list: (page = 0, size = 20) =>
     unwrap<Page<FeeType>>(api.get('/fee-types', { params: { page, size } })),
-  required: () => unwrap<FeeType[]>(api.get('/fee-types/required')),
+  active: () => unwrap<FeeType[]>(api.get('/fee-types/active')),
   create: (data: FeeTypeRequest) => unwrap<FeeType>(api.post('/fee-types', data)),
   update: (id: number, data: FeeTypeRequest) => unwrap<FeeType>(api.put(`/fee-types/${id}`, data)),
   remove: (id: number) => unwrap<void>(api.delete(`/fee-types/${id}`)),
@@ -35,8 +40,6 @@ export const feeCollectionService = {
   markPaid: (id: number, collectedBy: string) =>
     unwrap<FeeCollection>(api.post(`/fee-collections/${id}/mark-as-paid`, null, { params: { collectedBy } })),
   remove: (id: number) => unwrap<void>(api.delete(`/fee-collections/${id}`)),
-  generateMonthly: (yearMonth: string) =>
-    unwrap<void>(api.post(`/fee-collections/generate-monthly/${yearMonth}`)),
   statistics: (yearMonth: string) =>
     unwrap<Record<string, number>>(api.get(`/fee-collections/statistics/${yearMonth}`)),
 };

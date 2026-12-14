@@ -21,6 +21,7 @@ import com.bluemoon.apartment.domain.repository.HouseholdRepository;
 import com.bluemoon.apartment.domain.repository.PopulationChangeRepository;
 import com.bluemoon.apartment.domain.repository.ResidentRepository;
 import com.bluemoon.apartment.domain.vocabulary.ChangeType;
+import com.bluemoon.apartment.domain.vocabulary.FeeCalculationType;
 import com.bluemoon.apartment.domain.vocabulary.Gender;
 import com.bluemoon.apartment.domain.vocabulary.RelationshipType;
 import org.junit.jupiter.api.Test;
@@ -67,13 +68,14 @@ class ServiceBatch1Test {
         FeeCollectionRepository collections = mock(FeeCollectionRepository.class);
         HistoryRecordService history = mock(HistoryRecordService.class);
         FeeTypeService service = new FeeTypeService(feeTypes, collections, history);
-        FeeTypeRequest request = new FeeTypeRequest("Water", "desc", 3.0, false, true);
+        FeeTypeRequest request = new FeeTypeRequest("Water", "desc", FeeCalculationType.PER_AREA);
 
-        when(feeTypes.findByName("Water")).thenReturn(Optional.of(FeeType.builder().name("Water").build()));
+        when(feeTypes.findByNameIgnoreCaseAndActiveTrue("Water"))
+                .thenReturn(Optional.of(FeeType.builder().name("Water").build()));
         var duplicate = assertThrows(InvalidRequestException.class, () -> service.create(request));
         assertEquals("Fee type with name Water already exists", duplicate.getMessage());
 
-        when(feeTypes.findByName("Water")).thenReturn(Optional.empty());
+        when(feeTypes.findByNameIgnoreCaseAndActiveTrue("Water")).thenReturn(Optional.empty());
         when(feeTypes.save(any())).thenAnswer(inv -> {
             FeeType entity = inv.getArgument(0);
             entity.setId(7);

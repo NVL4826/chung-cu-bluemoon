@@ -14,6 +14,8 @@
 
 ## Chạy bằng Docker Compose
 
+Chạy backend + MySQL bằng Docker, không cần cài Java/MySQL trên máy.
+
 ```bash
 export JWT_SECRET='<ít nhất 64 ký tự>'
 docker compose up --build
@@ -26,7 +28,7 @@ docker compose up --build
 
 ## Chạy local
 
-Backend với H2 in-memory (không cần MySQL, schema tự tạo mỗi lần chạy, dữ liệu mất khi tắt ứng dụng):
+Backend với H2 in-memory, chạy thử nhanh không cần MySQL:
 
 ```bash
 cd backend
@@ -35,7 +37,7 @@ cd backend
 
 H2 Console: `http://localhost:8081/h2-console`. Profile này dùng secret mẫu chỉ cho phát triển; không dùng ngoài môi trường local.
 
-Backend với MySQL:
+Backend với MySQL, dùng khi phát triển với MySQL thật:
 
 ```bash
 cd backend
@@ -43,7 +45,7 @@ export JWT_SECRET='<ít nhất 64 ký tự>'
 ./gradlew bootRun
 ```
 
-Frontend:
+Frontend, dùng khi phát triển giao diện:
 
 ```bash
 cd frontend

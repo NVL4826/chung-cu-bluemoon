@@ -15,9 +15,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
+/**
+ * Danh mục Loại khoản thu (UC027/UC028): tên, mô tả tùy chọn và cách tính dự kiến.
+ * Không lưu đơn giá ở danh mục (BR-NV03-02).
+ */
 @Service
 @Transactional
 public class FeeTypeService {
+    static final int MAX_NAME_LENGTH = 100;
+    static final int MAX_DESCRIPTION_LENGTH = 500;
+
     private final FeeTypeRepository feeTypes;
     private final FeeCollectionRepository feeCollections;
     private final HistoryRecordService history;
@@ -30,15 +37,14 @@ public class FeeTypeService {
     }
 
     public FeeTypeResponse create(FeeTypeRequest request) {
-        if (feeTypes.findByName(request.name()).isPresent()) {
-            throw new InvalidRequestException("Fee type with name " + request.name() + " already exists");
-        }
+        String name = normalizeName(request.name());
+        String description = normalizeDescription(request.description());
+        requireNameAvailable(name, null);
+
         FeeType saved = feeTypes.save(FeeType.builder()
-                .name(request.name())
-                .description(request.description())
-                .pricePerM2(request.pricePerM2())
-                .isPerM2(request.isPerM2())
-                .isRequired(request.isRequired())
+                .name(name)
+                .description(description)
+                .calculationType(request.calculationType())
                 .active(true)
                 .createdBy(CurrentUser.currentUsername())
                 .build());
@@ -58,9 +64,10 @@ public class FeeTypeService {
         return feeTypes.findAll(pageable).map(ResponseMappers::toFeeTypeResponse);
     }
 
+    /** UC033 bước 2: danh sách loại còn áp dụng để chọn cấu hình cho đợt mới. */
     @Transactional(readOnly = true)
-    public List<FeeTypeResponse> listRequired() {
-        return feeTypes.findAllByIsRequired(true).stream()
+    public List<FeeTypeResponse> listActive() {
+        return feeTypes.findAllByActiveTrue().stream()
                 .map(ResponseMappers::toFeeTypeResponse)
                 .toList();
     }
@@ -69,27 +76,22 @@ public class FeeTypeService {
         FeeType feeType = feeTypes.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Fee type not found with id: " + id));
 
-        if (!feeType.getName().equals(request.name())
-                && feeTypes.findByName(request.name()).isPresent()) {
-            throw new InvalidRequestException("Fee type with name " + request.name() + " already exists");
-        }
+        String name = normalizeName(request.name());
+        String description = normalizeDescription(request.description());
+        requireNameAvailable(name, id);
 
         String oldName = feeType.getName();
-        Double oldPrice = feeType.getPricePerM2();
-        Boolean oldPerM2 = feeType.getIsPerM2();
-        Boolean oldRequired = feeType.getIsRequired();
-        feeType.setName(request.name());
-        feeType.setDescription(request.description());
-        feeType.setPricePerM2(request.pricePerM2());
-        feeType.setIsPerM2(request.isPerM2());
-        feeType.setIsRequired(request.isRequired());
+        String oldDescription = feeType.getDescription();
+        var oldCalculationType = feeType.getCalculationType();
+        feeType.setName(name);
+        feeType.setDescription(description);
+        feeType.setCalculationType(request.calculationType());
         FeeType saved = feeTypes.save(feeType);
 
         history.recordAction("FeeType", saved.getId(), "UPDATE",
                 "name: " + oldName + " -> " + saved.getName()
-                        + "; pricePerM2: " + oldPrice + " -> " + saved.getPricePerM2()
-                        + "; isPerM2: " + oldPerM2 + " -> " + saved.getIsPerM2()
-                        + "; isRequired: " + oldRequired + " -> " + saved.getIsRequired());
+                        + "; description: " + oldDescription + " -> " + saved.getDescription()
+                        + "; calculationType: " + oldCalculationType + " -> " + saved.getCalculationType());
         return ResponseMappers.toFeeTypeResponse(saved);
     }
 
@@ -112,5 +114,39 @@ public class FeeTypeService {
         }
         feeTypes.deleteById(id);
         history.recordAction("FeeType", id, "DELETE");
+    }
+
+    /** Kiểm tra trùng tên trong các loại đang còn áp dụng, không phân biệt hoa/thường (BR-NV03-01). */
+    private void requireNameAvailable(String name, Integer updatingId) {
+        feeTypes.findByNameIgnoreCaseAndActiveTrue(name)
+                .filter(existing -> updatingId == null || !existing.getId().equals(updatingId))
+                .ifPresent(existing -> {
+                    throw new InvalidRequestException("Fee type with name " + name + " already exists");
+                });
+    }
+
+    private String normalizeName(String name) {
+        String trimmed = name == null ? null : name.trim();
+        if (trimmed == null || trimmed.isEmpty()) {
+            throw new InvalidRequestException("Fee type name is required");
+        }
+        if (trimmed.length() > MAX_NAME_LENGTH) {
+            throw new InvalidRequestException("Fee type name must not exceed 100 characters");
+        }
+        return trimmed;
+    }
+
+    private String normalizeDescription(String description) {
+        if (description == null) {
+            return null;
+        }
+        String trimmed = description.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new InvalidRequestException("Description must not exceed 500 characters");
+        }
+        return trimmed;
     }
 }

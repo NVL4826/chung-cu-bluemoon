@@ -66,11 +66,10 @@ CREATE TABLE IF NOT EXISTS population_changes (
 
 CREATE TABLE IF NOT EXISTS fee_types (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL UNIQUE,
-    description VARCHAR(255) NOT NULL,
-    price_per_m2 DOUBLE NOT NULL,
-    is_per_m2 BIT NOT NULL,
-    is_required BIT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(500),
+    calculation_type VARCHAR(255) NOT NULL,
+    active BIT,
     created_by VARCHAR(255),
     created_at DATETIME(6)
 );

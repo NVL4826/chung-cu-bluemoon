@@ -19,8 +19,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Cấu hình một Loại khoản thu trong một Đợt thu: cách tính + đơn giá của đợt (SRS UC033).
- * Tiền lưu nguyên đồng (Long), không dùng số thực.
+ * Cấu hình một Loại khoản thu trong một Đợt thu (SRS UC033): cách tính lấy theo cách tính dự kiến
+ * của loại, kèm đơn giá theo diện tích hoặc đơn giá riêng xe máy/ô tô. Số tiền thu hộ theo từng hộ
+ * nằm ở {@link FeeBatchHouseholdAmount}. Tiền lưu nguyên đồng (Long), không dùng số thực.
  */
 @Entity
 @Table(name = "fee_batch_types")
@@ -47,9 +48,12 @@ public class FeeBatchType {
     @Column(nullable = false)
     private FeeCalculationType calculationType;
 
-    /** Đơn giá nguyên đồng: theo m2 (PER_AREA), theo hộ/xe (PER_HOUSEHOLD/PER_VEHICLE). */
+    /** Đơn giá theo m2 cho cách tính PER_AREA (đồng/m²/kỳ). */
     private Long unitPriceVnd;
 
-    /** Tiền thu hộ theo từng hộ (COLLECTION_ON_BEHALF), nguyên đồng. */
-    private Long onBehalfAmountVnd;
+    /** Đơn giá mỗi xe máy đang gửi cho cách tính PER_VEHICLE. */
+    private Long motorbikePriceVnd;
+
+    /** Đơn giá mỗi ô tô đang gửi cho cách tính PER_VEHICLE. */
+    private Long carPriceVnd;
 }

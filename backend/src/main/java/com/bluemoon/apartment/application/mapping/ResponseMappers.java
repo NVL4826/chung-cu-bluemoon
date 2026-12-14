@@ -105,9 +105,8 @@ public final class ResponseMappers {
                 feeType.getId(),
                 feeType.getName(),
                 feeType.getDescription(),
-                feeType.getPricePerM2(),
-                feeType.getIsPerM2(),
-                feeType.getIsRequired(),
+                feeType.getCalculationType(),
+                feeType.getActive(),
                 feeType.getCreatedBy(),
                 feeType.getCreatedAt());
     }

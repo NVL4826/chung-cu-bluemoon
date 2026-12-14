@@ -10,6 +10,7 @@ import java.util.List;
 public record FeeBatchResponse(
         Integer id,
         String name,
+        String description,
         YearMonth period,
         LocalDate dueDate,
         FeeBatchStatus status,

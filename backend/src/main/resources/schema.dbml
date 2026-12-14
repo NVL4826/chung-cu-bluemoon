@@ -60,11 +60,10 @@ Table population_changes {
 
 Table fee_types {
   id int [pk, increment]
-  name varchar [unique, not null]
-  description varchar [not null]
-  price_per_m2 double [not null]
-  is_per_m2 boolean [not null]
-  is_required boolean [not null]
+  name varchar(100) [not null]
+  description varchar(500)
+  calculation_type varchar [not null]
+  active boolean
   created_by varchar
   created_at datetime
 }

@@ -18,12 +18,12 @@ import com.bluemoon.apartment.domain.repository.UtilityBillRepository;
 import com.bluemoon.apartment.domain.repository.VehicleFeeConfigRepository;
 import com.bluemoon.apartment.domain.repository.VehicleFeeRepository;
 import com.bluemoon.apartment.domain.repository.VehicleRepository;
+import com.bluemoon.apartment.domain.vocabulary.FeeCalculationType;
 import com.bluemoon.apartment.domain.vocabulary.TicketType;
 import com.bluemoon.apartment.domain.vocabulary.UtilityType;
 import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
 import com.bluemoon.apartment.domain.vocabulary.VehicleType;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -37,8 +37,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ServiceBatch2aTest {
@@ -48,15 +46,15 @@ class ServiceBatch2aTest {
                 .areaM2(area).address("1 Street").ownerName("Owner").phoneNumber("0909").build();
     }
 
-    private static FeeType feeType(int id, boolean perM2, double price) {
+    private static FeeType feeType(int id, FeeCalculationType calculationType) {
         return FeeType.builder().id(id).name("Fee" + id).description("d")
-                .pricePerM2(price).isPerM2(perM2).isRequired(true).build();
+                .calculationType(calculationType).active(true).build();
     }
 
     // ---------- FeeCollection ----------
 
     @Test
-    void feeCollectionCreateFallbackAmountAndDuplicateGuard() {
+    void feeCollectionCreateRequiresAmountAndRejectsDuplicate() {
         FeeCollectionRepository collections = mock(FeeCollectionRepository.class);
         HouseholdRepository households = mock(HouseholdRepository.class);
         FeeTypeRepository feeTypes = mock(FeeTypeRepository.class);
@@ -64,7 +62,7 @@ class ServiceBatch2aTest {
                 collections, households, feeTypes, mock(HistoryRecordService.class));
 
         when(households.findById(1)).thenReturn(Optional.of(household(1, 80.0)));
-        when(feeTypes.findById(2)).thenReturn(Optional.of(feeType(2, true, 5.0)));
+        when(feeTypes.findById(2)).thenReturn(Optional.of(feeType(2, FeeCalculationType.PER_AREA)));
         YearMonth month = YearMonth.of(2026, 12);
         when(collections.findAllByHouseholdIdAndYearMonth(1, month)).thenReturn(List.of());
         when(collections.save(any())).thenAnswer(inv -> {
@@ -73,12 +71,17 @@ class ServiceBatch2aTest {
             return entity;
         });
 
-        var created = service.create(new FeeCollectionRequest(1, 2, month, null, null, null, null, null));
+        // Danh mục không còn đơn giá nên không thể tự suy ra số tiền (BR-NV03-02).
+        assertEquals("Amount is required for a fee collection",
+                assertThrows(InvalidRequestException.class, () -> service.create(
+                        new FeeCollectionRequest(1, 2, month, null, null, null, null, null))).getMessage());
+
+        var created = service.create(new FeeCollectionRequest(1, 2, month, 400.0, null, null, null, null));
         assertEquals(400.0, created.amount());
         assertFalse(created.isPaid());
 
         FeeCollection existing = FeeCollection.builder().id(3).household(household(1, 80.0))
-                .feeType(feeType(2, true, 5.0)).yearMonth(month).amount(10.0).isPaid(false).build();
+                .feeType(feeType(2, FeeCalculationType.PER_AREA)).yearMonth(month).amount(10.0).isPaid(false).build();
         when(collections.findAllByHouseholdIdAndYearMonth(1, month)).thenReturn(List.of(existing));
         var duplicate = assertThrows(InvalidRequestException.class, () -> service.create(
                 new FeeCollectionRequest(1, 2, month, 10.0, false, null, null, null)));
@@ -92,7 +95,7 @@ class ServiceBatch2aTest {
                 mock(FeeTypeRepository.class), mock(HistoryRecordService.class));
 
         FeeCollection collection = FeeCollection.builder().id(4).household(household(1, 50.0))
-                .feeType(feeType(2, false, 100.0)).yearMonth(YearMonth.of(2026, 12))
+                .feeType(feeType(2, FeeCalculationType.PER_AREA)).yearMonth(YearMonth.of(2026, 12))
                 .amount(100.0).isPaid(false).build();
         when(collections.findById(4)).thenReturn(Optional.of(collection));
         when(collections.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -110,26 +113,13 @@ class ServiceBatch2aTest {
     }
 
     @Test
-    void feeCollectionGenerationSkipsExistingAndStatsCompute() {
+    void feeCollectionStatisticsCompute() {
         FeeCollectionRepository collections = mock(FeeCollectionRepository.class);
         HouseholdRepository households = mock(HouseholdRepository.class);
         FeeTypeRepository feeTypes = mock(FeeTypeRepository.class);
         FeeCollectionService service = new FeeCollectionService(
                 collections, households, feeTypes, mock(HistoryRecordService.class));
         YearMonth month = YearMonth.of(2026, 12);
-
-        when(feeTypes.findAllByIsRequired(true)).thenReturn(List.of(feeType(2, true, 5.0), feeType(3, false, 50.0)));
-        when(households.findAll()).thenReturn(List.of(household(1, 80.0)));
-        FeeCollection existing = FeeCollection.builder().id(1).household(household(1, 80.0))
-                .feeType(feeType(2, true, 5.0)).yearMonth(month).amount(400.0).isPaid(false).build();
-        when(collections.findAllByHouseholdIdAndYearMonth(1, month)).thenReturn(List.of(existing));
-
-        service.generateMonthlyCollections(month);
-        verify(collections, times(1)).save(any());
-        ArgumentCaptor<FeeCollection> saved = ArgumentCaptor.forClass(FeeCollection.class);
-        verify(collections).save(saved.capture());
-        assertEquals(50.0, saved.getValue().getAmount());
-        assertEquals("system", saved.getValue().getCreatedBy());
 
         when(collections.sumExpectedAmountForMonth(month)).thenReturn(200.0);
         when(collections.sumCollectedAmountForMonth(month)).thenReturn(50.0);

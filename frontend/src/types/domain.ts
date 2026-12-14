@@ -7,6 +7,7 @@ export type RelationshipType =
 export type ChangeType =
   | 'MOVE_IN' | 'MOVE_OUT' | 'TEMPORARY_RESIDENCE' | 'TEMPORARY_ABSENCE' | 'BIRTH' | 'DEATH' | 'CHANGE_INFO';
 export type VehicleType = 'MOTORBIKE' | 'CAR';
+export type FeeCalculationType = 'PER_AREA' | 'PER_VEHICLE' | 'COLLECTION_ON_BEHALF';
 export type TicketType = 'MONTHLY' | 'DAILY';
 export type UtilityType = 'ELECTRICITY' | 'WATER' | 'INTERNET';
 
@@ -104,10 +105,9 @@ export interface ResidentRequest {
 export interface FeeType {
   id: number;
   name: string;
-  description: string;
-  pricePerM2: number;
-  isPerM2: boolean;
-  isRequired: boolean;
+  description: string | null;
+  calculationType: FeeCalculationType;
+  active: boolean;
   createdBy?: string;
   createdAt?: string;
 }

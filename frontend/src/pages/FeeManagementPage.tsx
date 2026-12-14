@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { feeCollectionService, feeTypeService, type FeeTypeRequest } from '../services/fee.service';
 import { householdService } from '../services/household.service';
 import { errorMessage } from '../services/api';
-import type { FeeCollection, FeeType, Household } from '../types/domain';
+import type { FeeCalculationType, FeeCollection, FeeType, Household } from '../types/domain';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 
@@ -12,13 +12,11 @@ export default function FeeManagementPage() {
   const [households, setHouseholds] = useState<Household[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editingTypeId, setEditingTypeId] = useState<number | null>(null);
-  const [typeForm, setTypeForm] = useState<FeeTypeRequest>({
-    name: '', description: '', pricePerM2: 0, isPerM2: true, isRequired: true,
-  });
+  const emptyTypeForm: FeeTypeRequest = { name: '', description: '', calculationType: 'PER_AREA' };
+  const [typeForm, setTypeForm] = useState<FeeTypeRequest>(emptyTypeForm);
   const [collectionForm, setCollectionForm] = useState({
     householdId: 0, feeTypeId: 0, yearMonth: '', amount: 0,
   });
-  const [generateMonth, setGenerateMonth] = useState('');
   const [statsMonth, setStatsMonth] = useState('');
   const [stats, setStats] = useState<Record<string, number> | null>(null);
 
@@ -57,7 +55,7 @@ export default function FeeManagementPage() {
         await feeTypeService.update(editingTypeId, typeForm);
       }
       setEditingTypeId(null);
-      setTypeForm({ name: '', description: '', pricePerM2: 0, isPerM2: true, isRequired: true });
+      setTypeForm(emptyTypeForm);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -89,34 +87,35 @@ export default function FeeManagementPage() {
         <h2>Fee types</h2>
         <form className="form-grid" onSubmit={submitType}>
           <Field label="Name">
-            <input value={typeForm.name} onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })} required />
+            <input value={typeForm.name} maxLength={100} onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })} required />
           </Field>
-          <Field label="Description">
-            <input value={typeForm.description} onChange={(e) => setTypeForm({ ...typeForm, description: e.target.value })} required />
+          <Field label="Description (optional)">
+            <input value={typeForm.description ?? ''} maxLength={500} onChange={(e) => setTypeForm({ ...typeForm, description: e.target.value })} />
           </Field>
-          <Field label="Price per m²">
-            <input type="number" step="0.01" min="0" value={typeForm.pricePerM2} onChange={(e) => setTypeForm({ ...typeForm, pricePerM2: Number(e.target.value) })} required />
+          <Field label="Expected calculation">
+            <select
+              value={typeForm.calculationType}
+              onChange={(e) => setTypeForm({ ...typeForm, calculationType: e.target.value as FeeCalculationType })}
+              required
+            >
+              <option value="PER_AREA">By apartment area</option>
+              <option value="PER_VEHICLE">Fixed per vehicle</option>
+              <option value="COLLECTION_ON_BEHALF">Collected on behalf, per household</option>
+            </select>
           </Field>
-          <label className="checkbox-row">
-            <input type="checkbox" checked={typeForm.isPerM2} onChange={(e) => setTypeForm({ ...typeForm, isPerM2: e.target.checked })} /> Per m²
-          </label>
-          <label className="checkbox-row">
-            <input type="checkbox" checked={typeForm.isRequired} onChange={(e) => setTypeForm({ ...typeForm, isRequired: e.target.checked })} /> Required
-          </label>
           <button className="btn" type="submit">{editingTypeId === null ? 'Create fee type' : 'Save changes'}</button>
         </form>
         <ResourceTable
           columns={[
             { key: 'name', label: 'Name' },
-            { key: 'description', label: 'Description' },
-            { key: 'pricePerM2', label: 'Price/m²' },
-            { key: 'isPerM2', label: 'Per m²', render: (r) => (r.isPerM2 ? 'Yes' : 'No') },
-            { key: 'isRequired', label: 'Required', render: (r) => (r.isRequired ? 'Yes' : 'No') },
+            { key: 'description', label: 'Description', render: (r) => r.description ?? '' },
+            { key: 'calculationType', label: 'Expected calculation' },
+            { key: 'active', label: 'Applying', render: (r) => (r.active ? 'Yes' : 'No') },
           ]}
           rows={feeTypes}
           onEdit={(row) => {
             setEditingTypeId(row.id);
-            setTypeForm({ name: row.name, description: row.description, pricePerM2: row.pricePerM2, isPerM2: row.isPerM2, isRequired: row.isRequired });
+            setTypeForm({ name: row.name, description: row.description ?? '', calculationType: row.calculationType });
           }}
           onDelete={async (row) => {
             try {
@@ -151,13 +150,6 @@ export default function FeeManagementPage() {
           <button className="btn" type="submit">Create collection</button>
         </form>
         <div className="toolbar" style={{ marginTop: 16 }}>
-          <input placeholder="yyyy-MM" value={generateMonth} onChange={(e) => setGenerateMonth(e.target.value)} />
-          <button className="btn secondary" type="button" onClick={() => {
-            if (!generateMonth) return;
-            feeCollectionService.generateMonthly(generateMonth).then(reload).catch((err) => setError(errorMessage(err)));
-          }}>
-            Generate monthly collections
-          </button>
           <input placeholder="yyyy-MM" value={statsMonth} onChange={(e) => setStatsMonth(e.target.value)} />
           <button className="btn secondary" type="button" onClick={() => {
             if (!statsMonth) return;

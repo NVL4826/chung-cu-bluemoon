@@ -375,9 +375,10 @@ class SrsNv05Test {
         FeeBatch batch = FeeBatch.builder().id(7).name("T12")
                 .period(YearMonth.of(2026, 12)).status(FeeBatchStatus.DRAFT)
                 .build();
-        FeeType feeType = FeeType.builder().id(11).name("Motorbike/Car fee").build();
+        FeeType feeType = FeeType.builder().id(11).name("Motorbike/Car fee")
+                .calculationType(FeeCalculationType.PER_VEHICLE).build();
         FeeBatchType type = FeeBatchType.builder().id(21).feeBatch(batch).feeType(feeType)
-                .calculationType(FeeCalculationType.PER_VEHICLE).unitPriceVnd(70_000L).build();
+                .calculationType(FeeCalculationType.PER_VEHICLE).carPriceVnd(70_000L).build();
 
         FeeBatchRepository batches = mock(FeeBatchRepository.class);
         when(batches.findById(7)).thenReturn(Optional.of(batch));
@@ -393,13 +394,15 @@ class SrsNv05Test {
         when(vehicleRepo.findAllByHouseholdId(1)).thenAnswer(inv -> f.vehicles.stream()
                 .filter(v -> v.getHousehold() != null && v.getHousehold().getId().equals(1)).toList());
 
-        FeeBatchService service = new FeeBatchService(batches, batchTypes, mock(FeeTypeRepository.class),
-                collectionRepo, householdRepo, mock(ResidentRepository.class), vehicleRepo);
+        FeeBatchService service = new FeeBatchService(batches, batchTypes,
+                mock(com.bluemoon.apartment.domain.repository.FeeBatchHouseholdAmountRepository.class),
+                mock(FeeTypeRepository.class), collectionRepo, householdRepo, mock(ResidentRepository.class),
+                vehicleRepo);
 
         var preview = service.preview(7);
         assertEquals(1, preview.rows().size());
         assertEquals(70_000L, preview.rows().get(0).amountVnd());
-        assertTrue(preview.rows().get(0).basis().contains("[" + sending.getId() + "]"),
+        assertTrue(preview.rows().get(0).basis().contains("#" + sending.getId() + " "),
                 preview.rows().get(0).basis());
         assertEquals(70_000L, preview.totalAmountVnd());
     }

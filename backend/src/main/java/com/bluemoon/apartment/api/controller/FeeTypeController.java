@@ -47,9 +47,9 @@ public class FeeTypeController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Fee types retrieved successfully", feeTypes.listAll(pageable)));
     }
 
-    @GetMapping("/required")
-    public ResponseEntity<ApiResponse<List<FeeTypeResponse>>> listRequired() {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Required fee types retrieved successfully", feeTypes.listRequired()));
+    @GetMapping("/active")
+    public ResponseEntity<ApiResponse<List<FeeTypeResponse>>> listActive() {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Active fee types retrieved successfully", feeTypes.listActive()));
     }
 
     @PutMapping("/{id}")

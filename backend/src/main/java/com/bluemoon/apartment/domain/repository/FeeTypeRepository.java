@@ -7,7 +7,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface FeeTypeRepository extends JpaRepository<FeeType, Integer> {
-    Optional<FeeType> findByName(String name);
+    /** UC027/BR-NV03-01: chỉ so trùng tên trong các loại đang còn áp dụng. */
+    Optional<FeeType> findByNameIgnoreCaseAndActiveTrue(String name);
 
-    List<FeeType> findAllByIsRequired(Boolean isRequired);
+    List<FeeType> findAllByActiveTrue();
 }

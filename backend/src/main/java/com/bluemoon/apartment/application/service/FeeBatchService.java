@@ -2,17 +2,21 @@ package com.bluemoon.apartment.application.service;
 
 import com.bluemoon.apartment.api.request.CreateFeeBatchRequest;
 import com.bluemoon.apartment.api.request.FeeBatchTypeRequest;
+import com.bluemoon.apartment.api.request.OnBehalfAmountRequest;
 import com.bluemoon.apartment.api.response.FeeBatchPreviewResponse;
 import com.bluemoon.apartment.api.response.FeeBatchResponse;
 import com.bluemoon.apartment.api.response.FeeBatchTypeResponse;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.domain.entity.FeeBatch;
+import com.bluemoon.apartment.domain.entity.FeeBatchHouseholdAmount;
 import com.bluemoon.apartment.domain.entity.FeeBatchType;
 import com.bluemoon.apartment.domain.entity.FeeCollection;
 import com.bluemoon.apartment.domain.entity.FeeType;
 import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.entity.Resident;
+import com.bluemoon.apartment.domain.entity.Vehicle;
+import com.bluemoon.apartment.domain.repository.FeeBatchHouseholdAmountRepository;
 import com.bluemoon.apartment.domain.repository.FeeBatchRepository;
 import com.bluemoon.apartment.domain.repository.FeeBatchTypeRepository;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
@@ -23,29 +27,40 @@ import com.bluemoon.apartment.domain.repository.VehicleRepository;
 import com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus;
 import com.bluemoon.apartment.domain.vocabulary.FeeCalculationType;
 import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
+import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
+import com.bluemoon.apartment.domain.vocabulary.VehicleType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Đợt thu theo SRS NV03 (UC032-035): soạn nháp với cấu hình đơn giá theo đợt, xem trước căn cứ
- * và kiểm tra trùng hộ x loại x kỳ trước phát hành, phát hành chốt snapshot hộ, đóng đợt,
- * hủy soạn, và thay thế đợt đã phát hành (khoản chưa nộp bị vô hiệu, đã nộp giữ nguyên).
- * Tiền làm tròn đến đồng từng khoản; trần đơn giá diện tích 10tr/m2/kỳ, trần 100tr cho khoản
- * theo hộ/phương tiện/thu hộ; khoản làm tròn về 0₫ không sinh.
+ * Đợt thu theo SRS NV03 (UC032-UC035): soạn nháp cấu hình theo cách tính dự kiến của từng loại
+ * (đơn giá diện tích; đơn giá riêng xe máy/ô tô; số tiền thu hộ nhập theo từng hộ), xem trước căn cứ
+ * và kiểm tra trùng hộ x loại x kỳ trước phát hành, phát hành chốt snapshot, đóng/hủy đợt và lập đợt
+ * thay thế. Tiền làm tròn đến đồng từng khoản; trần đơn giá diện tích 10 triệu/m²/kỳ, trần
+ * 100 triệu cho mỗi khoản theo phương tiện/thu hộ; khoản làm tròn về 0₫ không sinh.
  */
 @Service
 @Transactional
 public class FeeBatchService {
     static final long MAX_AREA_UNIT_PRICE_VND = 10_000_000L;
+    static final long MAX_VEHICLE_UNIT_PRICE_VND = 100_000_000L;
     static final long MAX_ITEM_AMOUNT_VND = 100_000_000L;
+    static final int MAX_NAME_LENGTH = 100;
+    static final int MAX_DESCRIPTION_LENGTH = 500;
 
     private final FeeBatchRepository batches;
     private final FeeBatchTypeRepository batchTypes;
+    private final FeeBatchHouseholdAmountRepository householdAmounts;
     private final FeeTypeRepository feeTypes;
     private final FeeCollectionRepository collections;
     private final HouseholdRepository households;
@@ -53,11 +68,12 @@ public class FeeBatchService {
     private final VehicleRepository vehicles;
 
     public FeeBatchService(FeeBatchRepository batches, FeeBatchTypeRepository batchTypes,
-                           FeeTypeRepository feeTypes, FeeCollectionRepository collections,
-                           HouseholdRepository households, ResidentRepository residents,
-                           VehicleRepository vehicles) {
+                           FeeBatchHouseholdAmountRepository householdAmounts, FeeTypeRepository feeTypes,
+                           FeeCollectionRepository collections, HouseholdRepository households,
+                           ResidentRepository residents, VehicleRepository vehicles) {
         this.batches = batches;
         this.batchTypes = batchTypes;
+        this.householdAmounts = householdAmounts;
         this.feeTypes = feeTypes;
         this.collections = collections;
         this.households = households;
@@ -66,31 +82,35 @@ public class FeeBatchService {
     }
 
     public FeeBatchResponse createDraft(CreateFeeBatchRequest request) {
+        List<FeeType> resolved = resolveTypes(request.types(), true);
         FeeBatch batch = FeeBatch.builder()
-                .name(request.name())
+                .name(normalizeName(request.name()))
+                .description(normalizeDescription(request.description()))
                 .period(request.period())
                 .dueDate(request.dueDate())
                 .status(FeeBatchStatus.DRAFT)
                 .createdBy(CurrentUser.currentUsername())
                 .build();
         FeeBatch saved = batches.save(batch);
-        for (FeeBatchTypeRequest typeRequest : request.types()) {
-            batchTypes.save(toEntity(saved, typeRequest));
-        }
+        saveConfigurations(saved, request.types(), resolved);
         return toResponse(saved);
     }
 
     public FeeBatchResponse updateDraft(Integer id, CreateFeeBatchRequest request) {
         FeeBatch batch = load(id);
         requireStatus(batch, FeeBatchStatus.DRAFT, "Only a draft fee batch can be updated");
-        batch.setName(request.name());
+        // Đợt nháp đã lưu vẫn giữ được loại đã ngừng áp dụng; ngừng chỉ chặn tạo đợt mới (BR-NV03-01).
+        List<FeeType> resolved = resolveTypes(request.types(), false);
+        batch.setName(normalizeName(request.name()));
+        batch.setDescription(normalizeDescription(request.description()));
         batch.setPeriod(request.period());
         batch.setDueDate(request.dueDate());
         batches.save(batch);
-        batchTypes.deleteAllByFeeBatchId(id);
-        for (FeeBatchTypeRequest typeRequest : request.types()) {
-            batchTypes.save(toEntity(batch, typeRequest));
+        for (FeeBatchType existing : batchTypes.findAllByFeeBatchId(id)) {
+            householdAmounts.deleteAllByFeeBatchTypeId(existing.getId());
         }
+        batchTypes.deleteAllByFeeBatchId(id);
+        saveConfigurations(batch, request.types(), resolved);
         return toResponse(batch);
     }
 
@@ -104,17 +124,21 @@ public class FeeBatchService {
         return batches.findAllByOrderByCreatedAtDesc().stream().map(this::toResponse).toList();
     }
 
-    /** UC033: xem trước căn cứ tính từng khoản sẽ sinh và các xung đột trùng lặp, chưa lưu khoản thu nào. */
+    /** UC033 bước 5: xem trước căn cứ tính từng khoản sẽ sinh và xung đột trùng lặp, chưa lưu khoản thu nào. */
     @Transactional(readOnly = true)
     public FeeBatchPreviewResponse preview(Integer id) {
         FeeBatch batch = load(id);
-        return computePreview(batch);
+        return computePreview(batch, activeHouseholds());
     }
 
     public FeeBatchResponse issue(Integer id) {
         FeeBatch batch = load(id);
         requireStatus(batch, FeeBatchStatus.DRAFT, "Only a draft fee batch can be issued");
-        FeeBatchPreviewResponse preview = computePreview(batch);
+        List<FeeType> configuredTypes = resolveTypesForBatch(batch);
+        List<Household> activeHouseholds = activeHouseholds();
+        validateForIssue(batch, configuredTypes, activeHouseholds);
+
+        FeeBatchPreviewResponse preview = computePreview(batch, activeHouseholds);
         if (!preview.conflicts().isEmpty()) {
             throw new InvalidRequestException("Cannot issue fee batch with duplicates: "
                     + String.join("; ", preview.conflicts()));
@@ -173,6 +197,7 @@ public class FeeBatchService {
         }
         FeeBatch replacement = FeeBatch.builder()
                 .name(old.getName())
+                .description(old.getDescription())
                 .period(old.getPeriod())
                 .dueDate(old.getDueDate())
                 .status(FeeBatchStatus.DRAFT)
@@ -181,13 +206,21 @@ public class FeeBatchService {
                 .build();
         FeeBatch savedReplacement = batches.save(replacement);
         for (FeeBatchType oldType : batchTypes.findAllByFeeBatchId(old.getId())) {
-            batchTypes.save(FeeBatchType.builder()
+            FeeBatchType newType = batchTypes.save(FeeBatchType.builder()
                     .feeBatch(savedReplacement)
                     .feeType(oldType.getFeeType())
                     .calculationType(oldType.getCalculationType())
                     .unitPriceVnd(oldType.getUnitPriceVnd())
-                    .onBehalfAmountVnd(oldType.getOnBehalfAmountVnd())
+                    .motorbikePriceVnd(oldType.getMotorbikePriceVnd())
+                    .carPriceVnd(oldType.getCarPriceVnd())
                     .build());
+            for (FeeBatchHouseholdAmount amount : householdAmounts.findAllByFeeBatchTypeId(oldType.getId())) {
+                householdAmounts.save(FeeBatchHouseholdAmount.builder()
+                        .feeBatchType(newType)
+                        .household(amount.getHousehold())
+                        .amountVnd(amount.getAmountVnd())
+                        .build());
+            }
         }
         for (FeeCollection collection : collections.findAllByFeeBatchId(old.getId())) {
             if (!Boolean.TRUE.equals(collection.getIsPaid()) && !Boolean.TRUE.equals(collection.getVoided())) {
@@ -203,15 +236,12 @@ public class FeeBatchService {
         return toResponse(savedReplacement);
     }
 
-    private FeeBatchPreviewResponse computePreview(FeeBatch batch) {
+    private FeeBatchPreviewResponse computePreview(FeeBatch batch, List<Household> activeHouseholds) {
         List<FeeBatchType> types = batchTypes.findAllByFeeBatchId(batch.getId());
         if (types.isEmpty()) {
             throw new InvalidRequestException("Fee batch has no fee types configured");
         }
-        List<Household> activeHouseholds = households.findAll().stream()
-                .filter(h -> h.getStatus() == null || h.getStatus() == HouseholdStatus.ACTIVE)
-                .toList();
-        Set<Integer> householdsInBatch = new java.util.HashSet<>();
+        Set<Integer> householdsInBatch = new HashSet<>();
         List<FeeBatchPreviewResponse.Row> rows = new ArrayList<>();
         List<String> conflicts = new ArrayList<>();
 
@@ -219,7 +249,7 @@ public class FeeBatchService {
             for (FeeBatchType type : types) {
                 long amount = amountFor(household, type);
                 if (amount == 0) {
-                    continue; // làm tròn về 0₫: không sinh Khoản thu
+                    continue; // ô trống thu hộ / không có xe / làm tròn về 0₫: không sinh Khoản thu
                 }
                 if (type.getCalculationType() != FeeCalculationType.PER_AREA && amount > MAX_ITEM_AMOUNT_VND) {
                     throw new InvalidRequestException(
@@ -236,8 +266,7 @@ public class FeeBatchService {
                 if (settledInReplacedBatch) {
                     continue;
                 }
-                boolean duplicate = !existing.isEmpty();
-                if (duplicate) {
+                if (!existing.isEmpty()) {
                     conflicts.add("Household " + household.getHouseholdCode() + " already has fee type "
                             + type.getFeeType().getName() + " in period " + batch.getPeriod());
                     continue;
@@ -252,10 +281,50 @@ public class FeeBatchService {
         return new FeeBatchPreviewResponse(batch.getId(), rows, conflicts, total, householdsInBatch.size());
     }
 
+    /** UC033 bước 4/7: phát hành bắt buộc đủ cấu hình cho loại áp dụng và hạn nộp không trước ngày phát hành. */
+    private void validateForIssue(FeeBatch batch, List<FeeType> configuredTypes, List<Household> activeHouseholds) {
+        if (batch.getDueDate() == null) {
+            throw new InvalidRequestException("Due date is required when issuing a fee batch");
+        }
+        if (batch.getDueDate().isBefore(LocalDate.now())) {
+            throw new InvalidRequestException("Due date must not be before the issue date");
+        }
+        for (FeeBatchType type : batchTypes.findAllByFeeBatchId(batch.getId())) {
+            if (type.getCalculationType() == FeeCalculationType.PER_AREA && type.getUnitPriceVnd() == null) {
+                throw new InvalidRequestException("Area unit price is required for fee type "
+                        + type.getFeeType().getName());
+            }
+            if (type.getCalculationType() == FeeCalculationType.PER_VEHICLE) {
+                Set<VehicleType> present = vehiclesPresent(activeHouseholds);
+                if (present.contains(VehicleType.MOTORBIKE) && type.getMotorbikePriceVnd() == null) {
+                    throw new InvalidRequestException("Motorbike unit price is required for fee type "
+                            + type.getFeeType().getName());
+                }
+                if (present.contains(VehicleType.CAR) && type.getCarPriceVnd() == null) {
+                    throw new InvalidRequestException("Car unit price is required for fee type "
+                            + type.getFeeType().getName());
+                }
+            }
+        }
+        if (configuredTypes.isEmpty()) {
+            throw new InvalidRequestException("Fee batch has no fee types configured");
+        }
+    }
+
+    private Set<VehicleType> vehiclesPresent(List<Household> activeHouseholds) {
+        Set<VehicleType> present = new HashSet<>();
+        for (Household household : activeHouseholds) {
+            for (Vehicle vehicle : sendingVehicles(household)) {
+                present.add(vehicle.getType());
+            }
+        }
+        return present;
+    }
+
     /** Xe đang gửi của hộ (SRS NV05: chỉ xe đang gửi mới tính phí; bản ghi cũ không trạng thái dựa isActive). */
-    private java.util.List<com.bluemoon.apartment.domain.entity.Vehicle> sendingVehicles(Household household) {
+    private List<Vehicle> sendingVehicles(Household household) {
         return vehicles.findAllByHouseholdId(household.getId()).stream()
-                .filter(v -> v.getStatus() == com.bluemoon.apartment.domain.vocabulary.VehicleStatus.SENDING
+                .filter(v -> v.getStatus() == VehicleStatus.SENDING
                         || (v.getStatus() == null && Boolean.TRUE.equals(v.getIsActive())))
                 .toList();
     }
@@ -264,55 +333,174 @@ public class FeeBatchService {
         return switch (type.getCalculationType()) {
             case PER_AREA -> Math.round((household.getAreaM2() == null ? 0 : household.getAreaM2())
                     * (type.getUnitPriceVnd() == null ? 0L : type.getUnitPriceVnd()));
-            case PER_HOUSEHOLD -> type.getUnitPriceVnd() == null ? 0L : type.getUnitPriceVnd();
-            case PER_VEHICLE -> (long) sendingVehicles(household).size()
-                    * (type.getUnitPriceVnd() == null ? 0L : type.getUnitPriceVnd());
-            case COLLECTION_ON_BEHALF -> {
-                if (type.getOnBehalfAmountVnd() == null) {
-                    throw new InvalidRequestException("On-behalf amount is required for fee type "
-                            + type.getFeeType().getName());
-                }
-                yield type.getOnBehalfAmountVnd();
-            }
+            case PER_VEHICLE -> sendingVehicles(household).stream()
+                    .mapToLong(vehicle -> vehiclePrice(type, vehicle.getType()))
+                    .sum();
+            case COLLECTION_ON_BEHALF -> householdAmounts.findAllByFeeBatchTypeId(type.getId()).stream()
+                    .filter(a -> a.getHousehold() != null && a.getHousehold().getId().equals(household.getId()))
+                    .mapToLong(FeeBatchHouseholdAmount::getAmountVnd)
+                    .findFirst()
+                    .orElse(0L);
         };
+    }
+
+    private long vehiclePrice(FeeBatchType type, VehicleType vehicleType) {
+        Long price = vehicleType == VehicleType.MOTORBIKE ? type.getMotorbikePriceVnd() : type.getCarPriceVnd();
+        return price == null ? 0L : price;
     }
 
     private String basisOf(Household household, FeeBatchType type, long amount) {
         return switch (type.getCalculationType()) {
             case PER_AREA -> household.getAreaM2() + " m2 x " + type.getUnitPriceVnd() + " VND = " + amount + " VND";
-            case PER_VEHICLE -> "Vehicles of household "
-                    + sendingVehicles(household).stream()
-                            .map(v -> v.getId().toString())
-                            .collect(java.util.stream.Collectors.joining(",", "[", "]"))
-                    + " x " + type.getUnitPriceVnd() + " VND = " + amount + " VND";
-            case PER_HOUSEHOLD -> "Flat amount per household: " + amount + " VND";
-            case COLLECTION_ON_BEHALF -> "Collected on behalf amount: " + amount + " VND";
+            case PER_VEHICLE -> "Vehicles: " + sendingVehicles(household).stream()
+                    .map(v -> "#" + v.getId() + " " + v.getLicensePlate() + " " + v.getType()
+                            + " " + vehiclePrice(type, v.getType()) + " VND")
+                    .collect(Collectors.joining("; "))
+                    + " = " + amount + " VND";
+            case COLLECTION_ON_BEHALF -> "On-behalf amount: " + amount + " VND";
         };
     }
 
-    private FeeBatchType toEntity(FeeBatch batch, FeeBatchTypeRequest request) {
-        FeeType feeType = feeTypes.findById(request.feeTypeId())
-                .orElseThrow(() -> new EntityNotFoundException("Fee type not found with id: " + request.feeTypeId()));
-        if (Boolean.FALSE.equals(feeType.getActive())) {
-            throw new InvalidRequestException("Fee type is no longer applied: " + feeType.getName());
+    private List<Household> activeHouseholds() {
+        return households.findAll().stream()
+                .filter(h -> h.getStatus() == null || h.getStatus() == HouseholdStatus.ACTIVE)
+                .toList();
+    }
+
+    private List<FeeType> resolveTypesForBatch(FeeBatch batch) {
+        return batchTypes.findAllByFeeBatchId(batch.getId()).stream()
+                .map(FeeBatchType::getFeeType)
+                .toList();
+    }
+
+    /**
+     * Chuẩn hoá + kiểm tra cấu hình đã nhập. Lưu nháp chỉ kiểm giá trị đã nhập (dương, trong trần);
+     * chưa bắt buộc đủ cấu hình — việc đó kiểm khi phát hành.
+     */
+    private List<FeeType> resolveTypes(List<FeeBatchTypeRequest> requests, boolean requireActive) {
+        if (requests == null || requests.isEmpty()) {
+            throw new InvalidRequestException("Fee batch must contain at least one fee type");
         }
-        long unitPrice = request.unitPriceVnd() == null ? 0L : request.unitPriceVnd();
-        if (unitPrice < 0) {
-            throw new InvalidRequestException("Unit price must not be negative");
+        List<FeeType> resolved = new ArrayList<>();
+        Set<Integer> seenFeeTypes = new HashSet<>();
+        for (FeeBatchTypeRequest request : requests) {
+            if (request == null || request.feeTypeId() == null) {
+                throw new InvalidRequestException("Fee type ID cannot be null");
+            }
+            if (!seenFeeTypes.add(request.feeTypeId())) {
+                throw new InvalidRequestException("Each fee type may be configured at most once per fee batch");
+            }
+            FeeType feeType = feeTypes.findById(request.feeTypeId())
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Fee type not found with id: " + request.feeTypeId()));
+            if (requireActive && Boolean.FALSE.equals(feeType.getActive())) {
+                throw new InvalidRequestException("Fee type is no longer applied: " + feeType.getName());
+            }
+            if (feeType.getCalculationType() == null) {
+                throw new InvalidRequestException("Fee type has no calculation type: " + feeType.getName());
+            }
+            validateConfiguration(feeType, request);
+            resolved.add(feeType);
         }
-        if (request.calculationType() == FeeCalculationType.PER_AREA && unitPrice > MAX_AREA_UNIT_PRICE_VND) {
-            throw new InvalidRequestException("Area unit price must not exceed 10,000,000 VND per m2 per period");
+        return resolved;
+    }
+
+    private void validateConfiguration(FeeType feeType, FeeBatchTypeRequest request) {
+        switch (feeType.getCalculationType()) {
+            case PER_AREA -> requirePriceInRange(request.unitPriceVnd(), MAX_AREA_UNIT_PRICE_VND,
+                    "Area unit price", "10,000,000 VND per m2 per period");
+            case PER_VEHICLE -> {
+                requirePriceInRange(request.motorbikePriceVnd(), MAX_VEHICLE_UNIT_PRICE_VND,
+                        "Motorbike unit price", "100,000,000 VND per vehicle");
+                requirePriceInRange(request.carPriceVnd(), MAX_VEHICLE_UNIT_PRICE_VND,
+                        "Car unit price", "100,000,000 VND per vehicle");
+            }
+            case COLLECTION_ON_BEHALF -> validateOnBehalfAmounts(feeType, request.onBehalfAmounts());
         }
-        if (request.onBehalfAmountVnd() != null && request.onBehalfAmountVnd() > MAX_ITEM_AMOUNT_VND) {
-            throw new InvalidRequestException("On-behalf amount exceeds the 100,000,000 VND cap");
+    }
+
+    private void requirePriceInRange(Long price, long max, String label, String capLabel) {
+        if (price == null) {
+            return; // lưu nháp được phép để trống, phát hành kiểm lại
         }
-        return FeeBatchType.builder()
-                .feeBatch(batch)
-                .feeType(feeType)
-                .calculationType(request.calculationType())
-                .unitPriceVnd(request.unitPriceVnd())
-                .onBehalfAmountVnd(request.onBehalfAmountVnd())
-                .build();
+        if (price <= 0) {
+            throw new InvalidRequestException(label + " must be greater than 0");
+        }
+        if (price > max) {
+            throw new InvalidRequestException(label + " must not exceed " + capLabel);
+        }
+    }
+
+    private void validateOnBehalfAmounts(FeeType feeType, List<OnBehalfAmountRequest> amounts) {
+        if (amounts == null) {
+            return;
+        }
+        Set<Integer> seenHouseholds = new HashSet<>();
+        for (OnBehalfAmountRequest amount : amounts) {
+            if (amount == null || amount.householdId() == null) {
+                throw new InvalidRequestException("Household ID cannot be null for on-behalf amount of fee type "
+                        + feeType.getName());
+            }
+            if (!seenHouseholds.add(amount.householdId())) {
+                throw new InvalidRequestException("On-behalf amount is configured more than once for household "
+                        + amount.householdId() + " and fee type " + feeType.getName());
+            }
+            if (amount.amountVnd() == null || amount.amountVnd() <= 0) {
+                throw new InvalidRequestException("On-behalf amount must be greater than 0");
+            }
+            if (amount.amountVnd() > MAX_ITEM_AMOUNT_VND) {
+                throw new InvalidRequestException("On-behalf amount exceeds the 100,000,000 VND cap");
+            }
+            if (!households.existsById(amount.householdId())) {
+                throw new EntityNotFoundException("Household not found with id: " + amount.householdId());
+            }
+        }
+    }
+
+    private void saveConfigurations(FeeBatch batch, List<FeeBatchTypeRequest> requests, List<FeeType> resolved) {
+        for (int i = 0; i < requests.size(); i++) {
+            FeeBatchTypeRequest request = requests.get(i);
+            FeeType feeType = resolved.get(i);
+            FeeCalculationType calculationType = feeType.getCalculationType();
+            FeeBatchType saved = batchTypes.save(FeeBatchType.builder()
+                    .feeBatch(batch)
+                    .feeType(feeType)
+                    .calculationType(calculationType)
+                    .unitPriceVnd(calculationType == FeeCalculationType.PER_AREA ? request.unitPriceVnd() : null)
+                    .motorbikePriceVnd(calculationType == FeeCalculationType.PER_VEHICLE
+                            ? request.motorbikePriceVnd() : null)
+                    .carPriceVnd(calculationType == FeeCalculationType.PER_VEHICLE
+                            ? request.carPriceVnd() : null)
+                    .build());
+            if (calculationType == FeeCalculationType.COLLECTION_ON_BEHALF && request.onBehalfAmounts() != null) {
+                Map<Integer, Household> loadedHouseholds = new HashMap<>();
+                for (OnBehalfAmountRequest amount : request.onBehalfAmounts()) {
+                    Household household = loadedHouseholds.computeIfAbsent(amount.householdId(),
+                            id -> households.findById(id).orElseThrow());
+                    householdAmounts.save(FeeBatchHouseholdAmount.builder()
+                            .feeBatchType(saved)
+                            .household(household)
+                            .amountVnd(amount.amountVnd())
+                            .build());
+                }
+            }
+        }
+    }
+
+    private String normalizeName(String name) {
+        String trimmed = name == null ? null : name.trim();
+        if (trimmed != null && trimmed.length() > MAX_NAME_LENGTH) {
+            throw new InvalidRequestException("Fee batch name must not exceed 100 characters");
+        }
+        return trimmed == null || trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizeDescription(String description) {
+        String trimmed = description == null ? null : description.trim();
+        if (trimmed != null && trimmed.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new InvalidRequestException("Fee batch description must not exceed 500 characters");
+        }
+        return trimmed == null || trimmed.isEmpty() ? null : trimmed;
     }
 
     private String headNameOf(Household household) {
@@ -337,7 +525,8 @@ public class FeeBatchService {
     private FeeBatchResponse toResponse(FeeBatch batch) {
         List<FeeBatchTypeResponse> types = batchTypes.findAllByFeeBatchId(batch.getId()).stream()
                 .map(t -> new FeeBatchTypeResponse(t.getId(), t.getFeeType().getId(), t.getFeeType().getName(),
-                        t.getCalculationType(), t.getUnitPriceVnd(), t.getOnBehalfAmountVnd()))
+                        t.getCalculationType(), t.getUnitPriceVnd(), t.getMotorbikePriceVnd(), t.getCarPriceVnd(),
+                        toOnBehalfAmounts(t)))
                 .toList();
         List<FeeCollection> items = collections.findAllByFeeBatchId(batch.getId()).stream()
                 .filter(c -> !Boolean.TRUE.equals(c.getVoided()))
@@ -346,9 +535,19 @@ public class FeeBatchService {
         double paid = items.stream().filter(c -> Boolean.TRUE.equals(c.getIsPaid()))
                 .mapToDouble(FeeCollection::getAmount).sum();
         long householdCount = items.stream().map(c -> c.getHousehold().getId()).distinct().count();
-        return new FeeBatchResponse(batch.getId(), batch.getName(), batch.getPeriod(), batch.getDueDate(),
-                batch.getStatus(), types, batch.getReplacesBatchId(), batch.getReplacedByBatchId(),
-                total, paid, total - paid, householdCount, batch.getIssuedAt(), batch.getClosedAt(),
-                batch.getCreatedAt());
+        return new FeeBatchResponse(batch.getId(), batch.getName(), batch.getDescription(), batch.getPeriod(),
+                batch.getDueDate(), batch.getStatus(), types, batch.getReplacesBatchId(),
+                batch.getReplacedByBatchId(), total, paid, total - paid, householdCount, batch.getIssuedAt(),
+                batch.getClosedAt(), batch.getCreatedAt());
+    }
+
+    private List<FeeBatchTypeResponse.OnBehalfAmount> toOnBehalfAmounts(FeeBatchType type) {
+        if (type.getCalculationType() != FeeCalculationType.COLLECTION_ON_BEHALF) {
+            return List.of();
+        }
+        return householdAmounts.findAllByFeeBatchTypeId(type.getId()).stream()
+                .map(a -> new FeeBatchTypeResponse.OnBehalfAmount(a.getHousehold().getId(),
+                        a.getHousehold().getHouseholdCode(), a.getAmountVnd()))
+                .toList();
     }
 }

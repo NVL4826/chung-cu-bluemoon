@@ -88,8 +88,9 @@ class RepositorySliceTest {
     void feeCollectionSumsSplitPaidAndExpected() {
         Household household = saveHousehold("HH10", "Le Van C");
         FeeType type = feeTypes.save(FeeType.builder()
-                .name("Management fee").description("Monthly").pricePerM2(5.0)
-                .isPerM2(true).isRequired(true).build());
+                .name("Management fee").description("Monthly")
+                .calculationType(com.bluemoon.apartment.domain.vocabulary.FeeCalculationType.PER_AREA)
+                .active(true).build());
         YearMonth december = YearMonth.of(2026, 12);
 
         feeCollections.save(FeeCollection.builder().household(household).feeType(type)

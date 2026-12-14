@@ -19,6 +19,10 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
+/**
+ * Danh mục Loại khoản thu (SRS UC027/UC028): chỉ gồm tên, mô tả và cách tính dự kiến.
+ * Đơn giá/cấu hình tiền được nhập theo từng Đợt thu (UC033), không lưu ở danh mục (BR-NV03-02).
+ */
 @Entity
 @Table(name = "fee_types")
 @Getter
@@ -32,27 +36,21 @@ public class FeeType {
     @EqualsAndHashCode.Include
     private Integer id;
 
-    @Column(nullable = false, unique = true)
+    /** Tối đa 100 ký tự sau cắt khoảng trắng đầu/cuối; không trùng tên loại đang còn áp dụng. */
+    @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(nullable = false)
+    /** Tùy chọn, tối đa 500 ký tự. */
+    @Column(length = 500)
     private String description;
 
+    /** Cách tính dự kiến, quyết định cấu hình bắt buộc khi lập đợt thu (BR-NV03-03). */
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private Double pricePerM2;
-
-    @Column(nullable = false)
-    private Boolean isPerM2;
-
-    @Column(nullable = false)
-    private Boolean isRequired;
+    private FeeCalculationType calculationType;
 
     /** Còn áp dụng hay đã ngừng áp dụng (SRS UC028); dữ liệu cũ null coi như còn áp dụng. */
     private Boolean active;
-
-    /** Cách tính mặc định của danh mục khi lập đợt chưa cấu hình riêng (tuỳ chọn). */
-    @Enumerated(EnumType.STRING)
-    private FeeCalculationType calculationType;
 
     private String createdBy;
 

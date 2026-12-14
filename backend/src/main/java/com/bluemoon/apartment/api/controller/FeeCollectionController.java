@@ -97,13 +97,6 @@ public class FeeCollectionController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Fee collection deleted successfully", null));
     }
 
-    @PostMapping("/generate-monthly/{yearMonth}")
-    public ResponseEntity<ApiResponse<Void>> generateMonthly(
-            @PathVariable @DateTimeFormat(pattern = "yyyy-MM") YearMonth yearMonth) {
-        feeCollections.generateMonthlyCollections(yearMonth);
-        return ResponseEntity.ok(new ApiResponse<>(true, "Monthly fee collections generated successfully", null));
-    }
-
     @GetMapping("/statistics/{yearMonth}")
     public ResponseEntity<ApiResponse<Map<String, Double>>> statsByMonth(
             @PathVariable @DateTimeFormat(pattern = "yyyy-MM") YearMonth yearMonth) {

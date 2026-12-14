@@ -132,34 +132,41 @@ class ControllerSliceTest {
     }
 
     @Test
-    void feeTypeCreateDuplicateAndRequired() throws Exception {
-        String body = "{\"name\":\"Parking\",\"description\":\"Monthly parking\",\"pricePerM2\":3.0,"
-                + "\"isPerM2\":false,\"isRequired\":true}";
+    void feeTypeCreateDuplicateTrimAndActiveList() throws Exception {
+        // UC027: tên được cắt khoảng trắng đầu/cuối; mô tả tùy chọn; cách tính dự kiến bắt buộc.
+        String body = "{\"name\":\"  Parking  \",\"description\":\"Monthly parking\","
+                + "\"calculationType\":\"PER_VEHICLE\"}";
         mockMvc.perform(post("/api/v1/fee-types").header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.name").value("Parking"));
+                .andExpect(jsonPath("$.data.name").value("Parking"))
+                .andExpect(jsonPath("$.data.calculationType").value("PER_VEHICLE"))
+                .andExpect(jsonPath("$.data.active").value(true));
 
         mockMvc.perform(post("/api/v1/fee-types").header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Fee type with name Parking already exists"));
 
-        mockMvc.perform(get("/api/v1/fee-types/required").header("Authorization", bearer))
+        mockMvc.perform(get("/api/v1/fee-types/active").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].name").value("Parking"));
     }
 
     @Test
-    void generateMonthlyAndStatistics() throws Exception {
-        saveHousehold("HH-GEN");
-        feeTypes.save(FeeType.builder().name("Management").description("Monthly")
-                .pricePerM2(5.0).isPerM2(true).isRequired(true).build());
+    void feeCollectionCreateAndStatistics() throws Exception {
+        Household household = saveHousehold("HH-GEN");
+        var managementFee = feeTypes.save(FeeType.builder().name("Management").description("Monthly")
+                .calculationType(com.bluemoon.apartment.domain.vocabulary.FeeCalculationType.PER_AREA)
+                .active(true).build());
 
-        mockMvc.perform(post("/api/v1/fee-collections/generate-monthly/2026-12")
-                        .header("Authorization", bearer))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Monthly fee collections generated successfully"));
+        // Danh mục không chứa đơn giá nên khoản thu lập lẻ phải nhập số tiền cụ thể (BR-NV03-02).
+        mockMvc.perform(post("/api/v1/fee-collections").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"householdId\":" + household.getId() + ",\"feeTypeId\":"
+                                + managementFee.getId() + ",\"yearMonth\":\"2026-12\",\"amount\":400.0}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.amount").value(400.0));
 
         mockMvc.perform(get("/api/v1/fee-collections/statistics/2026-12").header("Authorization", bearer))
                 .andExpect(status().isOk())

@@ -46,6 +46,9 @@ public class FeeBatch {
 
     private String name;
 
+    @Column(length = 500)
+    private String description;
+
     @Column(name = "period", nullable = false, length = 7)
     @Convert(converter = YearMonthTextConverter.class)
     private YearMonth period;

@@ -11,7 +11,6 @@ import com.bluemoon.apartment.domain.entity.Household;
 import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
 import com.bluemoon.apartment.domain.repository.FeeTypeRepository;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -23,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-@Slf4j
 @Service
 @Transactional
 public class FeeCollectionService {
@@ -54,9 +52,8 @@ public class FeeCollectionService {
 
         Double amount = request.amount();
         if (amount == null) {
-            amount = Boolean.TRUE.equals(feeType.getIsPerM2())
-                    ? household.getAreaM2() * feeType.getPricePerM2()
-                    : feeType.getPricePerM2();
+            // Danh mục không chứa đơn giá; khoản thu lập theo đợt đã cấu hình số tiền cụ thể (BR-NV03-02).
+            throw new InvalidRequestException("Amount is required for a fee collection");
         }
 
         FeeCollection saved = collections.save(FeeCollection.builder()
@@ -166,41 +163,6 @@ public class FeeCollectionService {
         requireEditable(load(id));
         collections.deleteById(id);
         history.recordAction("FeeCollection", id, "DELETE");
-    }
-
-    /** Creates one unpaid collection per required fee type for every household that lacks one. */
-    public void generateMonthlyCollections(YearMonth yearMonth) {
-        List<FeeType> required = feeTypes.findAllByIsRequired(true);
-        if (required.isEmpty()) {
-            log.warn("No required fee types found for monthly generation");
-            return;
-        }
-        List<Household> allHouseholds = households.findAll();
-        if (allHouseholds.isEmpty()) {
-            log.warn("No households found for monthly fee generation");
-            return;
-        }
-
-        int generated = 0;
-        for (Household household : allHouseholds) {
-            List<FeeCollection> existing = collections.findAllByHouseholdIdAndYearMonth(household.getId(), yearMonth);
-            for (FeeType feeType : required) {
-                boolean alreadyThere = existing.stream()
-                        .anyMatch(c -> c.getFeeType().getId().equals(feeType.getId()));
-                if (alreadyThere) {
-                    continue;
-                }
-                Double amount = Boolean.TRUE.equals(feeType.getIsPerM2())
-                        ? household.getAreaM2() * feeType.getPricePerM2()
-                        : feeType.getPricePerM2();
-                collections.save(FeeCollection.builder()
-                        .household(household).feeType(feeType).yearMonth(yearMonth)
-                        .amount(amount).isPaid(false).createdBy("system").build());
-                generated++;
-            }
-        }
-        log.info("Generated {} fee collections for {} households and {} required fee types for {}",
-                generated, allHouseholds.size(), required.size(), yearMonth);
     }
 
     @Transactional(readOnly = true)
