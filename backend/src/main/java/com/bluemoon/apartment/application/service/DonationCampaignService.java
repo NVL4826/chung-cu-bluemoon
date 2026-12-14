@@ -73,25 +73,32 @@ public class DonationCampaignService {
                 .toList();
     }
 
-    /** UC038: mở đợt đóng góp từ trạng thái soạn. */
+    /** UC038: mở đợt đóng góp từ trạng thái soạn; ngày kết thúc không được đã qua. */
     public DonationCampaignResponse open(Integer id) {
         DonationCampaign campaign = load(id);
         if (campaign.getStatus() != DonationCampaignStatus.DRAFT) {
             throw new InvalidRequestException("Only a draft donation campaign can be opened");
         }
+        requireRange(campaign.getStartDate(), campaign.getEndDate());
+        if (campaign.getEndDate() != null && campaign.getEndDate().isBefore(LocalDate.now())) {
+            throw new InvalidRequestException("End date must not be before today");
+        }
         campaign.setStatus(DonationCampaignStatus.OPEN);
-        return toResponse(campaigns.save(campaign));
+        DonationCampaign saved = campaigns.save(campaign);
+        history.recordAction("DonationCampaign", saved.getId(), "OPEN", "status: DRAFT -> OPEN");
+        return toResponse(saved);
     }
 
-    /** UC038: đóng đợt đóng góp; đã đăng ký trước khi đóng vẫn nộp tiếp được (UC044). */
+    /** UC038: đóng đợt đang mở; đã đăng ký trước khi đóng vẫn nộp tiếp được (UC044). */
     public DonationCampaignResponse close(Integer id) {
         DonationCampaign campaign = load(id);
-        if (campaign.getStatus() != DonationCampaignStatus.OPEN
-                && campaign.getStatus() != null) {
+        if (campaign.getStatus() != DonationCampaignStatus.OPEN) {
             throw new InvalidRequestException("Only an open donation campaign can be closed");
         }
         campaign.setStatus(DonationCampaignStatus.CLOSED);
-        return toResponse(campaigns.save(campaign));
+        DonationCampaign saved = campaigns.save(campaign);
+        history.recordAction("DonationCampaign", saved.getId(), "CLOSE", "status: OPEN -> CLOSED");
+        return toResponse(saved);
     }
 
     /** UC038: đóng đợt còn soạn chuyển sang đã hủy soạn (không phải đã đóng). */
@@ -101,7 +108,10 @@ public class DonationCampaignService {
             throw new InvalidRequestException("Only a draft donation campaign can be cancelled");
         }
         campaign.setStatus(DonationCampaignStatus.DRAFT_CANCELLED);
-        return toResponse(campaigns.save(campaign));
+        DonationCampaign saved = campaigns.save(campaign);
+        history.recordAction("DonationCampaign", saved.getId(), "CANCEL_DRAFT",
+                "status: DRAFT -> DRAFT_CANCELLED");
+        return toResponse(saved);
     }
 
     private com.bluemoon.apartment.domain.entity.DonationType resolveDonationType(Integer donationTypeId) {
@@ -128,6 +138,30 @@ public class DonationCampaignService {
         LocalDate oldStart = campaign.getStartDate();
         LocalDate oldEnd = campaign.getEndDate();
         Double oldTarget = campaign.getTargetAmount();
+        Integer oldTypeId = campaign.getDonationType() == null ? null : campaign.getDonationType().getId();
+
+        if (campaign.getStatus() == DonationCampaignStatus.OPEN) {
+            if (!java.util.Objects.equals(oldName, request.name())) {
+                throw new InvalidRequestException("Campaign name cannot be changed while the campaign is open");
+            }
+            if (!java.util.Objects.equals(oldStart, request.startDate())) {
+                throw new InvalidRequestException(
+                        "Start date cannot be changed while the campaign is open");
+            }
+            if (request.donationTypeId() != null && !request.donationTypeId().equals(oldTypeId)) {
+                throw new InvalidRequestException(
+                        "Donation type cannot be changed while the campaign is open");
+            }
+            if (!java.util.Objects.equals(oldEnd, request.endDate())) {
+                if (request.endDate() == null || (oldEnd != null && request.endDate().isBefore(oldEnd))) {
+                    throw new InvalidRequestException("End date can only be extended while the campaign is open");
+                }
+                if (request.endDate().isBefore(LocalDate.now())) {
+                    throw new InvalidRequestException("End date must not be before today");
+                }
+            }
+        }
+
         campaign.setName(request.name());
         campaign.setDescription(request.description());
         campaign.setStartDate(request.startDate());
@@ -142,7 +176,9 @@ public class DonationCampaignService {
                 "name: " + oldName + " -> " + saved.getName()
                         + "; startDate: " + oldStart + " -> " + saved.getStartDate()
                         + "; endDate: " + oldEnd + " -> " + saved.getEndDate()
-                        + "; targetAmount: " + oldTarget + " -> " + saved.getTargetAmount());
+                        + "; targetAmount: " + oldTarget + " -> " + saved.getTargetAmount()
+                        + "; donationType: " + oldTypeId + " -> "
+                        + (saved.getDonationType() == null ? null : saved.getDonationType().getId()));
         return toResponse(saved);
     }
 
@@ -196,8 +232,11 @@ public class DonationCampaignService {
     }
 
     private void requireValidRange(DonationCampaignRequest request) {
-        if (request.endDate() != null && request.startDate() != null
-                && request.startDate().isAfter(request.endDate())) {
+        requireRange(request.startDate(), request.endDate());
+    }
+
+    private void requireRange(LocalDate start, LocalDate end) {
+        if (end != null && start != null && start.isAfter(end)) {
             throw new InvalidRequestException("Start date must be before end date");
         }
     }

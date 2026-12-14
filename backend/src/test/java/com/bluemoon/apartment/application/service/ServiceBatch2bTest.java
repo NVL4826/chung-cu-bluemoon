@@ -14,6 +14,7 @@ import com.bluemoon.apartment.domain.repository.DonationCampaignRepository;
 import com.bluemoon.apartment.domain.repository.DonationRepository;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
 import com.bluemoon.apartment.domain.repository.ResidentRepository;
+import com.bluemoon.apartment.domain.vocabulary.DonationCampaignStatus;
 import com.bluemoon.apartment.domain.vocabulary.UserRole;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -65,6 +66,75 @@ class ServiceBatch2bTest {
         when(donations.sumDonationsForCampaign(1)).thenReturn(10.0);
         var blocked = assertThrows(InvalidRequestException.class, () -> service.delete(1));
         assertEquals("Cannot delete campaign that has donations", blocked.getMessage());
+    }
+
+    @Test
+    void campaignOpenRequiresDraftAndUnexpiredEndDate() {
+        DonationCampaignRepository campaigns = mock(DonationCampaignRepository.class);
+        DonationCampaignService service = new DonationCampaignService(campaigns, mock(DonationRepository.class),
+                mock(com.bluemoon.apartment.domain.repository.DonationTypeRepository.class),
+                mock(HistoryRecordService.class));
+        DonationCampaign draft = DonationCampaign.builder().id(1).name("Trees").description("d")
+                .startDate(LocalDate.now().minusDays(1)).endDate(LocalDate.now().plusDays(5))
+                .targetAmount(1000.0).status(DonationCampaignStatus.DRAFT).build();
+        when(campaigns.findById(1)).thenReturn(Optional.of(draft));
+        when(campaigns.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertEquals(DonationCampaignStatus.OPEN, service.open(1).status());
+        assertThrows(InvalidRequestException.class, () -> service.open(1));
+
+        DonationCampaign expired = DonationCampaign.builder().id(2).name("Old").description("d")
+                .startDate(LocalDate.now().minusDays(5)).endDate(LocalDate.now().minusDays(1))
+                .targetAmount(1000.0).status(DonationCampaignStatus.DRAFT).build();
+        when(campaigns.findById(2)).thenReturn(Optional.of(expired));
+        assertEquals("End date must not be before today",
+                assertThrows(InvalidRequestException.class, () -> service.open(2)).getMessage());
+
+        DonationCampaign draft2 = DonationCampaign.builder().id(3).name("New").description("d")
+                .startDate(LocalDate.now()).endDate(LocalDate.now().plusDays(5))
+                .targetAmount(1000.0).status(DonationCampaignStatus.DRAFT).build();
+        when(campaigns.findById(3)).thenReturn(Optional.of(draft2));
+        assertEquals(DonationCampaignStatus.DRAFT_CANCELLED, service.cancelDraft(3).status());
+
+        DonationCampaign open = DonationCampaign.builder().id(4).name("Open").description("d")
+                .startDate(LocalDate.now()).endDate(LocalDate.now().plusDays(5))
+                .targetAmount(1000.0).status(DonationCampaignStatus.OPEN).build();
+        when(campaigns.findById(4)).thenReturn(Optional.of(open));
+        assertEquals(DonationCampaignStatus.CLOSED, service.close(4).status());
+        assertThrows(InvalidRequestException.class, () -> service.close(4));
+    }
+
+    @Test
+    void openCampaignOnlyAllowsDescriptionTargetAndEndDateExtension() {
+        DonationCampaignRepository campaigns = mock(DonationCampaignRepository.class);
+        DonationCampaignService service = new DonationCampaignService(campaigns, mock(DonationRepository.class),
+                mock(com.bluemoon.apartment.domain.repository.DonationTypeRepository.class),
+                mock(HistoryRecordService.class));
+        LocalDate start = LocalDate.now().minusDays(1);
+        LocalDate end = LocalDate.now().plusDays(5);
+        DonationCampaign open = DonationCampaign.builder().id(1).name("Trees").description("d")
+                .startDate(start).endDate(end).targetAmount(1000.0)
+                .status(DonationCampaignStatus.OPEN).build();
+        when(campaigns.findById(1)).thenReturn(Optional.of(open));
+        when(campaigns.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var extended = service.update(1, new DonationCampaignRequest("Trees", "new appeal",
+                start, end.plusDays(10), 2000.0));
+        assertEquals(end.plusDays(10), extended.endDate());
+        assertEquals(2000.0, extended.targetAmount());
+
+        assertEquals("Campaign name cannot be changed while the campaign is open",
+                assertThrows(InvalidRequestException.class, () -> service.update(1,
+                        new DonationCampaignRequest("Other", "d", start, end.plusDays(10), 2000.0)))
+                        .getMessage());
+        assertEquals("Start date cannot be changed while the campaign is open",
+                assertThrows(InvalidRequestException.class, () -> service.update(1,
+                        new DonationCampaignRequest("Trees", "d", start.plusDays(1), end.plusDays(10), 2000.0)))
+                        .getMessage());
+        assertEquals("End date can only be extended while the campaign is open",
+                assertThrows(InvalidRequestException.class, () -> service.update(1,
+                        new DonationCampaignRequest("Trees", "d", start, end.minusDays(1), 2000.0)))
+                        .getMessage());
     }
 
     @Test
