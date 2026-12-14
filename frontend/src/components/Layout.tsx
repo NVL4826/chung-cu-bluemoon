@@ -16,6 +16,8 @@ const LINKS: Array<[string, string]> = [
   ['/vehicle-fees', 'Vehicle Fees'],
   ['/vehicle-fee-configs', 'Vehicle Fee Configs'],
   ['/donations', 'Donations'],
+  ['/donation-types', 'Donation Types'],
+  ['/parking-slots', 'Parking Slots'],
   ['/donation-campaigns', 'Donation Campaigns'],
   ['/population-changes', 'Population Changes'],
   ['/residency-profiles', 'Residency Profiles'],

@@ -7,6 +7,7 @@ import { donationCampaignService, donationTypeService } from '../services/donati
 vi.mock('../services/donation.service', () => ({
   donationCampaignService: {
     listAll: vi.fn(), listActive: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
+    open: vi.fn(), close: vi.fn(), cancelDraft: vi.fn(),
   },
   donationTypeService: { listActive: vi.fn() },
 }));
@@ -23,6 +24,9 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
     vi.mocked(donationCampaignService.listAll).mockResolvedValue([]);
     vi.mocked(donationCampaignService.create).mockResolvedValue({} as never);
     vi.mocked(donationCampaignService.update).mockResolvedValue({} as never);
+    vi.mocked(donationCampaignService.open).mockResolvedValue({} as never);
+    vi.mocked(donationCampaignService.close).mockResolvedValue({} as never);
+    vi.mocked(donationCampaignService.cancelDraft).mockResolvedValue({} as never);
   });
 
   it('sends the selected donation type when creating a campaign', async () => {
@@ -58,5 +62,58 @@ describe('DonationCampaignPage (FE-1, UC037)', () => {
       9,
       expect.objectContaining({ donationTypeId: 4 }),
     ));
+  });
+
+  it('opens a draft campaign and shows its donation type and status', async () => {
+    vi.mocked(donationCampaignService.listAll).mockResolvedValue([
+      {
+        id: 9, name: 'Draft campaign', description: 'Old', startDate: '2026-01-01',
+        donationTypeId: 4, donationTypeName: 'School books', status: 'DRAFT', version: 1,
+      },
+    ] as never);
+    const user = userEvent.setup();
+    render(<DonationCampaignPage />);
+
+    expect((await screen.findAllByText('School books')).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Open campaign' }));
+
+    await waitFor(() => expect(donationCampaignService.open).toHaveBeenCalledWith(9));
+  });
+
+  it('closes an open campaign and labels time-closed campaigns', async () => {
+    vi.mocked(donationCampaignService.listAll).mockResolvedValue([
+      {
+        id: 9, name: 'Open campaign', description: 'Old', startDate: '2026-01-01',
+        donationTypeId: 4, donationTypeName: 'School books', status: 'OPEN',
+        closedByTime: true, displayStatus: 'CLOSED', version: 1,
+      },
+    ] as never);
+    const user = userEvent.setup();
+    render(<DonationCampaignPage />);
+
+    expect(await screen.findByText(/Closed \(time ended\)/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Close campaign' }));
+    await waitFor(() => expect(donationCampaignService.close).toHaveBeenCalledWith(9));
+  });
+
+  it('cancels a draft campaign and sends version when editing', async () => {
+    vi.mocked(donationCampaignService.listAll).mockResolvedValue([
+      {
+        id: 9, name: 'Draft campaign', description: 'Old', startDate: '2026-01-01',
+        donationTypeId: 4, status: 'DRAFT', version: 5,
+      },
+    ] as never);
+    const user = userEvent.setup();
+    render(<DonationCampaignPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(donationCampaignService.update).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ donationTypeId: 4, version: 5 }),
+    ));
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel draft' }));
+    await waitFor(() => expect(donationCampaignService.cancelDraft).toHaveBeenCalledWith(9));
   });
 });

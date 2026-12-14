@@ -10,6 +10,8 @@ export default function VehicleFeePage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ vehicleId: 0, monthYear: '', ticketType: 'MONTHLY', day: '' });
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [queryForm, setQueryForm] = useState({ vehicleId: 0, monthYear: '' });
 
   const reload = useCallback(async () => {
     setError(null);
@@ -21,6 +23,9 @@ export default function VehicleFeePage() {
       setItems(fees.content);
       setVehicles(vehicleList);
       setForm((current) => (current.vehicleId === 0 && vehicleList[0]
+        ? { ...current, vehicleId: vehicleList[0].id }
+        : current));
+      setQueryForm((current) => (current.vehicleId === 0 && vehicleList[0]
         ? { ...current, vehicleId: vehicleList[0].id }
         : current));
     } catch (err) {
@@ -36,13 +41,32 @@ export default function VehicleFeePage() {
     event.preventDefault();
     setError(null);
     try {
-      await vehicleFeeService.create({
+      const payload = {
         vehicleId: Number(form.vehicleId),
         monthYear: form.monthYear || undefined,
         ticketType: form.ticketType,
         day: form.day || undefined,
-      });
+      };
+      if (editingId === null) {
+        await vehicleFeeService.create(payload);
+      } else {
+        await vehicleFeeService.update(editingId, payload);
+      }
+      setEditingId(null);
       await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function onQueryByVehicle() {
+    setError(null);
+    try {
+      const vehicleId = Number(queryForm.vehicleId);
+      const result = queryForm.monthYear.trim()
+        ? await vehicleFeeService.listByVehicleAndMonth(vehicleId, queryForm.monthYear.trim(), 0, 20)
+        : await vehicleFeeService.listByVehicle(vehicleId, 0, 20);
+      setItems(result.content);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -53,7 +77,7 @@ export default function VehicleFeePage() {
       <h1 className="page-title">Vehicle Fees</h1>
       {error && <div className="error-box">{error}</div>}
       <div className="panel">
-        <h2>Create fee</h2>
+        <h2>{editingId === null ? 'Create fee' : 'Edit fee'}</h2>
         <form className="form-grid" onSubmit={onSubmit}>
           <Field label="Vehicle">
             <select value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: Number(e.target.value) })} required>
@@ -72,10 +96,25 @@ export default function VehicleFeePage() {
           <Field label="Day (for daily)">
             <input type="date" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} />
           </Field>
-          <button className="btn" type="submit">Create fee</button>
+          <button className="btn" type="submit">{editingId === null ? 'Create fee' : 'Save changes'}</button>
+          {editingId !== null && (
+            <button className="btn secondary" type="button" onClick={() => setEditingId(null)}>Cancel</button>
+          )}
         </form>
       </div>
       <div className="panel">
+        <div className="form-grid">
+          <Field label="Query vehicle">
+            <select value={queryForm.vehicleId} onChange={(e) => setQueryForm({ ...queryForm, vehicleId: Number(e.target.value) })}>
+              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
+            </select>
+          </Field>
+          <Field label="Query month (yyyy-MM)">
+            <input placeholder="2026-12" value={queryForm.monthYear} onChange={(e) => setQueryForm({ ...queryForm, monthYear: e.target.value })} />
+          </Field>
+          <button className="btn" type="button" onClick={() => void onQueryByVehicle()}>Search by vehicle</button>
+          <button className="btn secondary" type="button" onClick={() => void reload()}>Show all</button>
+        </div>
         <ResourceTable
           columns={[
             { key: 'vehicleId', label: 'Vehicle ID' },
@@ -87,6 +126,13 @@ export default function VehicleFeePage() {
             { key: 'isPaid', label: 'Paid', render: (r) => (r.isPaid ? 'Yes' : 'No') },
           ]}
           rows={items}
+          onEdit={(row) => {
+            setEditingId(row.id);
+            setForm({
+              vehicleId: row.vehicleId, monthYear: row.monthYear ?? '',
+              ticketType: row.ticketType ?? 'MONTHLY', day: row.day ?? '',
+            });
+          }}
           onDelete={async (row) => {
             try {
               await vehicleFeeService.remove(row.id);

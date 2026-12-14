@@ -13,6 +13,8 @@ import InvoicePage from './pages/InvoicePage';
 import HouseholdPaymentStatusPage from './pages/HouseholdPaymentStatusPage';
 import ApartmentPage from './pages/ApartmentPage';
 import ResidencyProfilePage from './pages/ResidencyProfilePage';
+import DonationTypePage from './pages/DonationTypePage';
+import ParkingSlotPage from './pages/ParkingSlotPage';
 import Nv01StatisticsPage from './pages/Nv01StatisticsPage';
 import UtilityBillPage from './pages/UtilityBillPage';
 import VehiclePage from './pages/VehiclePage';
@@ -54,6 +56,8 @@ export default function App() {
         <Route path="vehicle-fees" element={<VehicleFeePage />} />
         <Route path="vehicle-fee-configs" element={<VehicleFeeConfigPage />} />
         <Route path="donations" element={<DonationPage />} />
+        <Route path="donation-types" element={<DonationTypePage />} />
+        <Route path="parking-slots" element={<ParkingSlotPage />} />
         <Route path="donation-campaigns" element={<DonationCampaignPage />} />
         <Route path="population-changes" element={<PopulationChangePage />} />
         <Route path="users" element={<UserManagementPage />} />

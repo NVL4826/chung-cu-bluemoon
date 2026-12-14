@@ -550,6 +550,8 @@ export interface UtilityBill {
   createdAt?: string;
 }
 
+export type VehicleStatus = 'PENDING_VERIFICATION' | 'SENDING' | 'STOPPED' | 'CANCELLED';
+
 export interface Vehicle {
   id: number;
   householdId: number;
@@ -559,7 +561,7 @@ export interface Vehicle {
   isActive: boolean;
   createdBy?: string;
   createdAt?: string;
-  status?: string;
+  status?: VehicleStatus | string;
   statusReason?: string;
   parkingSlotId?: number;
   parkingSlotCode?: string;
@@ -567,6 +569,7 @@ export interface Vehicle {
   householdHeadName?: string;
   householdEnded?: boolean;
   statusChangedAt?: string;
+  version?: number;
 }
 
 export interface ParkingSlot {
@@ -729,6 +732,8 @@ export interface DonationCampaign {
   createdAt?: string;
 }
 
+export type DonationRegistrationStatus = 'REGISTERED' | 'PAID' | 'CANCELLED';
+
 export interface Donation {
   id: number;
   householdId: number;
@@ -738,6 +743,8 @@ export interface Donation {
   campaignName?: string;
   amount: number;
   donationDate?: string;
+  registrationStatus?: DonationRegistrationStatus;
+  version?: number;
   createdBy?: string;
   createdAt?: string;
 }

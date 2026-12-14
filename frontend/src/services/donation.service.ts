@@ -15,6 +15,29 @@ export interface DonationCampaignRequest {
   endDate?: string;
   targetAmount?: number;
   donationTypeId: number;
+  version?: number;
+}
+
+export interface DonationTypeRequest {
+  name: string;
+  description?: string;
+  version?: number;
+}
+
+export interface RegisterDonationRequest {
+  householdId: number;
+  amountVnd: number;
+}
+
+export interface DonationTypeDetail {
+  donationType: DonationType;
+  campaigns: Array<{
+    id: number;
+    name: string;
+    startDate?: string;
+    endDate?: string;
+    status?: string;
+  }>;
 }
 
 export const donationService = {
@@ -22,14 +45,35 @@ export const donationService = {
     unwrap<Page<Donation>>(api.get('/donations', { params: { page, size } })),
   listByHousehold: (householdId: number) =>
     unwrap<Donation[]>(api.get(`/donations/household/${householdId}`)),
+  listByCampaign: (campaignId: number) =>
+    unwrap<Donation[]>(api.get(`/donations/campaign/${campaignId}`)),
+  /** UC044: hộ đã đăng ký chưa nộp trong đợt, lọc tùy chọn số căn/chủ hộ. */
+  listRegisteredUnpaid: (campaignId: number, params?: { apartmentNumber?: string; headName?: string }) =>
+    unwrap<Donation[]>(api.get(`/donations/campaign/${campaignId}/registered-unpaid`, { params })),
   create: (data: DonationRequest) => unwrap<Donation>(api.post('/donations', data)),
   update: (id: number, data: DonationRequest) => unwrap<Donation>(api.put(`/donations/${id}`, data)),
+  register: (campaignId: number, data: RegisterDonationRequest) =>
+    unwrap<Donation>(api.post(`/donations/campaign/${campaignId}/register`, data)),
+  /** UC044: ghi nhận hộ đã nộp tiền mặt cho khoản đã đăng ký. */
+  pay: (id: number) => unwrap<Donation>(api.post(`/donations/${id}/pay`)),
+  cancelRegistration: (id: number) =>
+    unwrap<Donation>(api.post(`/donations/${id}/cancel-registration`)),
   remove: (id: number) => unwrap<void>(api.delete(`/donations/${id}`)),
 };
 
 export const donationTypeService = {
+  list: (params?: { keyword?: string; active?: boolean }) =>
+    unwrap<DonationType[]>(api.get('/donation-types', { params })),
   listActive: () =>
     unwrap<DonationType[]>(api.get('/donation-types', { params: { active: true } })),
+  getById: (id: number) => unwrap<DonationType>(api.get(`/donation-types/${id}`)),
+  getDetail: (id: number) =>
+    unwrap<DonationTypeDetail>(api.get(`/donation-types/${id}/detail`)),
+  create: (data: DonationTypeRequest) => unwrap<DonationType>(api.post('/donation-types', data)),
+  update: (id: number, data: DonationTypeRequest) =>
+    unwrap<DonationType>(api.put(`/donation-types/${id}`, data)),
+  stopApplying: (id: number) =>
+    unwrap<DonationType>(api.post(`/donation-types/${id}/stop-applying`)),
 };
 
 export const donationCampaignService = {
@@ -42,5 +86,9 @@ export const donationCampaignService = {
     unwrap<DonationCampaign>(api.post('/donation-campaigns', data)),
   update: (id: number, data: DonationCampaignRequest) =>
     unwrap<DonationCampaign>(api.put(`/donation-campaigns/${id}`, data)),
+  open: (id: number) => unwrap<DonationCampaign>(api.post(`/donation-campaigns/${id}/open`)),
+  close: (id: number) => unwrap<DonationCampaign>(api.post(`/donation-campaigns/${id}/close`)),
+  cancelDraft: (id: number) =>
+    unwrap<DonationCampaign>(api.post(`/donation-campaigns/${id}/cancel-draft`)),
   remove: (id: number) => unwrap<void>(api.delete(`/donation-campaigns/${id}`)),
 };
