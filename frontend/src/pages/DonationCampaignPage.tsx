@@ -14,6 +14,13 @@ import { DownOutlined, PlusOutlined } from '@ant-design/icons';
 
 export default function DonationCampaignPage() {
   const { t } = useLocale();
+  const campaignStatusLabel = (v: string | null | undefined): string => {
+    const map: Record<string, string> = {
+      OPEN: t.pages.donationCampaigns.codeOpen, CLOSED: t.pages.donationCampaigns.codeClosed,
+      DRAFT: t.pages.donationCampaigns.codeDraft,
+    };
+    return v ? (map[v] ?? v) : '';
+  };
   const [items, setItems] = useState<DonationCampaign[]>([]);
   const [donationTypes, setDonationTypes] = useState<DonationType[]>([]);
   const [onlyActive, setOnlyActive] = useState(false);
@@ -99,10 +106,10 @@ export default function DonationCampaignPage() {
     try {
       if (kind === 'close') {
         await donationCampaignService.close(id);
-        setSuccess('Donation campaign closed.');
+        setSuccess(t.pages.donationCampaigns.closed);
       } else if (kind === 'cancelDraft') {
         await donationCampaignService.cancelDraft(id);
-        setSuccess('Donation campaign draft cancelled.');
+        setSuccess(t.pages.donationCampaigns.draftCancelled);
       } else {
         await donationCampaignService.remove(id);
       }
@@ -127,10 +134,10 @@ export default function DonationCampaignPage() {
   return (
     <div>
       <PageHeader
-        title="Donation Campaigns"
+        title={t.menu.donationCampaigns}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New campaign
+            {t.pages.donationCampaigns.newCampaign}
           </Button>
         }
       />
@@ -149,15 +156,15 @@ export default function DonationCampaignPage() {
         }}
         title={success}></Alert>}
       <Drawer
-        title={editingId === null ? 'Create campaign' : 'Edit campaign'}
+        title={editingId === null ? t.pages.donationCampaigns.createTitle : t.pages.donationCampaigns.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -173,23 +180,23 @@ export default function DonationCampaignPage() {
           flexDirection: 'column',
           gap: 16
         }}>
-          <Divider>Campaign</Divider>
-          <Field label="Name">
+          <Divider>{t.pages.donationCampaigns.divider}</Divider>
+          <Field label={t.common.name}>
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </Field>
-          <Field label="Description">
+          <Field label={t.common.description}>
             <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required />
           </Field>
-          <Field label="Start date">
+          <Field label={t.pages.donationCampaigns.startDate}>
             <AppDatePicker value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
           </Field>
-          <Field label="End date">
+          <Field label={t.pages.donationCampaigns.endDate}>
             <AppDatePicker value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </Field>
-          <Field label="Target amount">
+          <Field label={t.pages.donationCampaigns.targetAmount}>
             <Input type="number" step="0.01" min="0" value={form.targetAmount} onChange={(e) => setForm({ ...form, targetAmount: Number(e.target.value) })} />
           </Field>
-          <Field label="Donation type">
+          <Field label={t.pages.donationCampaigns.donationType}>
             <AppSelect value={form.donationTypeId} onChange={(e) => setForm({ ...form, donationTypeId: Number(e.target.value) })} required>
               {donationTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </AppSelect>
@@ -215,30 +222,30 @@ export default function DonationCampaignPage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'name', label: 'Name' },
-            { key: 'donationTypeName', label: 'Donation type', render: (r) => r.donationTypeName ?? '' },
-            { key: 'startDate', label: 'Start' },
-            { key: 'endDate', label: 'End' },
-            { key: 'targetAmount', label: 'Target' },
-            { key: 'totalDonated', label: 'Donated' },
-            { key: 'remainingAmount', label: 'Remaining' },
-            { key: 'totalDonors', label: 'Donations' },
-            { key: 'isActive', label: 'Active', render: (r) => (r.isActive ? 'Yes' : 'No') },
+            { key: 'name', label: t.common.name },
+            { key: 'donationTypeName', label: t.pages.donationCampaigns.donationType, render: (r) => r.donationTypeName ?? '' },
+            { key: 'startDate', label: t.pages.donationCampaigns.start },
+            { key: 'endDate', label: t.pages.donationCampaigns.end },
+            { key: 'targetAmount', label: t.pages.donationCampaigns.target },
+            { key: 'totalDonated', label: t.pages.donationCampaigns.donated },
+            { key: 'remainingAmount', label: t.pages.donationCampaigns.remaining },
+            { key: 'totalDonors', label: t.pages.donationCampaigns.donations },
+            { key: 'isActive', label: t.pages.donationCampaigns.active, render: (r) => (r.isActive ? t.common.yes : t.common.no) },
             {
               key: 'status', label: 'Status',
-              render: (r) => (r.closedByTime ? 'Closed (time ended)' : r.displayStatus ?? r.status ?? ''),
+              render: (r) => (r.closedByTime ? t.pages.donationCampaigns.timeEnded : campaignStatusLabel(r.displayStatus ?? r.status)),
             },
           ]}
           rows={items}
           extraActions={(row) => {
             const menuItems: MenuProps['items'] = [];
             if (row.status === 'DRAFT') {
-              menuItems.push({ key: 'cancel-draft', label: 'Cancel draft', danger: true });
+              menuItems.push({ key: 'cancel-draft', label: t.pages.donationCampaigns.cancelDraft, danger: true });
             }
             if (row.status === 'OPEN') {
-              menuItems.push({ key: 'close', label: 'Close campaign', danger: true });
+              menuItems.push({ key: 'close', label: t.pages.donationCampaigns.closeCampaign, danger: true });
             }
-            menuItems.push({ key: 'delete', label: 'Delete', danger: true });
+            menuItems.push({ key: 'delete', label: t.common.delete, danger: true });
             return (
               <>
                 {(!row.status || row.status === 'DRAFT' || row.status === 'OPEN') && (
@@ -261,10 +268,10 @@ export default function DonationCampaignPage() {
                 )}
                 {row.status === 'DRAFT' && (
                   <Button
-                    onClick={() => void runLifecycle(donationCampaignService.open, row.id, 'Donation campaign opened.')}
+                    onClick={() => void runLifecycle(donationCampaignService.open, row.id, t.pages.donationCampaigns.opened)}
                     htmlType='button'
                     size='small'
-                    type='primary'>Open campaign</Button>
+                    type='primary'>{t.pages.donationCampaigns.openCampaign}</Button>
                 )}
                 <Dropdown
                   menu={{
@@ -287,19 +294,19 @@ export default function DonationCampaignPage() {
 
       <Modal
         open={pendingLifecycle !== null}
-        title={pendingLifecycle?.kind === 'close' ? 'Close campaign' : pendingLifecycle?.kind === 'cancelDraft' ? 'Cancel draft campaign' : 'Delete campaign'}
+        title={pendingLifecycle?.kind === 'close' ? t.pages.donationCampaigns.closeTitle : pendingLifecycle?.kind === 'cancelDraft' ? t.pages.donationCampaigns.cancelDraftTitle : t.pages.donationCampaigns.deleteTitle}
         onOk={() => void runPendingLifecycle()}
         onCancel={() => setPendingLifecycle(null)}
-        okText={pendingLifecycle?.kind === 'close' ? 'Confirm close' : pendingLifecycle?.kind === 'cancelDraft' ? 'Confirm cancellation' : 'Confirm delete'}
+        okText={pendingLifecycle?.kind === 'close' ? t.pages.donationCampaigns.confirmClose : pendingLifecycle?.kind === 'cancelDraft' ? t.pages.donationCampaigns.confirmCancellation : t.pages.donationCampaigns.confirmDelete}
         okType="danger"
-        cancelText="Cancel"
+        cancelText={t.common.cancel}
         destroyOnHidden
       >
         <Typography.Text>
           {pendingLifecycle?.name ? `${pendingLifecycle.name} — ` : ''}
-          {pendingLifecycle?.kind === 'close' && 'Close this campaign? Households can no longer register.'}
-          {pendingLifecycle?.kind === 'cancelDraft' && 'Cancel this draft campaign? This cannot be undone.'}
-          {pendingLifecycle?.kind === 'delete' && 'Delete this campaign? This cannot be undone.'}
+          {pendingLifecycle?.kind === 'close' && t.pages.donationCampaigns.closeBody}
+          {pendingLifecycle?.kind === 'cancelDraft' && t.pages.donationCampaigns.cancelBody}
+          {pendingLifecycle?.kind === 'delete' && t.pages.donationCampaigns.deleteBody}
         </Typography.Text>
       </Modal>
     </div>

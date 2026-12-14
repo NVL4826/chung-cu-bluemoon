@@ -6,6 +6,7 @@ import type { DonationCampaign, DonationRegistrationView } from '../types/domain
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Form, Input, Modal, Typography, Checkbox } from 'antd';
 
 /**
@@ -14,6 +15,13 @@ import { Alert, Button, Card, Form, Input, Modal, Typography, Checkbox } from 'a
  * hiện mang USER (chốt ở đợt FE-6) — trang nối đúng contract, chờ backend nới quyền.
  */
 export default function ResidentDonationPage() {
+  const { t } = useLocale();
+  const statusLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      NOT_REGISTERED: t.pages.residentDonations.statusNotRegistered, REGISTERED: t.pages.residentDonations.statusRegistered, PAID: t.pages.residentDonations.statusPaid,
+    };
+    return map[v] ?? v;
+  };
   const [campaigns, setCampaigns] = useState<DonationCampaign[]>([]);
   const [campaignId, setCampaignId] = useState(0);
   const [status, setStatus] = useState<DonationRegistrationView | null>(null);
@@ -58,7 +66,7 @@ export default function ResidentDonationPage() {
     try {
       const saved = await residentDonationService.register(campaignId, Math.round(Number(amount)));
       setKnownVersion(saved.version);
-      setSuccess('Donation registered.');
+      setSuccess(t.pages.residentDonations.registered);
       await loadStatus();
     } catch (err) {
       setError(errorMessage(err));
@@ -75,7 +83,7 @@ export default function ResidentDonationPage() {
         status.donationId, Math.round(Number(amount)), knownVersion,
       );
       setKnownVersion(saved.version);
-      setSuccess('Donation amount updated.');
+      setSuccess(t.pages.residentDonations.amountUpdated);
       await loadStatus();
     } catch (err) {
       setError(errorMessage(err));
@@ -89,7 +97,7 @@ export default function ResidentDonationPage() {
     setSuccess(null);
     try {
       await residentDonationService.cancel(status.donationId);
-      setSuccess('Donation registration cancelled.');
+      setSuccess(t.pages.residentDonations.registrationCancelled);
       setKnownVersion(undefined);
       await loadStatus();
     } catch (err) {
@@ -99,25 +107,25 @@ export default function ResidentDonationPage() {
   }
 
   const registered = status?.status === 'REGISTERED';
-  const confirmLabel = `I confirm the amount of ${Number(amount || 0).toLocaleString('vi-VN')} VND`;
+  const confirmLabel = t.pages.residentDonations.confirmAmount.replace('{amount}', Number(amount || 0).toLocaleString('vi-VN'));
 
   return (
     <div>
       <PageHeader
-        title="My household donations"
+        title={t.pages.residentDonations.title}
         extra={
           <>
-            <Field label="Donation campaign">
+            <Field label={t.pages.residentDonations.campaign}>
               <AppSelect
                 value={campaignId || undefined}
-                placeholder="Select campaign"
+                placeholder={t.pages.residentDonations.selectCampaign}
                 onChange={(e) => { setCampaignId(Number(e.target.value)); setStatus(null); }}
               >
                 {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </AppSelect>
             </Field>
             <Button onClick={() => void loadStatus()} htmlType='button' type='primary'>
-              Load registration status
+              {t.pages.residentDonations.loadStatus}
             </Button>
           </>
         }
@@ -139,8 +147,8 @@ export default function ResidentDonationPage() {
 
       {status && (
         <Typography.Text type='secondary' style={{ display: 'block', marginBottom: 18 }}>
-          Campaign: {status.campaignName} · Household #{status.householdId} · Status: {status.status}
-          {status.amount != null ? ` · Amount: ${Number(status.amount).toLocaleString('vi-VN')} VND` : ''}
+          {t.pages.residentDonations.campaign}: {status.campaignName} · {t.pages.residentDonations.householdWord} #{status.householdId} · {t.common.status}: {statusLabel(status.status)}
+          {status.amount != null ? ` · ${t.pages.residentDonations.amountWord}: ${Number(status.amount).toLocaleString('vi-VN')} VND` : ''}
         </Typography.Text>
       )}
 
@@ -152,14 +160,14 @@ export default function ResidentDonationPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Register for this campaign</Typography.Title>
+            }}>{t.pages.residentDonations.registerTitle}</Typography.Title>
           <Form layout="vertical" onFinish={() => void saveRegister()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Your donation amount">
+            <Field label={t.pages.residentDonations.yourAmount}>
               <Input
                 type="number" step="1" min="0" value={amount}
                 onChange={(e) => { setAmount(e.target.value); setAmountConfirmed(false); }}
@@ -169,7 +177,7 @@ export default function ResidentDonationPage() {
             <Checkbox checked={amountConfirmed} onChange={(e) => setAmountConfirmed(e.target.checked)}>
               {confirmLabel}
             </Checkbox>
-            <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>Register donation</Button>
+            <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>{t.pages.residentDonations.registerBtn}</Button>
           </Form>
         </Card>
       )}
@@ -182,14 +190,14 @@ export default function ResidentDonationPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Update or cancel your registration</Typography.Title>
+            }}>{t.pages.residentDonations.updateTitle}</Typography.Title>
           <Form layout="vertical" onFinish={() => void saveUpdateAmount()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Your donation amount">
+            <Field label={t.pages.residentDonations.yourAmount}>
               <Input
                 type="number" step="1" min="0" value={amount}
                 onChange={(e) => { setAmount(e.target.value); setAmountConfirmed(false); }}
@@ -199,9 +207,9 @@ export default function ResidentDonationPage() {
             <Checkbox checked={amountConfirmed} onChange={(e) => setAmountConfirmed(e.target.checked)}>
               {confirmLabel}
             </Checkbox>
-            <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>Update amount</Button>
+            <Button disabled={!amountConfirmed} htmlType='submit' type='primary'>{t.pages.residentDonations.updateBtn}</Button>
             <Button onClick={() => setCancelOpen(true)} htmlType='button' danger>
-              Cancel registration
+              {t.pages.residentDonations.cancelRegistration}
             </Button>
           </Form>
         </Card>
@@ -209,19 +217,19 @@ export default function ResidentDonationPage() {
 
       <Modal
         open={cancelOpen}
-        title="Cancel registration"
+        title={t.pages.residentDonations.cancelRegistration}
         onOk={() => { setCancelOpen(false); void executeCancel(); }}
         onCancel={() => setCancelOpen(false)}
-        okText="Confirm cancellation"
+        okText={t.pages.residentDonations.confirmCancellation}
         okType="danger"
-        cancelText="Cancel"
+        cancelText={t.common.cancel}
         destroyOnHidden
       >
-        <Typography.Text>Cancel your donation registration for this campaign?</Typography.Text>
+        <Typography.Text>{t.pages.residentDonations.cancelBody}</Typography.Text>
       </Modal>
 
       {status?.status === 'PAID' && (
-        <Typography.Text type='secondary'>Your household has already paid for this campaign.</Typography.Text>
+        <Typography.Text type='secondary'>{t.pages.residentDonations.alreadyPaid}</Typography.Text>
       )}
     </div>
   );

@@ -69,7 +69,7 @@ export default function DonationPage() {
 
   async function saveRecord() {
     if (!amountConfirmed) {
-      setError('Please confirm the donation amount before saving');
+      setError(t.pages.donations.confirmAmountError);
       return;
     }
     setError(null);
@@ -96,7 +96,7 @@ export default function DonationPage() {
 
   async function saveRegister() {
     if (!registerAmountConfirmed) {
-      setError('Please confirm the registered amount before saving');
+      setError(t.pages.donations.confirmRegisteredError);
       return;
     }
     setError(null);
@@ -106,7 +106,7 @@ export default function DonationPage() {
         householdId: Number(registerForm.householdId),
         amountVnd: Math.round(Number(registerForm.amountVnd)),
       });
-      setSuccess('Household registered for the campaign.');
+      setSuccess(t.pages.donations.registered);
       setRegisterAmountConfirmed(false);
       setRegisterOpen(false);
       await reload();
@@ -134,7 +134,7 @@ export default function DonationPage() {
     setSuccess(null);
     try {
       await donationService.pay(id);
-      setSuccess('Cash payment recorded for the registered donation.');
+      setSuccess(t.pages.donations.cashRecorded);
       await Promise.all([reload(), loadUnpaid()]);
     } catch (err) {
       setError(errorMessage(err));
@@ -146,7 +146,7 @@ export default function DonationPage() {
     setSuccess(null);
     try {
       await donationService.cancelRegistration(id);
-      setSuccess('Donation registration cancelled.');
+      setSuccess(t.pages.donations.registrationCancelled);
       await Promise.all([reload(), loadUnpaid()]);
     } catch (err) {
       setError(errorMessage(err));
@@ -181,19 +181,21 @@ export default function DonationPage() {
   }
 
   const cancelMenuItem = (): MenuProps['items'] => ([
-    { key: 'cancel', label: 'Cancel registration', danger: true },
+    { key: 'cancel', label: t.pages.donations.cancelRegistrationMenu, danger: true },
   ]);
+  const registrationLabel = (v: string | null | undefined): string =>
+    (v === 'REGISTERED' ? t.pages.donations.statusRegistered : v ?? '');
 
   const openCampaigns = campaigns.filter((c) => !c.status || c.status === 'OPEN');
 
   return (
     <div>
       <PageHeader
-        title="Donations"
+        title={t.menu.donations}
         extra={
           <>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>New donation</Button>
-            <Button icon={<PlusOutlined />} onClick={openRegister}>New registration</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t.pages.donations.newDonation}</Button>
+            <Button icon={<PlusOutlined />} onClick={openRegister}>{t.pages.donations.newRegistration}</Button>
           </>
         }
       />
@@ -212,15 +214,15 @@ export default function DonationPage() {
         }}
         title={success}></Alert>}
       <Drawer
-        title={editingId === null ? 'Record donation' : 'Edit donation'}
+        title={editingId === null ? t.pages.donations.recordTitle : t.pages.donations.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeRecordForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeRecordForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' disabled={!amountConfirmed} onClick={() => void saveRecord()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+            <Button onClick={closeRecordForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' disabled={!amountConfirmed} onClick={() => void saveRecord()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -236,41 +238,41 @@ export default function DonationPage() {
           flexDirection: 'column',
           gap: 16
         }}>
-          <Divider>Donation</Divider>
-          <Field label="Household">
+          <Divider>{t.pages.donations.divider}</Divider>
+          <Field label={t.common.household}>
             <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Campaign">
+          <Field label={t.pages.donations.campaign}>
             <AppSelect value={form.donationCampaignId} onChange={(e) => setForm({ ...form, donationCampaignId: Number(e.target.value) })} required>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Amount">
+          <Field label={t.common.amount}>
             <Input type="number" step="1" min="0" value={form.amount} onChange={(e) => { setForm({ ...form, amount: Number(e.target.value) }); setAmountConfirmed(false); }} required />
           </Field>
           <Checkbox
             checked={amountConfirmed}
             onChange={(e) => setAmountConfirmed(e.target.checked)}
           >
-            I confirm the donation amount of {Number(form.amount || 0).toLocaleString('vi-VN')} VND
+            {t.pages.donations.confirmDonationAmount.replace('{amount}', Number(form.amount || 0).toLocaleString('vi-VN'))}
           </Checkbox>
-          <Field label="Date">
+          <Field label={t.common.date}>
             <AppDatePicker value={form.donationDate ?? ''} onChange={(e) => setForm({ ...form, donationDate: e.target.value })} />
           </Field>
         </Form>
       </Drawer>
       <Drawer
-        title="Register household for a campaign"
+        title={t.pages.donations.registerTitle}
         placement="right"
         open={registerOpen}
         onClose={closeRegisterForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeRegisterForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' disabled={!registerAmountConfirmed} onClick={() => void saveRegister()}>Register household</Button>
+            <Button onClick={closeRegisterForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' disabled={!registerAmountConfirmed} onClick={() => void saveRegister()}>{t.pages.donations.registerHouseholdBtn}</Button>
           </Flex>
         }
       >
@@ -286,18 +288,18 @@ export default function DonationPage() {
           flexDirection: 'column',
           gap: 16
         }}>
-          <Divider>Registration</Divider>
-          <Field label="Register campaign">
+          <Divider>{t.pages.donations.registerDivider}</Divider>
+          <Field label={t.pages.donations.registerCampaign}>
             <AppSelect value={registerForm.campaignId} onChange={(e) => setRegisterForm({ ...registerForm, campaignId: Number(e.target.value) })} required>
               {openCampaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Register household">
+          <Field label={t.pages.donations.registerHousehold}>
             <AppSelect value={registerForm.householdId} onChange={(e) => setRegisterForm({ ...registerForm, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Registered amount">
+          <Field label={t.pages.donations.registeredAmount}>
             <Input
               type="number" step="1" min="0" value={registerForm.amountVnd}
               onChange={(e) => { setRegisterForm({ ...registerForm, amountVnd: e.target.value }); setRegisterAmountConfirmed(false); }}
@@ -308,7 +310,7 @@ export default function DonationPage() {
             checked={registerAmountConfirmed}
             onChange={(e) => setRegisterAmountConfirmed(e.target.checked)}
           >
-            I confirm the registered amount of {Number(registerForm.amountVnd || 0).toLocaleString('vi-VN')} VND
+            {t.pages.donations.confirmRegisteredAmount.replace('{amount}', Number(registerForm.amountVnd || 0).toLocaleString('vi-VN'))}
           </Checkbox>
         </Form>
       </Drawer>
@@ -316,19 +318,19 @@ export default function DonationPage() {
         defaultActiveKey="donations"
         items={[
           {
-            key: 'donations', label: 'Donations',
+            key: 'donations', label: t.pages.donations.donationsTab,
             children: (
       <Card style={{
         marginBottom: 18
       }}>
         <ResourceTable
           columns={[
-            { key: 'householdCode', label: 'Household' },
-            { key: 'campaignName', label: 'Campaign' },
-            { key: 'amount', label: 'Amount' },
-            { key: 'donationDate', label: 'Date' },
-            { key: 'registrationStatus', label: 'Status', render: (r) => r.registrationStatus ?? '' },
-            { key: 'createdBy', label: 'Recorded by' },
+            { key: 'householdCode', label: t.common.household },
+            { key: 'campaignName', label: t.pages.donations.campaign },
+            { key: 'amount', label: t.common.amount },
+            { key: 'donationDate', label: t.common.date },
+            { key: 'registrationStatus', label: t.common.status, render: (r) => registrationLabel(r.registrationStatus) },
+            { key: 'createdBy', label: t.pages.donations.recordedBy },
           ]}
           rows={items}
           onEdit={(row) => {
@@ -354,7 +356,7 @@ export default function DonationPage() {
                 onClick={() => void payDonation(row.id)}
                 htmlType='button'
                 size='small'
-                type='primary'>Record cash payment</Button>
+                type='primary'>{t.pages.donations.recordCash}</Button>
               <Dropdown
                 menu={{
                   items: cancelMenuItem(),
@@ -371,7 +373,7 @@ export default function DonationPage() {
             ),
           },
           {
-            key: 'unpaid', label: 'Registered but unpaid',
+            key: 'unpaid', label: t.pages.donations.unpaidTab,
             children: (
       <Card style={{
         marginBottom: 18
@@ -382,26 +384,26 @@ export default function DonationPage() {
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Unpaid campaign">
+          <Field label={t.pages.donations.unpaidCampaign}>
             <AppSelect value={unpaidCampaignId} onChange={(e) => setUnpaidCampaignId(Number(e.target.value))}>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Unpaid apartment number">
+          <Field label={t.pages.donations.unpaidApartmentNumber}>
             <Input value={unpaidFilters.apartmentNumber} onChange={(e) => setUnpaidFilters({ ...unpaidFilters, apartmentNumber: e.target.value })} />
           </Field>
-          <Field label="Unpaid head name">
+          <Field label={t.pages.donations.unpaidHeadName}>
             <Input value={unpaidFilters.headName} onChange={(e) => setUnpaidFilters({ ...unpaidFilters, headName: e.target.value })} />
           </Field>
-          <Button onClick={() => void loadUnpaid()} htmlType='button' type='primary'>Load registered unpaid</Button>
+          <Button onClick={() => void loadUnpaid()} htmlType='button' type='primary'>{t.pages.donations.loadUnpaid}</Button>
         </div>
         <ResourceTable
           columns={[
-            { key: 'householdCode', label: 'Household' },
-            { key: 'apartmentNumber', label: 'Apartment', render: (r) => r.apartmentNumber ?? '' },
-            { key: 'campaignName', label: 'Campaign' },
-            { key: 'amount', label: 'Amount' },
-            { key: 'registrationStatus', label: 'Status', render: (r) => r.registrationStatus ?? '' },
+            { key: 'householdCode', label: t.common.household },
+            { key: 'apartmentNumber', label: t.common.apartment, render: (r) => r.apartmentNumber ?? '' },
+            { key: 'campaignName', label: t.pages.donations.campaign },
+            { key: 'amount', label: t.common.amount },
+            { key: 'registrationStatus', label: t.common.status, render: (r) => registrationLabel(r.registrationStatus) },
           ]}
           rows={unpaidItems}
           extraActions={(row) => (
@@ -410,7 +412,7 @@ export default function DonationPage() {
                 onClick={() => void payDonation(row.id)}
                 htmlType='button'
                 size='small'
-                type='primary'>Record cash payment</Button>
+                type='primary'>{t.pages.donations.recordCash}</Button>
               <Dropdown
                 menu={{
                   items: cancelMenuItem(),
@@ -431,16 +433,16 @@ export default function DonationPage() {
 
       <Modal
         open={pendingCancel !== null}
-        title="Cancel registration"
+        title={t.pages.donations.cancelRegistrationTitle}
         onOk={() => { const id = pendingCancel?.id; setPendingCancel(null); if (id != null) void cancelRegistration(id); }}
         onCancel={() => setPendingCancel(null)}
-        okText="Confirm cancellation"
+        okText={t.pages.donations.confirmCancellation}
         okType="danger"
-        cancelText="Cancel"
+        cancelText={t.common.cancel}
         destroyOnHidden
       >
         <Typography.Text>
-          Cancel the donation registration{pendingCancel?.householdCode ? ` of household ${pendingCancel.householdCode}` : ''}?
+          {t.pages.donations.cancelBody}{pendingCancel?.householdCode ? t.pages.donations.cancelBodyOf.replace('{code}', pendingCancel.householdCode) : ''}?
         </Typography.Text>
       </Modal>
     </div>
