@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickByLabel } from './selectHelper';
 import PopulationChangePage from '../pages/PopulationChangePage';
@@ -60,7 +60,9 @@ describe('PopulationChangePage (FE-1)', () => {
     render(<PopulationChangePage />);
 
     await screen.findAllByText('HH01');
-    await user.type(screen.getByLabelText('Start date'), '2026-02-01');
+    // UX-3: form tạo nằm trong Drawer; ô ngày là DatePicker hiển thị MM/DD/YYYY.
+    await user.click(screen.getByRole('button', { name: /New population change/ }));
+    await user.type(await screen.findByLabelText('Start date'), '02/01/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Submit request' }));
 
     expect(await screen.findByText(/effective immediately/i)).toBeTruthy();
@@ -83,7 +85,11 @@ describe('PopulationChangePage (FE-1)', () => {
     render(<PopulationChangePage />);
 
     await user.click(await screen.findByRole('button', { name: 'Extend stay' }));
-    await user.type(screen.getByLabelText('New end date'), '2027-06-01');
+    // Không Enter ở đây: Enter trong DatePicker sẽ submit form Modal ngay trong jsdom;
+    // blur tường minh để picker chốt giá trị rồi mới bấm nút submit.
+    const newEndDate = await screen.findByLabelText('New end date');
+    await user.type(newEndDate, '06/01/2027');
+    fireEvent.blur(newEndDate);
     await user.click(screen.getByRole('button', { name: 'Confirm extension' }));
 
     await waitFor(() => expect(populationChangeService.extendTemporaryResidence).toHaveBeenCalledWith({
@@ -106,9 +112,10 @@ describe('PopulationChangePage (FE-1)', () => {
     render(<PopulationChangePage />);
 
     await screen.findAllByText('HH01');
+    await user.click(screen.getByRole('button', { name: /New population change/ }));
     await pickByLabel(user, 'Type', 'DEATH');
     expect(await screen.findByLabelText('New head of household')).toBeTruthy();
-    await user.type(screen.getByLabelText('Start date'), '2026-02-01');
+    await user.type(screen.getByLabelText('Start date'), '02/01/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Submit request' }));
 
     expect(await screen.findByText(/Choose a new head or end the household/)).toBeTruthy();

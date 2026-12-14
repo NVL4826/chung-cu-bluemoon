@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { householdService, residentService } from '../services/household.service';
 import { apartmentService } from '../services/apartment.service';
 import { errorMessage } from '../services/api';
 import type { Apartment, Gender, Household, HouseholdDetail, Resident } from '../types/domain';
 import { GENDERS } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Modal, Form } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Divider, Drawer, Flex, Input, Typography, Modal, Form } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 type HeadSource = 'new' | 'existing';
 
 export default function HouseholdPage() {
@@ -35,6 +38,7 @@ export default function HouseholdPage() {
   const [householdMembers, setHouseholdMembers] = useState<Resident[]>([]);
   const [headChange, setHeadChange] = useState<{ household: Household; residentId: number } | null>(null);
   const [endForm, setEndForm] = useState<{ household: Household; endDate: string; reason: string } | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   const reload = useCallback(async () => {
     setError(null);
@@ -77,8 +81,7 @@ export default function HouseholdPage() {
     })();
   }, []);
 
-  async function onCreate(event: FormEvent) {
-    event.preventDefault();
+  async function save() {
     setError(null);
     setSuccess(null);
     try {
@@ -100,6 +103,7 @@ export default function HouseholdPage() {
         moveInReason: createForm.moveInReason ? createForm.moveInReason : undefined,
       });
       setSuccess('Household created.');
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -189,15 +193,31 @@ export default function HouseholdPage() {
     }
   }
 
+  function openCreate() {
+    setCreateForm((current) => ({
+      householdCode: '', apartmentId: current.apartmentId, headSource: 'new' as HeadSource,
+      headResidentId: current.headResidentId, headFullName: '', headDateOfBirth: '',
+      headGender: 'MALE' as Gender, headPhoneNumber: '', headEmail: '',
+      contactPhoneNumber: '', contactEmail: '', moveInDate: '', moveInReason: '',
+    }));
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+  }
+
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Households</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Households"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New household
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -212,30 +232,39 @@ export default function HouseholdPage() {
         }}
         title={success}></Alert>}
 
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
+      <Drawer
+        title="Create household"
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => void save()}>Create household</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
           style={{
-            marginTop: 0
-          }}>Create household</Typography.Title>
-        <form onSubmit={onCreate} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Divider>Household</Divider>
           <Field label="Household code (blank = auto)">
             <Input value={createForm.householdCode} onChange={(e) => setCreateForm({ ...createForm, householdCode: e.target.value })} />
           </Field>
           <Field label="Apartment">
-            <AppSelect value={createForm.apartmentId} onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value) })} required>
+            <AppSelect value={createForm.apartmentId || undefined} placeholder="Select apartment" onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value) })} required>
               {emptyApartments.map((a) => (
                 <option key={a.id} value={a.id}>{a.apartmentNumber}{a.areaM2 ? ` (${a.areaM2} m²)` : ''}</option>
               ))}
             </AppSelect>
           </Field>
+          <Divider>Head of household</Divider>
           <Field label="Head source">
             <AppSelect
               value={createForm.headSource}
@@ -251,7 +280,7 @@ export default function HouseholdPage() {
                 <Input value={createForm.headFullName} onChange={(e) => setCreateForm({ ...createForm, headFullName: e.target.value })} required />
               </Field>
               <Field label="Head date of birth">
-                <Input type="date" value={createForm.headDateOfBirth} onChange={(e) => setCreateForm({ ...createForm, headDateOfBirth: e.target.value })} required />
+                <AppDatePicker value={createForm.headDateOfBirth} onChange={(e) => setCreateForm({ ...createForm, headDateOfBirth: e.target.value })} required />
               </Field>
               <Field label="Head gender">
                 <AppSelect value={createForm.headGender} onChange={(e) => setCreateForm({ ...createForm, headGender: e.target.value as Gender })}>
@@ -267,28 +296,29 @@ export default function HouseholdPage() {
             </>
           ) : (
             <Field label="Former resident">
-              <AppSelect value={createForm.headResidentId} onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
+              <AppSelect value={createForm.headResidentId || undefined} placeholder="Select former resident" onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
                 {formerResidents.map((r) => (
                   <option key={r.id} value={r.id}>{r.fullName}{r.apartmentNumber ? ` (${r.apartmentNumber})` : ''}</option>
                 ))}
               </AppSelect>
             </Field>
           )}
+          <Divider>Move-in</Divider>
           <Field label="Move-in date">
-            <Input type="date" value={createForm.moveInDate} onChange={(e) => setCreateForm({ ...createForm, moveInDate: e.target.value })} required />
+            <AppDatePicker value={createForm.moveInDate} onChange={(e) => setCreateForm({ ...createForm, moveInDate: e.target.value })} required />
           </Field>
           <Field label="Move-in reason">
             <Input value={createForm.moveInReason} onChange={(e) => setCreateForm({ ...createForm, moveInReason: e.target.value })} required />
           </Field>
+          <Divider>Contact</Divider>
           <Field label="Contact phone">
             <Input value={createForm.contactPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, contactPhoneNumber: e.target.value })} />
           </Field>
           <Field label="Contact email">
             <Input value={createForm.contactEmail} onChange={(e) => setCreateForm({ ...createForm, contactEmail: e.target.value })} />
           </Field>
-          <Button htmlType='submit' type='primary'>Create household</Button>
-        </form>
-      </Card>
+        </Form>
+      </Drawer>
 
       {contactEdit && (
         <Modal
@@ -356,7 +386,7 @@ export default function HouseholdPage() {
             alignItems: 'end'
           }}>
             <Field label="End date">
-              <Input type="date" value={endForm.endDate} onChange={(e) => setEndForm({ ...endForm, endDate: e.target.value })} />
+              <AppDatePicker value={endForm.endDate} onChange={(e) => setEndForm({ ...endForm, endDate: e.target.value })} />
             </Field>
             <Field label="End reason">
               <Input
@@ -380,7 +410,7 @@ export default function HouseholdPage() {
           marginBottom: 12,
           flexWrap: 'wrap'
         }}>
-          <Input placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <Input aria-label="Search keyword" placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
           <Button onClick={() => { setAppliedKeyword(keyword); setPage(0); }} htmlType='button' type='primary'>Search</Button>
           {appliedKeyword && (
             <Button
@@ -388,6 +418,10 @@ export default function HouseholdPage() {
               htmlType='button'>Clear</Button>
           )}
         </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           pagination={false}
           columns={[

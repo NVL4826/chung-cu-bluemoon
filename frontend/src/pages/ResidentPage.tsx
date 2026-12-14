@@ -1,12 +1,20 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { householdService, residentService, type ResidentListParams } from '../services/household.service';
 import { errorMessage } from '../services/api';
 import type { Household, Resident, ResidentDetail, ResidentRequest } from '../types/domain';
 import { GENDERS, RELATIONSHIPS } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Divider, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
+
+const EMPTY_FORM: ResidentRequest = {
+  householdId: 0, fullName: '', dateOfBirth: '', gender: 'MALE', idCardNumber: '',
+  relationshipWithOwner: 'CHILD', isOwner: false, phoneNumber: '', email: '',
+};
 
 export default function ResidentPage() {
   const [items, setItems] = useState<Resident[]>([]);
@@ -17,10 +25,8 @@ export default function ResidentPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
   const [detail, setDetail] = useState<ResidentDetail | null>(null);
-  const [form, setForm] = useState<ResidentRequest>({
-    householdId: 0, fullName: '', dateOfBirth: '', gender: 'MALE', idCardNumber: '',
-    relationshipWithOwner: 'CHILD', isOwner: false, phoneNumber: '', email: '',
-  });
+  const [form, setForm] = useState<ResidentRequest>(EMPTY_FORM);
+  const [formOpen, setFormOpen] = useState(false);
 
   const [filters, setFilters] = useState({
     apartmentNumber: '', name: '', phone: '', scope: 'RESIDING', residencyStatus: '',
@@ -59,8 +65,7 @@ export default function ResidentPage() {
     });
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function save() {
     setError(null);
     try {
       const payload: ResidentRequest = {
@@ -78,10 +83,24 @@ export default function ResidentPage() {
       }
       setEditingId(null);
       setEditingVersion(undefined);
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
     }
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setForm((current) => ({ ...EMPTY_FORM, householdId: current.householdId }));
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setFormOpen(false);
   }
 
   async function onDetail(row: Resident) {
@@ -95,13 +114,15 @@ export default function ResidentPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Residents</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Residents"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New resident
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -111,67 +132,15 @@ export default function ResidentPage() {
       <Card style={{
         marginBottom: 18
       }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>{editingId === null ? 'Add resident' : 'Edit resident'}</Typography.Title>
-        <form onSubmit={onSubmit} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Household">
-            <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
-              {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label="Full name">
-            <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
-          </Field>
-          <Field label="Date of birth">
-            <Input type="date" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} required />
-          </Field>
-          <Field label="Gender">
-            <AppSelect value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as ResidentRequest['gender'] })}>
-              {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label="ID card number">
-            <Input value={form.idCardNumber} onChange={(e) => setForm({ ...form, idCardNumber: e.target.value })} />
-          </Field>
-          <Field label="Phone number">
-            <Input value={form.phoneNumber ?? ''} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} />
-          </Field>
-          <Field label="Email">
-            <Input value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </Field>
-          <Field label="Relationship with owner">
-            <AppSelect value={form.relationshipWithOwner} onChange={(e) => setForm({ ...form, relationshipWithOwner: e.target.value as ResidentRequest['relationshipWithOwner'] })}>
-              {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r}</option>)}
-            </AppSelect>
-          </Field>
-          <Checkbox
-            checked={form.isOwner}
-            onChange={(e) => setForm({ ...form, isOwner: e.target.checked })}>Household owner
-                      </Checkbox>
-          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create' : 'Save changes'}</Button>
-        </form>
-      </Card>
-      <Card style={{
-        marginBottom: 18
-      }}>
         <div style={{
           display: 'flex',
           gap: 10,
           alignItems: 'center',
-          marginBottom: 12,
           flexWrap: 'wrap'
         }}>
-          <Input placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
-          <Input placeholder="Full name" value={filters.name} onChange={(e) => setFilters({ ...filters, name: e.target.value })} />
-          <Input placeholder="Phone (digits, min 3)" value={filters.phone} onChange={(e) => setFilters({ ...filters, phone: e.target.value })} />
+          <Input aria-label="Apartment number" placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
+          <Input aria-label="Full name" placeholder="Full name" value={filters.name} onChange={(e) => setFilters({ ...filters, name: e.target.value })} />
+          <Input aria-label="Phone (digits, min 3)" placeholder="Phone (digits, min 3)" value={filters.phone} onChange={(e) => setFilters({ ...filters, phone: e.target.value })} />
           <AppSelect aria-label="Residency scope" value={filters.scope} onChange={(e) => setFilters({ ...filters, scope: e.target.value })}>
             <option value="RESIDING">Residing</option>
             <option value="ENDED">Ended</option>
@@ -186,6 +155,10 @@ export default function ResidentPage() {
           </AppSelect>
           <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
         </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           pagination={false}
           columns={[
@@ -212,6 +185,7 @@ export default function ResidentPage() {
               phoneNumber: row.phoneNumber ?? '', email: row.email ?? '',
               relationshipWithOwner: row.relationshipWithOwner, isOwner: row.isOwner,
             });
+            setFormOpen(true);
           }}
           onDelete={async (row) => {
             if (!window.confirm(`Delete resident ${row.fullName}?`)) return;
@@ -238,6 +212,68 @@ export default function ResidentPage() {
           <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>Next</Button>
         </div>
       </Card>
+
+      <Drawer
+        title={editingId === null ? 'Add resident' : 'Edit resident'}
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Divider>Household</Divider>
+          <Field label="Household">
+            <AppSelect value={form.householdId || undefined} placeholder="Select household" onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+              {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
+            </AppSelect>
+          </Field>
+          <Divider>Resident</Divider>
+          <Field label="Full name">
+            <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
+          </Field>
+          <Field label="Date of birth">
+            <AppDatePicker value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} required />
+          </Field>
+          <Field label="Gender">
+            <AppSelect value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as ResidentRequest['gender'] })}>
+              {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
+            </AppSelect>
+          </Field>
+          <Divider>Contact</Divider>
+          <Field label="ID card number">
+            <Input value={form.idCardNumber} onChange={(e) => setForm({ ...form, idCardNumber: e.target.value })} />
+          </Field>
+          <Field label="Phone number">
+            <Input value={form.phoneNumber ?? ''} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} />
+          </Field>
+          <Field label="Email">
+            <Input value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          </Field>
+          <Divider>Relationship</Divider>
+          <Field label="Relationship with owner">
+            <AppSelect value={form.relationshipWithOwner} onChange={(e) => setForm({ ...form, relationshipWithOwner: e.target.value as ResidentRequest['relationshipWithOwner'] })}>
+              {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r}</option>)}
+            </AppSelect>
+          </Field>
+          <Checkbox
+            checked={form.isOwner}
+            onChange={(e) => setForm({ ...form, isOwner: e.target.checked })}>Household owner
+                      </Checkbox>
+        </Form>
+      </Drawer>
 
       {detail && (
         <Card style={{

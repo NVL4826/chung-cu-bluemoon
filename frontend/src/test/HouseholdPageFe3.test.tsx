@@ -67,8 +67,10 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
 
   async function fillCommon(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByText('HH03');
+    // UX-3: form tạo hộ nằm trong Drawer; ô ngày là DatePicker hiển thị MM/DD/YYYY.
+    await user.click(screen.getByRole('button', { name: /New household/ }));
     await pickByLabel(user, 'Apartment', '101 (80 m²)');
-    await user.type(screen.getByLabelText('Move-in date'), '2026-01-05');
+    await user.type(await screen.findByLabelText('Move-in date'), '01/05/2026{enter}');
     await user.type(screen.getByLabelText('Move-in reason'), 'Moved in for work');
   }
 
@@ -78,7 +80,7 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     await fillCommon(user);
 
     await user.type(screen.getByLabelText('Head full name'), 'Le Van D');
-    await user.type(screen.getByLabelText('Head date of birth'), '1992-03-04');
+    await user.type(screen.getByLabelText('Head date of birth'), '03/04/1992{enter}');
     await user.click(screen.getByRole('button', { name: 'Create household' }));
 
     await waitFor(() => expect(householdService.create).toHaveBeenCalledWith(
@@ -142,7 +144,7 @@ describe('HouseholdPage (FE-3, UC007/008)', () => {
     render(<HouseholdPage />);
 
     await user.click(await screen.findByRole('button', { name: 'End household' }));
-    await user.type(screen.getByLabelText('End date'), '2026-06-01');
+    await user.type(screen.getByLabelText('End date'), '06/01/2026');
     await user.type(screen.getByLabelText('End reason'), 'Whole household moved away');
     await user.click(screen.getByRole('button', { name: 'Confirm end household' }));
 

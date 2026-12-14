@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { populationChangeService, type PopulationChangeRequest } from '../services/populationChange.service';
 import { householdService, residentService } from '../services/household.service';
 import { errorMessage } from '../services/api';
 import type { Household, PopulationChange, Resident } from '../types/domain';
 import { CHANGE_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Checkbox } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Divider, Drawer, Flex, Form, Input, Modal, Typography, Checkbox } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 const HEAD_DEPARTURE_TYPES = ['MOVE_OUT', 'DEATH'];
 
 export default function PopulationChangePage() {
@@ -26,6 +29,7 @@ export default function PopulationChangePage() {
     destinationAddress: '', sourceAddress: '',
   });
   const [headSuccessor, setHeadSuccessor] = useState({ newHeadResidentId: 0, endHousehold: false });
+  const [formOpen, setFormOpen] = useState(false);
 
   const selectedResident = residents.find((r) => r.id === form.residentId);
   const needsHeadDecision = Boolean(
@@ -82,8 +86,7 @@ export default function PopulationChangePage() {
     }
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function save() {
     setError(null);
     setSuccess(null);
     if (needsHeadDecision && !headSuccessor.newHeadResidentId && !headSuccessor.endHousehold) {
@@ -105,14 +108,24 @@ export default function PopulationChangePage() {
       });
       setSuccess('Population change recorded and effective immediately.');
       setHeadSuccessor({ newHeadResidentId: 0, endHousehold: false });
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
     }
   }
 
-  async function onExtend(event: FormEvent) {
-    event.preventDefault();
+  function openCreate() {
+    setHeadSuccessor({ newHeadResidentId: 0, endHousehold: false });
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setHeadSuccessor({ newHeadResidentId: 0, endHousehold: false });
+    setFormOpen(false);
+  }
+
+  async function onExtend() {
     if (!extendTarget) return;
     setError(null);
     setSuccess(null);
@@ -144,13 +157,15 @@ export default function PopulationChangePage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Population Changes</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Population Changes"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New population change
+          </Button>
+        }
+      />
+      {error && !formOpen && !extendTarget && <Alert
         type='error'
         showIcon
         style={{
@@ -164,93 +179,6 @@ export default function PopulationChangePage() {
           marginBottom: 14
         }}
         title={success}></Alert>}
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>New request</Typography.Title>
-        <form onSubmit={onSubmit} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Resident">
-            <AppSelect value={form.residentId} onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
-              {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label="Type">
-            <AppSelect value={form.changeType} onChange={(e) => setForm({ ...form, changeType: e.target.value as PopulationChangeRequest['changeType'] })}>
-              {CHANGE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label="Start date">
-            <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
-          </Field>
-          <Field label="End date">
-            <Input type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
-          </Field>
-          <Field label="Reason">
-            <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
-          </Field>
-          <Field label="Destination address">
-            <Input value={form.destinationAddress} onChange={(e) => setForm({ ...form, destinationAddress: e.target.value })} />
-          </Field>
-          <Field label="Source address">
-            <Input value={form.sourceAddress} onChange={(e) => setForm({ ...form, sourceAddress: e.target.value })} />
-          </Field>
-          {needsHeadDecision && (
-            <>
-              <Field label="New head of household">
-                <AppSelect
-                  value={headSuccessor.newHeadResidentId}
-                  onChange={(e) => setHeadSuccessor({ ...headSuccessor, newHeadResidentId: Number(e.target.value) })}
-                >
-                  <option value={0}>Select new head</option>
-                  {headCandidates.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-                </AppSelect>
-              </Field>
-              <Checkbox
-                checked={headSuccessor.endHousehold}
-                onChange={(e) => setHeadSuccessor({ ...headSuccessor, endHousehold: e.target.checked })}>End the household instead
-                              </Checkbox>
-            </>
-          )}
-          <Button htmlType='submit' type='primary'>Submit request</Button>
-        </form>
-      </Card>
-
-      {extendTarget && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>Extend temporary residence — {extendTarget.residentName ?? extendTarget.residentId}</Typography.Title>
-          <Typography.Text type='secondary'>
-            Only within the 15-day window before the expected end date ({extendTarget.expectedEndDate ?? extendTarget.endDate ?? '—'});
-            the new end date must be later and no more than 2 years after it.
-          </Typography.Text>
-          <form onSubmit={onExtend} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label="New end date">
-              <Input type="date" value={extendEndDate} onChange={(e) => setExtendEndDate(e.target.value)} required />
-            </Field>
-            <Button htmlType='submit' type='primary'>Confirm extension</Button>
-            <Button onClick={() => setExtendTarget(null)} htmlType='button'>Cancel</Button>
-          </form>
-        </Card>
-      )}
 
       <Card style={{
         marginBottom: 18
@@ -259,7 +187,6 @@ export default function PopulationChangePage() {
           display: 'flex',
           gap: 10,
           alignItems: 'center',
-          marginBottom: 12,
           flexWrap: 'wrap'
         }}>
           <Field label="Filter by resident">
@@ -275,6 +202,11 @@ export default function PopulationChangePage() {
             </AppSelect>
           </Field>
         </div>
+      </Card>
+
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           columns={[
             { key: 'residentName', label: 'Resident' },
@@ -301,6 +233,112 @@ export default function PopulationChangePage() {
           )}
         />
       </Card>
+
+      <Drawer
+        title="New request"
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => void save()}>Submit request</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Divider>Change</Divider>
+          <Field label="Resident">
+            <AppSelect value={form.residentId || undefined} placeholder="Select resident" onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
+              {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
+            </AppSelect>
+          </Field>
+          <Field label="Type">
+            <AppSelect value={form.changeType} onChange={(e) => setForm({ ...form, changeType: e.target.value as PopulationChangeRequest['changeType'] })}>
+              {CHANGE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            </AppSelect>
+          </Field>
+          <Divider>Period</Divider>
+          <Field label="Start date">
+            <AppDatePicker value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
+          </Field>
+          <Field label="End date">
+            <AppDatePicker value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
+          </Field>
+          <Divider>Reason and addresses</Divider>
+          <Field label="Reason">
+            <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+          </Field>
+          <Field label="Destination address">
+            <Input value={form.destinationAddress} onChange={(e) => setForm({ ...form, destinationAddress: e.target.value })} />
+          </Field>
+          <Field label="Source address">
+            <Input value={form.sourceAddress} onChange={(e) => setForm({ ...form, sourceAddress: e.target.value })} />
+          </Field>
+          {needsHeadDecision && (
+            <>
+              <Divider>Head of household</Divider>
+              <Field label="New head of household">
+                <AppSelect
+                  value={headSuccessor.newHeadResidentId || undefined}
+                  placeholder="Select new head"
+                  onChange={(e) => setHeadSuccessor({ ...headSuccessor, newHeadResidentId: Number(e.target.value) })}
+                >
+                  {headCandidates.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
+                </AppSelect>
+              </Field>
+              <Checkbox
+                checked={headSuccessor.endHousehold}
+                onChange={(e) => setHeadSuccessor({ ...headSuccessor, endHousehold: e.target.checked })}>End the household instead
+                               </Checkbox>
+            </>
+          )}
+        </Form>
+      </Drawer>
+
+      {extendTarget && (
+        <Modal
+          open
+          title={<>Extend temporary residence — {extendTarget.residentName ?? extendTarget.residentId}</>}
+          onCancel={() => setExtendTarget(null)}
+          footer={null}
+          destroyOnHidden>
+          {error && <Alert
+            type='error'
+            showIcon
+            style={{
+              marginBottom: 14
+            }}
+            title={error}></Alert>}
+          <Typography.Text type='secondary'>
+            Only within the 15-day window before the expected end date ({extendTarget.expectedEndDate ?? extendTarget.endDate ?? '—'});
+            the new end date must be later and no more than 2 years after it.
+          </Typography.Text>
+          <Form layout="vertical" onFinish={() => void onExtend()}>
+            <Field label="New end date">
+              <AppDatePicker value={extendEndDate} onChange={(e) => setExtendEndDate(e.target.value)} required />
+            </Field>
+            <div style={{
+              display: 'flex',
+              gap: 10,
+              alignItems: 'center',
+              marginTop: 12,
+              flexWrap: 'wrap'
+            }}>
+              <Button htmlType='submit' type='primary'>Confirm extension</Button>
+              <Button onClick={() => setExtendTarget(null)} htmlType='button'>Cancel</Button>
+            </div>
+          </Form>
+        </Modal>
+      )}
 
       {selectedDetail && (
         <Card style={{

@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { vehicleFeeService, vehicleService } from '../services/vehicle.service';
 import { errorMessage } from '../services/api';
 import type { Vehicle, VehicleFee } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Divider, Drawer, Flex, Form } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 
 export default function VehicleFeePage() {
   const [items, setItems] = useState<VehicleFee[]>([]);
@@ -14,6 +17,7 @@ export default function VehicleFeePage() {
   const [form, setForm] = useState({ vehicleId: 0, monthYear: '', ticketType: 'MONTHLY', day: '' });
   const [editingId, setEditingId] = useState<number | null>(null);
   const [queryForm, setQueryForm] = useState({ vehicleId: 0, monthYear: '' });
+  const [formOpen, setFormOpen] = useState(false);
 
   const reload = useCallback(async () => {
     setError(null);
@@ -39,8 +43,7 @@ export default function VehicleFeePage() {
     void reload();
   }, [reload]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function save() {
     setError(null);
     try {
       const payload = {
@@ -55,10 +58,22 @@ export default function VehicleFeePage() {
         await vehicleFeeService.update(editingId, payload);
       }
       setEditingId(null);
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
     }
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setForm((current) => ({ vehicleId: current.vehicleId, monthYear: '', ticketType: 'MONTHLY', day: '' }));
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setEditingId(null);
+    setFormOpen(false);
   }
 
   async function onQueryByVehicle() {
@@ -76,56 +91,21 @@ export default function VehicleFeePage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Vehicle Fees</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Vehicle Fees"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New fee
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
           marginBottom: 14
         }}
         title={error}></Alert>}
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>{editingId === null ? 'Create fee' : 'Edit fee'}</Typography.Title>
-        <form onSubmit={onSubmit} style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label="Vehicle">
-            <AppSelect value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: Number(e.target.value) })} required>
-              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label="Month (yyyy-MM)">
-            <Input placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} />
-          </Field>
-          <Field label="Ticket type">
-            <AppSelect value={form.ticketType} onChange={(e) => setForm({ ...form, ticketType: e.target.value })}>
-              <option value="MONTHLY">MONTHLY</option>
-              <option value="DAILY">DAILY</option>
-            </AppSelect>
-          </Field>
-          <Field label="Day (for daily)">
-            <Input type="date" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} />
-          </Field>
-          <Button htmlType='submit' type='primary'>{editingId === null ? 'Create fee' : 'Save changes'}</Button>
-          {editingId !== null && (
-            <Button onClick={() => setEditingId(null)} htmlType='button'>Cancel</Button>
-          )}
-        </form>
-      </Card>
       <Card style={{
         marginBottom: 18
       }}>
@@ -136,16 +116,20 @@ export default function VehicleFeePage() {
           alignItems: 'end'
         }}>
           <Field label="Query vehicle">
-            <AppSelect value={queryForm.vehicleId} onChange={(e) => setQueryForm({ ...queryForm, vehicleId: Number(e.target.value) })}>
+            <AppSelect value={queryForm.vehicleId || undefined} placeholder="Select vehicle" onChange={(e) => setQueryForm({ ...queryForm, vehicleId: Number(e.target.value) })}>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
             </AppSelect>
           </Field>
           <Field label="Query month (yyyy-MM)">
-            <Input placeholder="2026-12" value={queryForm.monthYear} onChange={(e) => setQueryForm({ ...queryForm, monthYear: e.target.value })} />
+            <AppDatePicker picker="month" placeholder="2026-12" value={queryForm.monthYear} onChange={(e) => setQueryForm({ ...queryForm, monthYear: e.target.value })} />
           </Field>
           <Button onClick={() => void onQueryByVehicle()} htmlType='button' type='primary'>Search by vehicle</Button>
           <Button onClick={() => void reload()} htmlType='button'>Show all</Button>
         </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           columns={[
             { key: 'vehicleId', label: 'Vehicle ID' },
@@ -163,6 +147,7 @@ export default function VehicleFeePage() {
               vehicleId: row.vehicleId, monthYear: row.monthYear ?? '',
               ticketType: row.ticketType ?? 'MONTHLY', day: row.day ?? '',
             });
+            setFormOpen(true);
           }}
           onDelete={async (row) => {
             try {
@@ -195,6 +180,48 @@ export default function VehicleFeePage() {
           )}
         />
       </Card>
+
+      <Drawer
+        title={editingId === null ? 'Create fee' : 'Edit fee'}
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create fee' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
+          style={{
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Divider>Vehicle fee</Divider>
+          <Field label="Vehicle">
+            <AppSelect value={form.vehicleId || undefined} placeholder="Select vehicle" onChange={(e) => setForm({ ...form, vehicleId: Number(e.target.value) })} required>
+              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
+            </AppSelect>
+          </Field>
+          <Field label="Month (yyyy-MM)">
+            <AppDatePicker picker="month" placeholder="2026-12" value={form.monthYear} onChange={(e) => setForm({ ...form, monthYear: e.target.value })} />
+          </Field>
+          <Field label="Ticket type">
+            <AppSelect value={form.ticketType} onChange={(e) => setForm({ ...form, ticketType: e.target.value })}>
+              <option value="MONTHLY">MONTHLY</option>
+              <option value="DAILY">DAILY</option>
+            </AppSelect>
+          </Field>
+          <Field label="Day (for daily)">
+            <AppDatePicker value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} />
+          </Field>
+        </Form>
+      </Drawer>
     </div>
   );
 }

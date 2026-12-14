@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import {
   apartmentService,
@@ -10,9 +10,12 @@ import { errorMessage } from '../services/api';
 import type { Apartment, ApartmentDetail, Ownership, OwnerType } from '../types/domain';
 import { OWNER_TYPES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
+import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
-import { Alert, Button, Card, Input, Typography, Modal, Form } from 'antd';
+import PageHeader from '../components/PageHeader';
+import { Alert, Button, Card, Divider, Drawer, Flex, Input, Typography, Modal, Form } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 interface OwnerRowForm extends Omit<OwnershipRequest, 'version'> {}
 
 const emptyOwnerRow: OwnerRowForm = {
@@ -51,6 +54,7 @@ export default function ApartmentPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
 
+  const [formOpen, setFormOpen] = useState(false);
   const [detail, setDetail] = useState<ApartmentDetail | null>(null);
   const [ownerAction, setOwnerAction] = useState<OwnerActionState | null>(null);
 
@@ -83,8 +87,7 @@ export default function ApartmentPage() {
     });
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function save() {
     setError(null);
     setSuccess(null);
     try {
@@ -118,6 +121,7 @@ export default function ApartmentPage() {
       setEditingVersion(undefined);
       setForm({ apartmentNumber: '', floor: '', type: '', areaM2: '', ownerStartDate: '' });
       setOwnerRows([emptyOwnerRow]);
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -134,6 +138,23 @@ export default function ApartmentPage() {
       areaM2: String(row.areaM2),
       ownerStartDate: '',
     });
+    setFormOpen(true);
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setForm({ apartmentNumber: '', floor: '', type: '', areaM2: '', ownerStartDate: '' });
+    setOwnerRows([emptyOwnerRow]);
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setEditingId(null);
+    setEditingVersion(undefined);
+    setForm({ apartmentNumber: '', floor: '', type: '', areaM2: '', ownerStartDate: '' });
+    setOwnerRows([emptyOwnerRow]);
+    setFormOpen(false);
   }
 
   async function viewDetail(id: number) {
@@ -213,13 +234,15 @@ export default function ApartmentPage() {
 
   return (
     <div>
-      <Typography.Title
-        level={1}
-        style={{
-          marginTop: 0,
-          marginBottom: 16
-        }}>Apartments</Typography.Title>
-      {error && <Alert
+      <PageHeader
+        title="Apartments"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            New apartment
+          </Button>
+        }
+      />
+      {error && !formOpen && <Alert
         type='error'
         showIcon
         style={{
@@ -234,15 +257,28 @@ export default function ApartmentPage() {
         }}
         title={success}></Alert>}
 
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
+      <Drawer
+        title={editingId === null ? 'Create apartment' : 'Edit apartment'}
+        placement="right"
+        open={formOpen}
+        onClose={closeForm}
+        destroyOnHidden
+        footer={
+          <Flex justify="space-between">
+            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create apartment' : 'Save changes'}</Button>
+          </Flex>
+        }
+      >
+        {error && <Alert
+          type='error'
+          showIcon
           style={{
-            marginTop: 0
-          }}>{editingId === null ? 'Create apartment' : 'Edit apartment'}</Typography.Title>
-        <form onSubmit={onSubmit}>
+            marginBottom: 14
+          }}
+          title={error}></Alert>}
+        <Form layout="vertical" onFinish={() => void save()}>
+          <Divider>Apartment</Divider>
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -263,7 +299,7 @@ export default function ApartmentPage() {
             </Field>
             {editingId === null && (
               <Field label="Owners effective date">
-                <Input type="date" value={form.ownerStartDate} onChange={(e) => setForm({ ...form, ownerStartDate: e.target.value })} />
+                <AppDatePicker value={form.ownerStartDate} onChange={(e) => setForm({ ...form, ownerStartDate: e.target.value })} />
               </Field>
             )}
           </div>
@@ -299,7 +335,7 @@ export default function ApartmentPage() {
                     <Input value={row.email ?? ''} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, email: e.target.value } : r)))} />
                   </Field>
                   <Field label="Start date">
-                    <Input type="date" value={row.startDate} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, startDate: e.target.value } : r)))} required />
+                    <AppDatePicker value={row.startDate} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, startDate: e.target.value } : r)))} required />
                   </Field>
                   <Button
                     onClick={() => setOwnerRows((rows) => rows.filter((_, i) => i !== index))}
@@ -318,28 +354,8 @@ export default function ApartmentPage() {
               </Button>
             </>
           )}
-          <div style={{
-            display: 'flex',
-            gap: 10,
-            alignItems: 'center',
-            marginBottom: 12,
-            flexWrap: 'wrap'
-          }}>
-            <Button htmlType='submit' type='primary'>{editingId === null ? 'Create apartment' : 'Save changes'}</Button>
-            {editingId !== null && (
-              <Button
-                onClick={() => {
-                  setEditingId(null);
-                  setEditingVersion(undefined);
-                  setForm({ apartmentNumber: '', floor: '', type: '', areaM2: '', ownerStartDate: '' });
-                }}
-                htmlType='button'>
-                Cancel
-              </Button>
-            )}
-          </div>
-        </form>
-      </Card>
+        </Form>
+      </Drawer>
 
       <Card style={{
         marginBottom: 18
@@ -365,6 +381,10 @@ export default function ApartmentPage() {
           </AppSelect>
           <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
         </div>
+      </Card>
+      <Card style={{
+        marginBottom: 18
+      }}>
         <ResourceTable
           pagination={false}
           columns={[
@@ -515,7 +535,7 @@ export default function ApartmentPage() {
                     <Input value={ownerAction.email} onChange={(e) => setOwnerAction({ ...ownerAction, email: e.target.value })} />
                   </Field>
                   <Field label="Start date">
-                    <Input type="date" value={ownerAction.startDate} onChange={(e) => setOwnerAction({ ...ownerAction, startDate: e.target.value })} required />
+                    <AppDatePicker value={ownerAction.startDate} onChange={(e) => setOwnerAction({ ...ownerAction, startDate: e.target.value })} required />
                   </Field>
                 </div>
               )}
@@ -527,7 +547,7 @@ export default function ApartmentPage() {
                   alignItems: 'end'
                 }}>
                   <Field label="Ownership end date">
-                    <Input type="date" value={ownerAction.endDate} onChange={(e) => setOwnerAction({ ...ownerAction, endDate: e.target.value })} />
+                    <AppDatePicker value={ownerAction.endDate} onChange={(e) => setOwnerAction({ ...ownerAction, endDate: e.target.value })} />
                   </Field>
                 </div>
               )}

@@ -42,7 +42,8 @@ describe('VehicleFeePage (FE-4)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     await user.clear(screen.getByLabelText('Month (yyyy-MM)'));
-    await user.type(screen.getByLabelText('Month (yyyy-MM)'), '2027-01');
+    // UX-3: ô tháng là DatePicker hiển thị MM/YYYY — gõ theo định dạng hiển thị rồi Enter để chốt giá trị.
+    await user.type(screen.getByLabelText('Month (yyyy-MM)'), '01/2027{enter}');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(vehicleFeeService.update).toHaveBeenCalledWith(
@@ -60,7 +61,7 @@ describe('VehicleFeePage (FE-4)', () => {
     await user.click(screen.getByRole('button', { name: 'Search by vehicle' }));
     await waitFor(() => expect(vehicleFeeService.listByVehicle).toHaveBeenCalledWith(8, 0, 20));
 
-    await user.type(screen.getByLabelText('Query month (yyyy-MM)'), '2026-12');
+    await user.type(screen.getByLabelText('Query month (yyyy-MM)'), '12/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Search by vehicle' }));
     await waitFor(() => expect(vehicleFeeService.listByVehicleAndMonth).toHaveBeenCalledWith(8, '2026-12', 0, 20));
   });
