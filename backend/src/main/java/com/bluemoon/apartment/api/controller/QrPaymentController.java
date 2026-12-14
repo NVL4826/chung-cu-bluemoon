@@ -59,14 +59,14 @@ public class QrPaymentController {
     }
 
     @PostMapping("/{id}/expire")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<QrTransactionResponse>> expire(@PathVariable Integer id) {
         return ResponseEntity.ok(new ApiResponse<>(true, "QR transaction expired successfully",
                 qrPayments.expire(id)));
     }
 
     @PostMapping("/{id}/resolve")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<QrTransactionResponse>> resolve(@PathVariable Integer id,
                                                                       @Valid @RequestBody QrResolveRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "QR transaction resolved successfully",
@@ -74,7 +74,7 @@ public class QrPaymentController {
     }
 
     @PostMapping("/{id}/refund")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<QrTransactionResponse>> refund(@PathVariable Integer id,
                                                                      @Valid @RequestBody QrRefundRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "QR refund confirmed successfully",

@@ -25,7 +25,7 @@ public class PaymentController {
     }
 
     @PostMapping("/cash")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<PaymentResponse>> recordCash(@Valid @RequestBody CashPaymentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "Payment recorded successfully",
@@ -33,7 +33,7 @@ public class PaymentController {
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<PaymentResponse>> cancel(@PathVariable Integer id,
                                                                @Valid @RequestBody CancelPaymentRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Payment cancelled successfully",

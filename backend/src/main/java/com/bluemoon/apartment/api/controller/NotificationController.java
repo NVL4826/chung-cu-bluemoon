@@ -32,14 +32,14 @@ public class NotificationController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<NotificationResponse>> send(
             @Valid @RequestBody SendNotificationRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(notifications.send(request)));
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<List<NotificationResponse>>> listForAdmin(
             @RequestParam(required = false) NotificationAudience audience,
             @RequestParam(required = false) Boolean active,
@@ -52,13 +52,13 @@ public class NotificationController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<NotificationResponse>> getForAdmin(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(notifications.getForAdmin(id)));
     }
 
     @PostMapping("/{id}/retract")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<NotificationResponse>> retract(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(notifications.retract(id)));
     }

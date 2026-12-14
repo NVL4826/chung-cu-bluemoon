@@ -49,7 +49,7 @@ class AccountScopeTest {
     @Test
     void residentCanOnlyReachOwnHousehold() {
         AccountScope scope = scope("resident1", 1, true);
-        login("resident1", "ROLE_RESIDENT");
+        login("resident1", "ROLE_USER");
         assertFalse(scope.isAdmin());
         assertEquals(1, scope.requireHousehold().getId());
         scope.requireHouseholdAccess(1);
@@ -68,7 +68,7 @@ class AccountScopeTest {
     @Test
     void endedResidencyAndMissingLoginAreRejected() {
         AccountScope ended = scope("resident2", 2, false);
-        login("resident2", "ROLE_RESIDENT");
+        login("resident2", "ROLE_USER");
         assertEquals("Residency of this household has ended",
                 assertThrows(InvalidRequestException.class, ended::requireHousehold).getMessage());
 

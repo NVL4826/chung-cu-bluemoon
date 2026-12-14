@@ -18,10 +18,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** UC043: cư dân đăng ký/sửa/huỷ đóng góp tự nguyện trong phạm vi hộ của mình. */
+/**
+ * UC043: cư dân đăng ký/sửa/huỷ đóng góp tự nguyện trong phạm vi hộ của mình.
+ * Nhất quán các endpoint tự phục vụ cư dân khác: chỉ cần đã đăng nhập — "là cư dân" được
+ * xác định bằng liên kết hồ sơ ở AccountScope.requireHousehold() (tài khoản phải gắn hồ sơ
+ * cư trú còn hiệu lực), không phải role; role RESIDENT không tồn tại trên UserRole.
+ */
 @RestController
 @RequestMapping("/api/v1/resident/donations")
-@PreAuthorize("hasRole('RESIDENT')")
+@PreAuthorize("isAuthenticated()")
 public class ResidentDonationController {
     private final DonationService donations;
     private final AccountScope accountScope;

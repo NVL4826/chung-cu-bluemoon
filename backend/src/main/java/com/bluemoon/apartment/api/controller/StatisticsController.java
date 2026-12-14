@@ -19,7 +19,7 @@ import java.time.LocalDate;
 /** SRS NV01/UC004+UC014 và NV07/UC057-UC062: truy vấn và thống kê chỉ dành cho Ban quản trị. */
 @RestController
 @RequestMapping("/api/v1/statistics")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class StatisticsController {
     private final StatisticsService statistics;
     private final Nv01StatisticsService nv01Statistics;

@@ -21,7 +21,7 @@ import java.time.LocalDate;
 /** SRS NV01/UC015: lập và kết xuất hồ sơ cư trú cho cơ quan chức năng (chỉ Ban quản trị). */
 @RestController
 @RequestMapping("/api/v1/residency-profiles")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class ResidencyProfileController {
     private final ResidencyProfileService profiles;
 

@@ -22,7 +22,7 @@ import java.util.List;
 /** Straight-through config CRUD on the repository (no service layer, as in the reference). */
 @RestController
 @RequestMapping("/api/v1/vehicle-fee-configs")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class VehicleFeeConfigController {
     private final VehicleFeeConfigRepository configs;
 

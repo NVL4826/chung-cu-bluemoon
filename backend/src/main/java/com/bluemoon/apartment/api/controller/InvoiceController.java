@@ -30,14 +30,14 @@ public class InvoiceController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<InvoiceResponse>> create(@Valid @RequestBody CreateInvoiceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "Invoice created successfully", invoices.create(request)));
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<InvoiceResponse>> cancel(@PathVariable Integer id,
                                                                @Valid @RequestBody CancelInvoiceRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Invoice cancelled successfully", invoices.cancel(id, request)));
@@ -59,7 +59,7 @@ public class InvoiceController {
 
     /** UC039 bước 2: hộ ứng viên lập hoá đơn trong đợt kèm khả năng (a)/(b)/(c). */
     @GetMapping("/fee-batch/{feeBatchId}/candidates")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<java.util.List<InvoiceCandidateRow>>> listCandidates(
             @PathVariable Integer feeBatchId,
             @RequestParam(required = false) String apartmentNumber,

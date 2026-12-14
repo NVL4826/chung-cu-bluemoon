@@ -56,7 +56,7 @@ public class ComplaintController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<List<ComplaintResponse>>> listForAdmin(
             @RequestParam(required = false) ComplaintStatus status,
             @RequestParam(required = false) ComplaintType type,
@@ -70,19 +70,19 @@ public class ComplaintController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<ComplaintResponse>> getForAdmin(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(complaints.getForAdmin(id)));
     }
 
     @PostMapping("/{id}/receive")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<ComplaintResponse>> receive(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(complaints.receive(id)));
     }
 
     @PostMapping("/{id}/process")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<ComplaintResponse>> process(@PathVariable Integer id,
                                                                   @Valid @RequestBody ProcessComplaintRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(complaints.process(id, request)));

@@ -34,7 +34,7 @@ public class VehicleController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> create(@Valid @RequestBody VehicleRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.create(request)));
     }
@@ -84,14 +84,14 @@ public class VehicleController {
     }
 
     @PostMapping("/{id}/verify")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> verify(@PathVariable Integer id,
                                                                @Valid @RequestBody VehicleVerifyRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.verify(id, request.approved(), request.reason())));
     }
 
     @PostMapping("/{id}/cancel-registration")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> cancelRegistration(@PathVariable Integer id,
                                                                            @RequestBody(required = false) VehicleReasonRequest request) {
         String reason = request == null ? null : request.reason();
@@ -99,7 +99,7 @@ public class VehicleController {
     }
 
     @PostMapping("/{id}/stop-sending")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> stopSending(@PathVariable Integer id,
                                                                     @RequestBody(required = false) VehicleReasonRequest request) {
         String reason = request == null ? null : request.reason();
@@ -107,21 +107,21 @@ public class VehicleController {
     }
 
     @PostMapping("/{id}/parking-slot")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> assignSlot(@PathVariable Integer id,
                                                                    @Valid @RequestBody AssignParkingSlotRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.assignParkingSlot(id, request.slotId())));
     }
 
     @DeleteMapping("/{id}/parking-slot")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> unassignSlot(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.unassignParkingSlot(id)));
     }
 
     /** UC046 kênh BQT: lọc theo trạng thái/loại/biển và hộ (số căn/chủ hộ, kể cả hộ đã kết thúc). */
     @GetMapping("/search")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<java.util.List<VehicleResponse>>> search(
             @RequestParam(required = false) VehicleStatus status,
             @RequestParam(required = false) VehicleType type,
@@ -142,7 +142,7 @@ public class VehicleController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleResponse>> update(@PathVariable Integer id,
                                                                @Valid @RequestBody VehicleRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(vehicles.update(id, request)));
@@ -156,7 +156,7 @@ public class VehicleController {
     }
 
     @GetMapping("/household/{householdId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Page<VehicleResponse>>> listByHousehold(
             @PathVariable Integer householdId,
             @RequestParam(defaultValue = "0") int page,
@@ -168,7 +168,7 @@ public class VehicleController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Page<VehicleResponse>>> listAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,

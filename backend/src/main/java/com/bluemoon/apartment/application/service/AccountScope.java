@@ -49,12 +49,13 @@ public class AccountScope {
         return account.getResident().getHousehold();
     }
 
-    /** Ban quản trị xem/thao tác được mọi hộ; cư dân chỉ trong hộ gắn với tài khoản. */
+    /** Ban quản trị (ADMIN thường và SUPER_ADMIN root) xem/thao tác được mọi hộ; cư dân chỉ trong hộ gắn với tài khoản. */
     public boolean isAdmin() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.isAuthenticated()
                 && authentication.getAuthorities().stream()
-                        .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+                        .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())
+                                || "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
     }
 
     public void requireHouseholdAccess(Integer householdId) {

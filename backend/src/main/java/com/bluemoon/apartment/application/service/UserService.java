@@ -10,6 +10,7 @@ import com.bluemoon.apartment.api.response.UserResponse;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.DuplicateDataException;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
+import com.bluemoon.apartment.common.error.ForbiddenException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
 import com.bluemoon.apartment.common.validation.TextSearch;
 import com.bluemoon.apartment.common.security.PasswordPolicy;
@@ -27,6 +28,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,6 +65,33 @@ public class UserService {
         this.history = history;
     }
 
+    /**
+     * Phân tầng quản trị: ADMIN thường không được tạo/thăng cấp tài khoản admin và không được
+     * đụng tài khoản SUPER_ADMIN (sửa/xoá/đặt lại mật khẩu/đổi vai trò). Chỉ áp khi có người
+     * dùng đã xác thực trên luồng HTTP/JWT; gọi nội bộ/hệ thống (không ngữ cảnh xác thực) bỏ qua.
+     */
+    private void requireSuperAdmin(String action) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getName())) {
+            return;
+        }
+        boolean superAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
+        if (!superAdmin) {
+            throw new ForbiddenException("Only a super admin can " + action);
+        }
+    }
+
+    private void requireSuperAdminForTarget(AppUser target, String action) {
+        if (target.getRoles() != null && target.getRoles().contains(UserRole.SUPER_ADMIN)) {
+            requireSuperAdmin(action);
+        }
+    }
+
+    private static boolean hasAdminRole(Set<UserRole> roles) {
+        return roles != null && (roles.contains(UserRole.ADMIN) || roles.contains(UserRole.SUPER_ADMIN));
+    }
+
     /** C1: ghi vết tài khoản (entityId dạng chuỗi vì AppUser dùng id UUID). */
     private void record(AppUser user, String actionType, String details) {
         if (history != null && user != null && user.getId() != null) {
@@ -80,6 +110,10 @@ public class UserService {
     }
 
     public UserResponse create(UserCreateRequest request) {
+        // ADMIN thường tạo được tài khoản USER thuần; tạo tài khoản admin chỉ dành cho SUPER_ADMIN.
+        if (hasAdminRole(request.roles())) {
+            requireSuperAdmin("create administrator accounts");
+        }
         String username = UsernameValidator.validate(request.username());
         String email = ContactValidator.normalizeEmail(request.email());
         if (users.existsByUsername(username)) {
@@ -307,6 +341,7 @@ public class UserService {
             throw new InvalidRequestException("Direct identity verification is required to reset this password");
         }
         AppUser user = load(username);
+        requireSuperAdminForTarget(user, "reset a super admin's password");
         if (user.getStatus() == AccountStatus.CANCELLED) {
             throw new InvalidRequestException("Cannot reset password of a cancelled account");
         }
@@ -404,6 +439,11 @@ public class UserService {
 
     public UserResponse updateRoles(String username, Set<UserRole> roles) {
         AppUser user = load(username);
+        // ADMIN thường không thăng cấp ai lên admin và không đổi vai trò của SUPER_ADMIN.
+        if (hasAdminRole(roles)) {
+            requireSuperAdmin("grant administrator roles");
+        }
+        requireSuperAdminForTarget(user, "change a super admin's roles");
         Set<UserRole> oldRoles = user.getRoles();
         user.setRoles(roles != null ? roles : Set.of());
         AppUser saved = users.save(user);
@@ -413,6 +453,7 @@ public class UserService {
 
     public UserResponse update(String username, UserUpdateRequest request) {
         AppUser user = load(username);
+        requireSuperAdminForTarget(user, "edit a super admin account");
         String oldName = user.getName();
         String oldEmail = user.getEmail();
         user.setName(request.name());
@@ -426,6 +467,7 @@ public class UserService {
     /** Hủy mềm (UC020): giữ bản ghi/trạng thái đã hủy thay vì xoá cứng như trước. */
     public void delete(String username) {
         AppUser user = load(username);
+        requireSuperAdminForTarget(user, "delete a super admin account");
         if (user.getStatus() != AccountStatus.CANCELLED) {
             user.setStatus(AccountStatus.CANCELLED);
             user.setResident(null);

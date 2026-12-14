@@ -36,7 +36,7 @@ import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/users")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class UserController {
     private final UserService users;
     private final MailGateway mail;

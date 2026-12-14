@@ -22,7 +22,7 @@ class AppUserDetailsServiceTest {
         AppUserRepository repository = mock(AppUserRepository.class);
         when(repository.findByUsername("alice")).thenReturn(Optional.of(AppUser.builder()
                 .id("u1").username("alice").password("bcrypted").email("a@b.c").name("Alice")
-                .roles(Set.of(UserRole.ADMIN, UserRole.ACCOUNTANT)).build()));
+                .roles(Set.of(UserRole.ADMIN, UserRole.SUPER_ADMIN)).build()));
 
         var details = new AppUserDetailsService(repository).loadUserByUsername("alice");
 
@@ -31,7 +31,7 @@ class AppUserDetailsServiceTest {
         assertTrue(details.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
         assertTrue(details.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ACCOUNTANT")));
+                .anyMatch(a -> a.getAuthority().equals("ROLE_SUPER_ADMIN")));
     }
 
     @Test

@@ -24,7 +24,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/fee-batches")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class FeeBatchController {
     private final FeeBatchService batches;
     private final HouseholdPaymentStatusService paymentStatus;

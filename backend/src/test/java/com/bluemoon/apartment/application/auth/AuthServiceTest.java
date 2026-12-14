@@ -92,7 +92,7 @@ class AuthServiceTest {
         when(users.findByEmail("a@b.c")).thenReturn(Optional.empty());
 
         auth.register(new RegisterRequest("boss.test", "correct-horse-12345", "a@b.c", "A",
-                Set.of(UserRole.LEADER), "0901234567", 1990, "101"));
+                Set.of(UserRole.SUPER_ADMIN), "0901234567", 1990, "101"));
 
         ArgumentCaptor<AppUser> saved = ArgumentCaptor.forClass(AppUser.class);
         verify(users).save(saved.capture());
