@@ -82,10 +82,23 @@ public class SecurityConfig {
 
     private CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(java.util.Arrays.stream(allowedOrigins.split(","))
+        java.util.List<String> origins = java.util.Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
-                .toList());
+                .toList();
+        if (origins.isEmpty()) {
+            // QUAN TRỌNG: danh sách origin rỗng khiến Spring từ chối 403 MỌI request có header
+            // Origin từ trình duyệt (kể cả same-origin qua nginx proxy) ngay tại CorsFilter,
+            // trước khi tới controller — đăng nhập cũng dính. Deploy mặc định để trống env này
+            // nên fallback phản chiếu mọi origin; API xác thực bằng Authorization header (không
+            // cookie ambient) nên rủi ro CSRF không tăng. Khai báo CORS_ALLOWED_ORIGINS tường
+            // minh để thu hẹp lại khi cần.
+            org.slf4j.LoggerFactory.getLogger(SecurityConfig.class).warn(
+                    "CORS_ALLOWED_ORIGINS is empty; allowing all origins via allowedOriginPatterns(\"*\")");
+            configuration.setAllowedOriginPatterns(java.util.List.of("*"));
+        } else {
+            configuration.setAllowedOrigins(origins);
+        }
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
