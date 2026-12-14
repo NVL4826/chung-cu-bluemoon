@@ -13,5 +13,9 @@ public record VehicleResponse(
         LocalDate registeredDate,
         Boolean isActive,
         String createdBy,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        com.bluemoon.apartment.domain.vocabulary.VehicleStatus status,
+        String statusReason,
+        Integer parkingSlotId,
+        String parkingSlotCode) {
 }

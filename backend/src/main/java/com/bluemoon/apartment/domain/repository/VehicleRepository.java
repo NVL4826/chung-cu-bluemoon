@@ -12,5 +12,12 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Integer> {
 
     boolean existsByLicensePlate(String licensePlate);
 
+    boolean existsByLicensePlateAndStatusIn(String licensePlate,
+                                            java.util.Collection<com.bluemoon.apartment.domain.vocabulary.VehicleStatus> statuses);
+
+    java.util.List<Vehicle> findAllByStatus(com.bluemoon.apartment.domain.vocabulary.VehicleStatus status);
+
+    java.util.List<Vehicle> findAllByParkingSlotId(Integer parkingSlotId);
+
     Page<Vehicle> findAllByHouseholdId(Integer householdId, Pageable pageable);
 }

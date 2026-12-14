@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -169,15 +170,15 @@ class ServiceBatch2aTest {
     void vehicleDuplicatePlateToggleAndCreateDefaults() {
         VehicleRepository vehicles = mock(VehicleRepository.class);
         HouseholdRepository households = mock(HouseholdRepository.class);
-        VehicleService service = new VehicleService(vehicles, households);
+        VehicleService service = new VehicleService(vehicles, households, mock(com.bluemoon.apartment.domain.repository.ParkingSlotRepository.class), mock(com.bluemoon.apartment.domain.repository.FeeCollectionRepository.class), mock(com.bluemoon.apartment.domain.repository.AppUserRepository.class), mock(ResidencyService.class));
         when(households.findById(1)).thenReturn(Optional.of(household(1, 50.0)));
-        when(vehicles.existsByLicensePlate("29A-11111")).thenReturn(true);
+        when(vehicles.existsByLicensePlateAndStatusIn(eq("29A11111"), any())).thenReturn(true);
 
         var duplicate = assertThrows(InvalidRequestException.class, () -> service.create(
                 new VehicleRequest(1, "29A-11111", VehicleType.CAR, null)));
         assertEquals("License plate already exists", duplicate.getMessage());
 
-        when(vehicles.existsByLicensePlate("29A-22222")).thenReturn(false);
+        when(vehicles.existsByLicensePlateAndStatusIn(eq("29A22222"), any())).thenReturn(false);
         when(vehicles.save(any())).thenAnswer(inv -> {
             Vehicle entity = inv.getArgument(0);
             entity.setId(2);

@@ -133,7 +133,11 @@ public final class ResponseMappers {
                 vehicle.getRegisteredDate(),
                 vehicle.getIsActive(),
                 vehicle.getCreatedBy(),
-                vehicle.getCreatedAt());
+                vehicle.getCreatedAt(),
+                vehicle.getStatus(),
+                vehicle.getStatusReason(),
+                vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getId(),
+                vehicle.getParkingSlot() == null ? null : vehicle.getParkingSlot().getCode());
     }
 
     public static VehicleFeeResponse toVehicleFeeResponse(VehicleFee fee) {

@@ -252,16 +252,21 @@ public class FeeBatchService {
         return new FeeBatchPreviewResponse(batch.getId(), rows, conflicts, total, householdsInBatch.size());
     }
 
+    /** Xe đang gửi của hộ (SRS NV05: chỉ xe đang gửi mới tính phí; bản ghi cũ không trạng thái dựa isActive). */
+    private java.util.List<com.bluemoon.apartment.domain.entity.Vehicle> sendingVehicles(Household household) {
+        return vehicles.findAllByHouseholdId(household.getId()).stream()
+                .filter(v -> v.getStatus() == com.bluemoon.apartment.domain.vocabulary.VehicleStatus.SENDING
+                        || (v.getStatus() == null && Boolean.TRUE.equals(v.getIsActive())))
+                .toList();
+    }
+
     private long amountFor(Household household, FeeBatchType type) {
         return switch (type.getCalculationType()) {
             case PER_AREA -> Math.round((household.getAreaM2() == null ? 0 : household.getAreaM2())
                     * (type.getUnitPriceVnd() == null ? 0L : type.getUnitPriceVnd()));
             case PER_HOUSEHOLD -> type.getUnitPriceVnd() == null ? 0L : type.getUnitPriceVnd();
-            case PER_VEHICLE -> {
-                long activeVehicles = vehicles.findAllByHouseholdId(household.getId()).stream()
-                        .filter(v -> Boolean.TRUE.equals(v.getIsActive())).count();
-                yield activeVehicles * (type.getUnitPriceVnd() == null ? 0L : type.getUnitPriceVnd());
-            }
+            case PER_VEHICLE -> (long) sendingVehicles(household).size()
+                    * (type.getUnitPriceVnd() == null ? 0L : type.getUnitPriceVnd());
             case COLLECTION_ON_BEHALF -> {
                 if (type.getOnBehalfAmountVnd() == null) {
                     throw new InvalidRequestException("On-behalf amount is required for fee type "
@@ -275,7 +280,11 @@ public class FeeBatchService {
     private String basisOf(Household household, FeeBatchType type, long amount) {
         return switch (type.getCalculationType()) {
             case PER_AREA -> household.getAreaM2() + " m2 x " + type.getUnitPriceVnd() + " VND = " + amount + " VND";
-            case PER_VEHICLE -> "Vehicles of household x " + type.getUnitPriceVnd() + " VND = " + amount + " VND";
+            case PER_VEHICLE -> "Vehicles of household "
+                    + sendingVehicles(household).stream()
+                            .map(v -> v.getId().toString())
+                            .collect(java.util.stream.Collectors.joining(",", "[", "]"))
+                    + " x " + type.getUnitPriceVnd() + " VND = " + amount + " VND";
             case PER_HOUSEHOLD -> "Flat amount per household: " + amount + " VND";
             case COLLECTION_ON_BEHALF -> "Collected on behalf amount: " + amount + " VND";
         };

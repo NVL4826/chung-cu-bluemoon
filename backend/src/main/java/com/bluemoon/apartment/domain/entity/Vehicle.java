@@ -1,5 +1,6 @@
 package com.bluemoon.apartment.domain.entity;
 
+import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
 import com.bluemoon.apartment.domain.vocabulary.VehicleType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,6 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -50,6 +52,21 @@ public class Vehicle {
 
     @Column(nullable = false)
     private Boolean isActive;
+
+    /** Trạng thái gửi xe 4 mức của SRS NV05; bản ghi cũ không có trạng thái coi như đang gửi. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private VehicleStatus status = VehicleStatus.SENDING;
+
+    private String statusReason;
+
+    private LocalDateTime statusChangedAt;
+
+    /** Vị trí gửi xe đang gắn (chỉ xe đang gửi mới gắn được, quan hệ 1-1 ở tầng service). */
+    @OneToOne
+    @JoinColumn(name = "parking_slot_id")
+    private ParkingSlot parkingSlot;
 
     private String createdBy;
 

@@ -1,68 +1,288 @@
 package com.bluemoon.apartment.application.service;
 
+import com.bluemoon.apartment.api.request.ResidentVehicleRegisterRequest;
 import com.bluemoon.apartment.api.request.VehicleRequest;
 import com.bluemoon.apartment.api.response.VehicleResponse;
 import com.bluemoon.apartment.application.mapping.ResponseMappers;
 import com.bluemoon.apartment.common.error.EntityNotFoundException;
 import com.bluemoon.apartment.common.error.InvalidRequestException;
+import com.bluemoon.apartment.common.validation.LicensePlateValidator;
 import com.bluemoon.apartment.domain.entity.Household;
+import com.bluemoon.apartment.domain.entity.ParkingSlot;
 import com.bluemoon.apartment.domain.entity.Vehicle;
+import com.bluemoon.apartment.domain.entity.AppUser;
+import com.bluemoon.apartment.domain.repository.AppUserRepository;
+import com.bluemoon.apartment.domain.repository.FeeCollectionRepository;
 import com.bluemoon.apartment.domain.repository.HouseholdRepository;
+import com.bluemoon.apartment.domain.repository.ParkingSlotRepository;
 import com.bluemoon.apartment.domain.repository.VehicleRepository;
+import com.bluemoon.apartment.domain.vocabulary.FeeBatchStatus;
+import com.bluemoon.apartment.domain.vocabulary.HouseholdStatus;
+import com.bluemoon.apartment.domain.vocabulary.VehicleStatus;
+import com.bluemoon.apartment.domain.vocabulary.VehicleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * Phương tiện theo SRS NV05 (UC046-048): 4 trạng thái chờ xác minh/đang gửi/đã ngừng/đã huỷ.
+ * Cư dân tự đăng ký vào chờ xác minh; BQT đăng ký trực tiếp vào đang gửi; xác minh đạt mới gửi được,
+ * không đạt thì huỷ kèm lý do; xe chờ xác minh không tính phí (NV03 chỉ tính xe đang gửi),
+ * không gắn vị trí, vẫn chặn trùng biển đã chuẩn hoá; chờ quá 30 ngày tự huỷ (xem job dọn dẹp).
+ * Không xoá cứng phương tiện trong mọi trường hợp.
+ */
 @Service
 @Transactional
 public class VehicleService {
     private final VehicleRepository vehicles;
     private final HouseholdRepository households;
+    private final ParkingSlotRepository slots;
+    private final FeeCollectionRepository feeCollections;
+    private final AppUserRepository users;
+    private final ResidencyService residency;
 
-    public VehicleService(VehicleRepository vehicles, HouseholdRepository households) {
+    public VehicleService(VehicleRepository vehicles, HouseholdRepository households,
+                          ParkingSlotRepository slots, FeeCollectionRepository feeCollections,
+                          AppUserRepository users, ResidencyService residency) {
         this.vehicles = vehicles;
         this.households = households;
+        this.slots = slots;
+        this.feeCollections = feeCollections;
+        this.users = users;
+        this.residency = residency;
     }
 
+    /** UC047 kênh BQT: đăng ký trực tiếp vào thẳng đang gửi. */
     public VehicleResponse create(VehicleRequest request) {
-        if (vehicles.existsByLicensePlate(request.licensePlate())) {
-            throw new InvalidRequestException("License plate already exists");
-        }
-        Household household = households.findById(request.householdId())
-                .orElseThrow(() -> new EntityNotFoundException("Household not found"));
-
+        Household household = requireActiveHousehold(request.householdId());
+        String plate = LicensePlateValidator.normalize(request.licensePlate());
+        requirePlateAvailable(plate, null);
         Vehicle saved = vehicles.save(Vehicle.builder()
                 .household(household)
-                .licensePlate(request.licensePlate())
+                .licensePlate(plate)
                 .type(request.type())
-                .registeredDate(request.registeredDate())
+                .registeredDate(request.registeredDate() != null ? request.registeredDate() : LocalDate.now())
                 .isActive(true)
+                .status(VehicleStatus.SENDING)
+                .statusChangedAt(LocalDateTime.now())
                 .createdBy(CurrentUser.currentUsername())
                 .build());
         return ResponseMappers.toVehicleResponse(saved);
     }
 
+    /** UC047 kênh cư dân: tự đăng ký vào chờ xác minh, chờ tính từ ngày đăng ký. */
+    public VehicleResponse registerByResident(ResidentVehicleRegisterRequest request) {
+        Household household = requireActiveHousehold(request.householdId());
+        requireCallerHousehold(household.getId());
+        String plate = LicensePlateValidator.normalize(request.licensePlate());
+        requirePlateAvailable(plate, null);
+        Vehicle saved = vehicles.save(Vehicle.builder()
+                .household(household)
+                .licensePlate(plate)
+                .type(request.type())
+                .registeredDate(LocalDate.now())
+                .isActive(false)
+                .status(VehicleStatus.PENDING_VERIFICATION)
+                .statusChangedAt(LocalDateTime.now())
+                .createdBy(CurrentUser.currentUsername())
+                .build());
+        return ResponseMappers.toVehicleResponse(saved);
+    }
+
+    /** UC048: xác minh đăng ký chờ — đạt chuyển đang gửi, không đạt huỷ kèm lý do bắt buộc ≤500. */
+    public VehicleResponse verify(Integer id, Boolean approved, String reason) {
+        Vehicle vehicle = load(id);
+        if (vehicle.getStatus() != VehicleStatus.PENDING_VERIFICATION) {
+            throw new InvalidRequestException("Only a pending vehicle can be verified");
+        }
+        if (Boolean.TRUE.equals(approved)) {
+            changeStatus(vehicle, VehicleStatus.SENDING, trimReason(reason));
+            vehicle.setIsActive(true);
+        } else {
+            changeStatus(vehicle, VehicleStatus.CANCELLED, requireReason(reason, "Rejection reason is required"));
+            vehicle.setIsActive(false);
+        }
+        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+    }
+
+    /**
+     * UC048 hủy đăng ký: cư dân tự hủy chỉ khi chờ xác minh (không yêu cầu lý do);
+     * BQT hủy đăng ký sai bắt buộc lý do ≤500 ký tự.
+     */
+    public VehicleResponse cancelRegistration(Integer id, String reason, boolean adminInitiated) {
+        Vehicle vehicle = load(id);
+        if (vehicle.getStatus() == VehicleStatus.CANCELLED) {
+            throw new InvalidRequestException("Vehicle registration has already been cancelled");
+        }
+        if (!adminInitiated && vehicle.getStatus() != VehicleStatus.PENDING_VERIFICATION) {
+            throw new InvalidRequestException("Residents can only cancel a vehicle awaiting verification");
+        }
+        String checkedReason = adminInitiated
+                ? requireReason(reason, "Cancellation reason is required")
+                : trimReason(reason);
+        vehicle.setParkingSlot(null);
+        changeStatus(vehicle, VehicleStatus.CANCELLED, checkedReason);
+        vehicle.setIsActive(false);
+        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+    }
+
+    /** UC048: ngừng gửi xe đang gửi (giải phóng vị trí), bị khóa nếu khoản phí xe đã phát sinh. */
+    public VehicleResponse stopSending(Integer id, String reason) {
+        Vehicle vehicle = load(id);
+        if (vehicle.getStatus() != VehicleStatus.SENDING) {
+            throw new InvalidRequestException("Only a sending vehicle can be stopped");
+        }
+        requireNoIssuedVehicleFee(vehicle);
+        vehicle.setParkingSlot(null);
+        changeStatus(vehicle, VehicleStatus.STOPPED, trimReason(reason));
+        vehicle.setIsActive(false);
+        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+    }
+
+    /** UC048: gắn vị trí gửi xe 1-1, chỉ cho xe đang gửi với vị trí chưa ngừng dùng/chưa có xe gắn. */
+    public VehicleResponse assignParkingSlot(Integer id, Integer slotId) {
+        Vehicle vehicle = load(id);
+        if (vehicle.getStatus() != VehicleStatus.SENDING) {
+            throw new InvalidRequestException("Only a sending vehicle can be assigned a parking slot");
+        }
+        ParkingSlot slot = slots.findById(slotId)
+                .orElseThrow(() -> new EntityNotFoundException("Parking slot not found with id: " + slotId));
+        if (Boolean.TRUE.equals(slot.getStopped())) {
+            throw new InvalidRequestException("Parking slot has been stopped");
+        }
+        boolean occupied = vehicles.findAllByParkingSlotId(slotId).stream()
+                .anyMatch(v -> !v.getId().equals(vehicle.getId()) && v.getStatus() == VehicleStatus.SENDING);
+        if (occupied) {
+            throw new InvalidRequestException("Parking slot is already assigned to another vehicle");
+        }
+        slot.setEverAssigned(true);
+        slots.save(slot);
+        vehicle.setParkingSlot(slot);
+        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+    }
+
+    public VehicleResponse unassignParkingSlot(Integer id) {
+        Vehicle vehicle = load(id);
+        vehicle.setParkingSlot(null);
+        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+    }
+
+    /**
+     * Tự huỷ các đăng ký chờ xác minh quá 30 ngày (SRS BR-NV05/BR-NV06-07; thông báo hệ thống
+     * cho cư dân được nối ở đợt NV06). Trả số đăng ký đã tự huỷ.
+     */
+    public int autoCancelExpiredPending() {
+        LocalDate cutoff = LocalDate.now().minusDays(30);
+        int cancelled = 0;
+        for (Vehicle vehicle : vehicles.findAllByStatus(VehicleStatus.PENDING_VERIFICATION)) {
+            if (vehicle.getRegisteredDate() != null && vehicle.getRegisteredDate().isBefore(cutoff)) {
+                vehicle.setParkingSlot(null);
+                changeStatus(vehicle, VehicleStatus.CANCELLED,
+                        "Automatically cancelled after 30 days awaiting verification");
+                vehicle.setIsActive(false);
+                vehicles.save(vehicle);
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
     public VehicleResponse update(Integer id, VehicleRequest request) {
         Vehicle vehicle = load(id);
-
-        if (!vehicle.getLicensePlate().equals(request.licensePlate())
-                && vehicles.existsByLicensePlate(request.licensePlate())) {
-            throw new InvalidRequestException("License plate already exists");
+        if (vehicle.getStatus() == VehicleStatus.CANCELLED) {
+            throw new InvalidRequestException("Cancelled vehicle registration cannot be updated");
         }
+        String plate = LicensePlateValidator.normalize(request.licensePlate());
+        requirePlateAvailable(plate, id);
         Household household = households.findById(request.householdId())
                 .orElseThrow(() -> new EntityNotFoundException("Household not found"));
 
         vehicle.setHousehold(household);
-        vehicle.setLicensePlate(request.licensePlate());
+        vehicle.setLicensePlate(plate);
         vehicle.setType(request.type());
-        vehicle.setRegisteredDate(request.registeredDate());
+        if (request.registeredDate() != null) {
+            vehicle.setRegisteredDate(request.registeredDate());
+        }
         return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
     }
 
+    /** Hủy đăng ký mềm thay xoá cứng: giữ bản ghi đã huỷ (SRS UC048). BQT hủy sai cần lý do ở endpoint riêng. */
     public void delete(Integer id) {
         Vehicle vehicle = load(id);
-        vehicles.delete(vehicle);
+        if (vehicle.getStatus() != VehicleStatus.CANCELLED) {
+            vehicle.setParkingSlot(null);
+            changeStatus(vehicle, VehicleStatus.CANCELLED, "Cancelled by administrator");
+            vehicle.setIsActive(false);
+            vehicles.save(vehicle);
+        }
+    }
+
+    /** UC048 kênh cư dân: sửa biển số/loại phương tiện khi còn chờ xác minh (của hộ mình). */
+    public VehicleResponse residentUpdate(Integer id, VehicleRequest request) {
+        Vehicle vehicle = load(id);
+        requireOwnedByCaller(vehicle);
+        if (vehicle.getStatus() != VehicleStatus.PENDING_VERIFICATION) {
+            throw new InvalidRequestException(
+                    "Residents can only edit a vehicle awaiting verification; contact the board for a sending vehicle");
+        }
+        String plate = LicensePlateValidator.normalize(request.licensePlate());
+        requirePlateAvailable(plate, id);
+        vehicle.setLicensePlate(plate);
+        vehicle.setType(request.type());
+        if (request.registeredDate() != null) {
+            vehicle.setRegisteredDate(request.registeredDate());
+        }
+        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+    }
+
+    /** UC048 kênh cư dân: tự huỷ đăng ký khi còn chờ xác minh, lý do không bắt buộc ≤500. */
+    public VehicleResponse residentCancel(Integer id, String reason) {
+        Vehicle vehicle = load(id);
+        requireOwnedByCaller(vehicle);
+        return cancelRegistration(id, reason, false);
+    }
+
+    /** UC048 kênh cư dân: ngừng gửi xe đang gửi của hộ mình (bị khóa nếu phí xe đã phát sinh). */
+    public VehicleResponse residentStopSending(Integer id, String reason) {
+        Vehicle vehicle = load(id);
+        requireOwnedByCaller(vehicle);
+        return stopSending(id, reason);
+    }
+
+    /** UC048 kênh cư dân: gắn/đổi vị trí gửi cho xe đang gửi của hộ mình. */
+    public VehicleResponse residentAssignParkingSlot(Integer id, Integer slotId) {
+        Vehicle vehicle = load(id);
+        requireOwnedByCaller(vehicle);
+        return assignParkingSlot(id, slotId);
+    }
+
+    /** UC048 kênh cư dân: gỡ vị trí gửi (giải phóng ngay) của xe đang gửi thuộc hộ mình. */
+    public VehicleResponse residentUnassignParkingSlot(Integer id) {
+        Vehicle vehicle = load(id);
+        requireOwnedByCaller(vehicle);
+        if (vehicle.getStatus() != VehicleStatus.SENDING) {
+            throw new InvalidRequestException("Only a sending vehicle can release a parking slot");
+        }
+        return unassignParkingSlot(id);
+    }
+
+    /** Legacy toggle chuyển thành ngừng gửi/đang gửi có kiểm tra trạng thái, không lật qua lại tùy tiện. */
+    public VehicleResponse toggleStatus(Integer id) {
+        Vehicle vehicle = load(id);
+        if (vehicle.getStatus() == VehicleStatus.SENDING) {
+            return stopSending(id, null);
+        }
+        if (vehicle.getStatus() == VehicleStatus.STOPPED) {
+            changeStatus(vehicle, VehicleStatus.SENDING, null);
+            vehicle.setIsActive(true);
+            return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+        }
+        throw new InvalidRequestException("Only sending or stopped vehicles can toggle status");
     }
 
     @Transactional(readOnly = true)
@@ -75,16 +295,125 @@ public class VehicleService {
         return vehicles.findAll(pageable).map(ResponseMappers::toVehicleResponse);
     }
 
+    /** UC046: tra cứu theo trạng thái/loại/biển đã chuẩn hoá; sắp xếp biển tăng dần rồi ngày đăng ký giảm dần áp ở UI/service lịch cũ giữ nguyên phân trang. */
+    @Transactional(readOnly = true)
+    public List<VehicleResponse> search(VehicleStatus status, VehicleType type, String plateKeyword) {
+        String plate = plateKeyword == null || plateKeyword.isBlank() ? null
+                : plateKeyword.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[\\s-]", "");
+        return vehicles.findAll().stream()
+                .filter(v -> status == null || v.getStatus() == status)
+                .filter(v -> type == null || v.getType() == type)
+                .filter(v -> plate == null || v.getLicensePlate().contains(plate))
+                .sorted(java.util.Comparator.comparing(Vehicle::getLicensePlate)
+                        .thenComparing(Vehicle::getRegisteredDate,
+                                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .map(ResponseMappers::toVehicleResponse)
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public Page<VehicleResponse> listByHousehold(Integer householdId, Pageable pageable) {
         return vehicles.findAllByHouseholdId(householdId, pageable)
                 .map(ResponseMappers::toVehicleResponse);
     }
 
-    public VehicleResponse toggleStatus(Integer id) {
-        Vehicle vehicle = load(id);
-        vehicle.setIsActive(!Boolean.TRUE.equals(vehicle.getIsActive()));
-        return ResponseMappers.toVehicleResponse(vehicles.save(vehicle));
+    /**
+     * Phạm vi cư dân (BR-NV05-01, khung NV02 BR-NV02-03): tài khoản → hồ sơ Cư dân → hộ tại thời
+     * điểm thao tác; hồ sơ đã kết thúc cư trú/chuyển đi thì hộ cũ ngoài phạm vi.
+     */
+    private Household requireCallerHousehold(Integer householdId) {
+        org.springframework.security.core.Authentication authentication =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getName())) {
+            throw new InvalidRequestException("Resident account is required for this action");
+        }
+        AppUser user = users.findByUsername(authentication.getName())
+                .orElseThrow(() -> new InvalidRequestException("Resident account is required for this action"));
+        if (user.getResident() == null || user.getResident().getHousehold() == null) {
+            throw new InvalidRequestException("Account is not linked to a household");
+        }
+        Integer residentHouseholdId = user.getResident().getHousehold().getId();
+        if (!residentHouseholdId.equals(householdId)) {
+            throw new InvalidRequestException("Vehicle does not belong to your household");
+        }
+        if (!residency.isResiding(user.getResident().getId())) {
+            throw new InvalidRequestException("Residency of this household has ended");
+        }
+        return user.getResident().getHousehold();
+    }
+
+    private void requireOwnedByCaller(Vehicle vehicle) {
+        requireCallerHousehold(vehicle.getHousehold().getId());
+    }
+
+    private Household requireActiveHousehold(Integer householdId) {
+        Household household = households.findById(householdId)
+                .orElseThrow(() -> new EntityNotFoundException("Household not found"));
+        if (household.getStatus() == HouseholdStatus.ENDED) {
+            throw new InvalidRequestException("Household has ended");
+        }
+        return household;
+    }
+
+    private void requirePlateAvailable(String normalizedPlate, Integer excludeId) {
+        if (excludeId != null) {
+            Vehicle self = vehicles.findById(excludeId).orElse(null);
+            if (self != null && normalizedPlate.equals(self.getLicensePlate())) {
+                return;
+            }
+        }
+        if (vehicles.existsByLicensePlateAndStatusIn(normalizedPlate,
+                java.util.List.of(VehicleStatus.SENDING, VehicleStatus.PENDING_VERIFICATION))) {
+            throw new InvalidRequestException("License plate already exists");
+        }
+    }
+
+    private void requireNoIssuedVehicleFee(Vehicle vehicle) {
+        String marker = "[" + vehicle.getId();
+        boolean issued = feeCollections.findAllByHouseholdId(vehicle.getHousehold().getId()).stream()
+                .filter(c -> Boolean.FALSE.equals(c.getVoided()))
+                .filter(c -> c.getFeeBatch() != null
+                        && (c.getFeeBatch().getStatus() == FeeBatchStatus.ISSUED
+                                || c.getFeeBatch().getStatus() == FeeBatchStatus.CLOSED))
+                .map(c -> c.getBasisDescription() == null ? "" : c.getBasisDescription())
+                .filter(basis -> basis.startsWith("Vehicles of household ["))
+                .anyMatch(basis -> {
+                    String ids = basis.substring(basis.indexOf('[') + 1, basis.indexOf(']'));
+                    for (String id : ids.split(",")) {
+                        if (id.trim().equals(vehicle.getId().toString())) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+        if (issued) {
+            throw new InvalidRequestException("Vehicle fee has already been issued; vehicle cannot be stopped");
+        }
+    }
+
+    private void changeStatus(Vehicle vehicle, VehicleStatus status, String reason) {
+        vehicle.setStatus(status);
+        vehicle.setStatusReason(reason);
+        vehicle.setStatusChangedAt(LocalDateTime.now());
+    }
+
+    private String requireReason(String reason, String message) {
+        if (reason == null || reason.isBlank()) {
+            throw new InvalidRequestException(message);
+        }
+        return trimReason(reason);
+    }
+
+    private String trimReason(String reason) {
+        if (reason == null) {
+            return null;
+        }
+        String trimmed = reason.trim();
+        if (trimmed.length() > 500) {
+            throw new InvalidRequestException("Reason must not exceed 500 characters");
+        }
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private Vehicle load(Integer id) {
