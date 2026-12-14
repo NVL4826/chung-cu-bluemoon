@@ -6,7 +6,7 @@
   tài liệu này là bản plan chính thức để triển khai theo đợt.
 - **Phạm vi:** chỉ sửa `frontend/`. Backend giữ nguyên (kể cả `BearerTokenFilter`,
   cơ chế phiên hạn chế `restricted`, CORS). Payload gửi đi từ mọi form **không đổi**.
-- **Trạng thái:** chưa triển khai — chờ duyệt.
+- **Trạng thái:** đã triển khai xong (2026-12-15), xem mục "Kết quả triển khai" cuối tài liệu.
 
 ## Nguyên tắc chung cho mọi đợt
 
@@ -166,3 +166,45 @@ AD-0 spike (S) → AD-1 nền (M) → AD-2 form CRUD (M–L) → AD-3 bảng/th�
 AD-4 nghiệp vụ phức tạp (L) → AD-5 dọn cuối (S–M). Tổng khối lượng ước tính tính bằng tuần
 làm việc tập trung, trong đó phần lớn là sửa test tương tác theo DOM mới chứ không phải viết
 trang mới. Mỗi đợt là một commit/push riêng trong repo 002 để dừng hoặc quay lui theo đợt được.
+
+---
+
+## Kết quả triển khai (2026-12-15)
+
+Đã thực hiện toàn bộ AD-0 → AD-5 trong đợt này, kèm nền cho bước chuyển đổi VI/EN tiếp theo.
+
+| Hạng mục | Kết quả |
+|---|---|
+| Version chốt (AD-0) | `antd` 6.7.4 (khai báo React ≥18, không cần patch React 19), `@ant-design/icons` 6.3.4, `dayjs` 1.11.23 |
+| Nền (AD-1) | `ConfigProvider` + `<App>` trong `src/i18n/LocaleContext.tsx`; Layout bằng AntD `Layout/Sider/Menu`; `ResourceTable`/`Field` viết lại ruột AntD giữ nguyên props cũ; `AppSelect` cầu nối `<select>` cũ sang AntD `Select` (options trích từ `<option>` con, onChange giữ dạng `{target:{value}}`) |
+| Form (AD-2) | Login/Register/ForgotReset dùng `Form` + rules + `Card`; các trang còn lại dùng AntD `Input/Input.Password/Input.TextArea/Checkbox/AppSelect` qua `Field` (Form.Item), payload không đổi |
+| Bảng/thống kê (AD-3) | Toàn bộ bảng thô chuyển sang `Table` (kể cả `summary` cho dòng Total ở NV01/NV07); QR chi tiết hoá đơn dùng `Descriptions`; Dashboard dùng `Card` + `Statistic` |
+| Phức tạp (AD-4) | FeeBatch/Invoice/Vehicle/Donation/Household… chuyển toàn bộ sang Button/Card/Input/Select/Checkbox/Alert của AntD, giữ nguyên mọi luồng nghiệp vụ và handler |
+| Dọn cuối (AD-5) | `index.css` chỉ còn nền trang (3 dòng); không còn class tự viết trong JSX; lazy-load từng route (`React.lazy`, giữ Login eager) |
+
+### Bundle sau lazy-load
+
+Build production: chunk chính `index` ~944 kB (gzip ~308 kB — phần lớn là lõi AntD dùng ở
+Layout/Login), chunk `table` ~192 kB tách riêng, các chunk trang 4–25 kB. Cảnh báo chunk
+> 500 kB của Vite còn lại ở chunk chính do AntD core; chấp nhận ở giai đoạn này.
+
+### Tương thích bước chuyển VI/EN (làm ngay trong đợt AntD)
+
+- `LocaleProvider` quản lý `locale: 'en' | 'vi'`, lưu `localStorage` (`app-locale`), đặt
+  `ConfigProvider` locale (`en_US`/`vi_VN`), `dayjs.locale` và `document.documentElement.lang`.
+- Dictionary tập trung tại `src/i18n/dictionary.ts` (type `Dictionary`, bản EN + VI đầy đủ)
+  cho: toàn bộ menu, nút chung (Log out/Edit/Delete/Actions), trang Login, banner phiên hạn
+  chế ở Profile — chuyển VI/EN bằng `LanguageSwitcher` ở footer sidebar, hoạt động ngay.
+- Text của các trang nghiệp vụ còn lại vẫn là tiếng Anh hardcode trong JSX như trước đợt AntD;
+  bước VI/EN tiếp theo chỉ cần trích các chuỗi đó vào dictionary (bổ sung key theo mẫu sẵn)
+  và đổi các chỗ dùng sang `t.*` — không phải đụng lại provider/component AntD.
+- Mặc định vẫn `en` đúng như giao diện trước đợt; test render không có provider dùng
+  dictionary EN mặc định nên hành vi cũ giữ nguyên.
+
+### Kiểm chứng
+
+- Frontend: **146 test xanh** (144 cũ + 2 test chuyển locale), `npm run build` xanh.
+- Backend (không sửa): **296 test xanh**, 0 failures.
+- Docker: build image frontend mới + container lên healthy, trang chủ và proxy `/api/v1` phản hồi.
+- Các test tương tác Select được chuyển sang helper `src/test/selectHelper.ts`
+  (bấm `.ant-select-item-option` theo `title`); assertion hành vi/payload giữ nguyên.
