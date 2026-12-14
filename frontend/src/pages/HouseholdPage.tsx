@@ -9,11 +9,16 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Divider, Drawer, Flex, Input, Typography, Modal, Form } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 type HeadSource = 'new' | 'existing';
 
 export default function HouseholdPage() {
+  const { t } = useLocale();
+  const genderLabel = (g: string): string => (g === 'MALE' ? t.common.male : g === 'FEMALE' ? t.common.female : g);
+  const householdStatusLabel = (s: string | null | undefined): string =>
+    (s === 'ACTIVE' ? t.pages.households.statusActive : s === 'ENDED' ? t.pages.households.statusEnded : s ?? '');
   const [items, setItems] = useState<Household[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -102,7 +107,7 @@ export default function HouseholdPage() {
         moveInDate: createForm.moveInDate ? createForm.moveInDate : undefined,
         moveInReason: createForm.moveInReason ? createForm.moveInReason : undefined,
       });
-      setSuccess('Household created.');
+      setSuccess(t.pages.households.created);
       setFormOpen(false);
       await reload();
     } catch (err) {
@@ -120,7 +125,7 @@ export default function HouseholdPage() {
         email: contactForm.email ? contactForm.email : undefined,
         version: contactEdit.version,
       });
-      setSuccess('Household contact updated.');
+      setSuccess(t.pages.households.contactUpdated);
       setContactEdit(null);
       await reload();
     } catch (err) {
@@ -148,7 +153,7 @@ export default function HouseholdPage() {
         residentId: headChange.residentId,
         version: headChange.household.version,
       });
-      setSuccess('Head of household changed.');
+      setSuccess(t.pages.households.headChanged);
       setHeadChange(null);
       await reload();
     } catch (err) {
@@ -166,7 +171,7 @@ export default function HouseholdPage() {
         reason: endForm.reason,
         version: endForm.household.version,
       });
-      setSuccess('Household ended.');
+      setSuccess(t.pages.households.ended);
       setEndForm(null);
       await reload();
     } catch (err) {
@@ -210,10 +215,10 @@ export default function HouseholdPage() {
   return (
     <div>
       <PageHeader
-        title="Households"
+        title={t.menu.households}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New household
+            {t.pages.households.newHousehold}
           </Button>
         }
       />
@@ -233,15 +238,15 @@ export default function HouseholdPage() {
         title={success}></Alert>}
 
       <Drawer
-        title="Create household"
+        title={t.pages.households.createTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>Create household</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{t.pages.households.createTitle}</Button>
           </Flex>
         }
       >
@@ -253,68 +258,68 @@ export default function HouseholdPage() {
           }}
           title={error}></Alert>}
         <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Divider>Household</Divider>
-          <Field label="Household code (blank = auto)">
+          <Divider>{t.common.household}</Divider>
+          <Field label={t.pages.households.householdCodeLabel}>
             <Input value={createForm.householdCode} onChange={(e) => setCreateForm({ ...createForm, householdCode: e.target.value })} />
           </Field>
-          <Field label="Apartment">
-            <AppSelect value={createForm.apartmentId || undefined} placeholder="Select apartment" onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value) })} required>
+          <Field label={t.common.apartment}>
+            <AppSelect value={createForm.apartmentId || undefined} placeholder={t.pages.households.selectApartment} onChange={(e) => setCreateForm({ ...createForm, apartmentId: Number(e.target.value) })} required>
               {emptyApartments.map((a) => (
                 <option key={a.id} value={a.id}>{a.apartmentNumber}{a.areaM2 ? ` (${a.areaM2} m²)` : ''}</option>
               ))}
             </AppSelect>
           </Field>
-          <Divider>Head of household</Divider>
-          <Field label="Head source">
+          <Divider>{t.pages.households.headOfHousehold}</Divider>
+          <Field label={t.pages.households.headSource}>
             <AppSelect
               value={createForm.headSource}
               onChange={(e) => setCreateForm({ ...createForm, headSource: e.target.value as HeadSource })}
             >
-              <option value="new">New head profile</option>
-              <option value="existing">Former resident profile</option>
+              <option value="new">{t.pages.households.newHeadProfile}</option>
+              <option value="existing">{t.pages.households.formerResidentProfile}</option>
             </AppSelect>
           </Field>
           {createForm.headSource === 'new' ? (
             <>
-              <Field label="Head full name">
+              <Field label={t.pages.households.headFullName}>
                 <Input value={createForm.headFullName} onChange={(e) => setCreateForm({ ...createForm, headFullName: e.target.value })} required />
               </Field>
-              <Field label="Head date of birth">
+              <Field label={t.pages.households.headDateOfBirth}>
                 <AppDatePicker value={createForm.headDateOfBirth} onChange={(e) => setCreateForm({ ...createForm, headDateOfBirth: e.target.value })} required />
               </Field>
-              <Field label="Head gender">
+              <Field label={t.pages.households.headGender}>
                 <AppSelect value={createForm.headGender} onChange={(e) => setCreateForm({ ...createForm, headGender: e.target.value as Gender })}>
-                  {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  {GENDERS.map((g) => <option key={g} value={g}>{genderLabel(g)}</option>)}
                 </AppSelect>
               </Field>
-              <Field label="Head phone">
+              <Field label={t.pages.households.headPhone}>
                 <Input value={createForm.headPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, headPhoneNumber: e.target.value })} />
               </Field>
-              <Field label="Head email">
+              <Field label={t.pages.households.headEmail}>
                 <Input value={createForm.headEmail} onChange={(e) => setCreateForm({ ...createForm, headEmail: e.target.value })} />
               </Field>
             </>
           ) : (
-            <Field label="Former resident">
-              <AppSelect value={createForm.headResidentId || undefined} placeholder="Select former resident" onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
+            <Field label={t.pages.households.formerResident}>
+              <AppSelect value={createForm.headResidentId || undefined} placeholder={t.pages.households.selectFormerResident} onChange={(e) => setCreateForm({ ...createForm, headResidentId: Number(e.target.value) })} required>
                 {formerResidents.map((r) => (
                   <option key={r.id} value={r.id}>{r.fullName}{r.apartmentNumber ? ` (${r.apartmentNumber})` : ''}</option>
                 ))}
               </AppSelect>
             </Field>
           )}
-          <Divider>Move-in</Divider>
-          <Field label="Move-in date">
+          <Divider>{t.pages.households.moveIn}</Divider>
+          <Field label={t.pages.households.moveInDate}>
             <AppDatePicker value={createForm.moveInDate} onChange={(e) => setCreateForm({ ...createForm, moveInDate: e.target.value })} required />
           </Field>
-          <Field label="Move-in reason">
+          <Field label={t.pages.households.moveInReason}>
             <Input value={createForm.moveInReason} onChange={(e) => setCreateForm({ ...createForm, moveInReason: e.target.value })} required />
           </Field>
-          <Divider>Contact</Divider>
-          <Field label="Contact phone">
+          <Divider>{t.pages.households.contact}</Divider>
+          <Field label={t.pages.households.contactPhone}>
             <Input value={createForm.contactPhoneNumber} onChange={(e) => setCreateForm({ ...createForm, contactPhoneNumber: e.target.value })} />
           </Field>
-          <Field label="Contact email">
+          <Field label={t.pages.households.contactEmail}>
             <Input value={createForm.contactEmail} onChange={(e) => setCreateForm({ ...createForm, contactEmail: e.target.value })} />
           </Field>
         </Form>
@@ -323,7 +328,7 @@ export default function HouseholdPage() {
       {contactEdit && (
         <Modal
           open
-          title={<>Edit household contact — {contactEdit.householdCode}</>}
+          title={t.pages.households.editContactTitle.replace('{code}', contactEdit.householdCode)}
           onCancel={() => setContactEdit(null)}
           footer={null}
           destroyOnHidden>
@@ -334,14 +339,14 @@ export default function HouseholdPage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Contact phone number">
+            <Field label={t.pages.households.contactPhoneNumber}>
               <Input value={contactForm.phoneNumber} onChange={(e) => setContactForm({ ...contactForm, phoneNumber: e.target.value })} />
             </Field>
-            <Field label="Contact email">
+            <Field label={t.pages.households.contactEmail}>
               <Input value={contactForm.email} onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} />
             </Field>
-            <Button htmlType='submit' type='primary'>Save contact</Button>
-            <Button onClick={() => setContactEdit(null)} htmlType='button'>Cancel</Button>
+            <Button htmlType='submit' type='primary'>{t.pages.households.saveContact}</Button>
+            <Button onClick={() => setContactEdit(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -349,7 +354,7 @@ export default function HouseholdPage() {
       {headChange && (
         <Modal
           open
-          title={<>Change head of household — {headChange.household.householdCode}</>}
+          title={t.pages.households.changeHeadTitle.replace('{code}', headChange.household.householdCode)}
           onCancel={() => setHeadChange(null)}
           footer={null}
           destroyOnHidden>
@@ -360,13 +365,13 @@ export default function HouseholdPage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="New head resident">
+            <Field label={t.pages.households.newHeadResident}>
               <AppSelect value={headChange.residentId} onChange={(e) => setHeadChange({ ...headChange, residentId: Number(e.target.value) })} required>
                 {householdMembers.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
               </AppSelect>
             </Field>
-            <Button htmlType='submit' type='primary'>Confirm change head</Button>
-            <Button onClick={() => setHeadChange(null)} htmlType='button'>Cancel</Button>
+            <Button htmlType='submit' type='primary'>{t.pages.households.confirmChangeHead}</Button>
+            <Button onClick={() => setHeadChange(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -374,7 +379,7 @@ export default function HouseholdPage() {
       {endForm && (
         <Modal
           open
-          title={<>End household — {endForm.household.householdCode}</>}
+          title={t.pages.households.endTitle.replace('{code}', endForm.household.householdCode)}
           onCancel={() => setEndForm(null)}
           footer={null}
           destroyOnHidden>
@@ -385,17 +390,17 @@ export default function HouseholdPage() {
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="End date">
+            <Field label={t.pages.households.endDate}>
               <AppDatePicker value={endForm.endDate} onChange={(e) => setEndForm({ ...endForm, endDate: e.target.value })} />
             </Field>
-            <Field label="End reason">
+            <Field label={t.pages.households.endReason}>
               <Input
                 maxLength={500} value={endForm.reason}
                 onChange={(e) => setEndForm({ ...endForm, reason: e.target.value })} required
               />
             </Field>
-            <Button htmlType='submit' danger>Confirm end household</Button>
-            <Button onClick={() => setEndForm(null)} htmlType='button'>Cancel</Button>
+            <Button htmlType='submit' danger>{t.pages.households.confirmEnd}</Button>
+            <Button onClick={() => setEndForm(null)} htmlType='button'>{t.common.cancel}</Button>
           </Form>
         </Modal>
       )}
@@ -410,12 +415,12 @@ export default function HouseholdPage() {
           marginBottom: 12,
           flexWrap: 'wrap'
         }}>
-          <Input aria-label="Search keyword" placeholder="Search keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-          <Button onClick={() => { setAppliedKeyword(keyword); setPage(0); }} htmlType='button' type='primary'>Search</Button>
+          <Input aria-label={t.pages.households.searchKeyword} placeholder={t.pages.households.searchKeyword} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <Button onClick={() => { setAppliedKeyword(keyword); setPage(0); }} htmlType='button' type='primary'>{t.common.search}</Button>
           {appliedKeyword && (
             <Button
               onClick={() => { setKeyword(''); setAppliedKeyword(''); }}
-              htmlType='button'>Clear</Button>
+              htmlType='button'>{t.common.clear}</Button>
           )}
         </div>
       </Card>
@@ -425,13 +430,13 @@ export default function HouseholdPage() {
         <ResourceTable
           pagination={false}
           columns={[
-            { key: 'householdCode', label: 'Code' },
-            { key: 'apartmentNumber', label: 'Apartment' },
-            { key: 'areaM2', label: 'Area m²' },
-            { key: 'ownerName', label: 'Owner' },
-            { key: 'phoneNumber', label: 'Phone' },
-            { key: 'residentCount', label: 'Residents' },
-            { key: 'status', label: 'Status', render: (r) => r.status ?? '' },
+            { key: 'householdCode', label: t.common.code },
+            { key: 'apartmentNumber', label: t.common.apartment },
+            { key: 'areaM2', label: t.pages.households.areaM2 },
+            { key: 'ownerName', label: t.pages.households.owner },
+            { key: 'phoneNumber', label: t.common.phone },
+            { key: 'residentCount', label: t.common.residents },
+            { key: 'status', label: t.common.status, render: (r) => householdStatusLabel(r.status) },
           ]}
           rows={items}
           onDelete={onDelete}
@@ -444,20 +449,20 @@ export default function HouseholdPage() {
                 }} htmlType='button'
                 size='small'
               >
-                Edit
+                {t.common.edit}
               </Button>
-              <Button onClick={() => void onSelect(row)} htmlType='button' size='small'>Details</Button>
+              <Button onClick={() => void onSelect(row)} htmlType='button' size='small'>{t.pages.households.details}</Button>
               <Button
                 onClick={() => void openHeadChange(row)}
                 htmlType='button'
                 size='small'
-                type='primary'>Change head</Button>
+                type='primary'>{t.pages.households.changeHead}</Button>
               <Button
                 onClick={() => setEndForm({ household: row, endDate: '', reason: '' })}
                 htmlType='button'
                 size='small'
                 danger>
-                End household
+                {t.pages.households.endHousehold}
               </Button>
             </>
           )}
@@ -469,9 +474,9 @@ export default function HouseholdPage() {
           marginTop: 12,
           fontSize: 14
         }}>
-          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>Previous</Button>
-          <span>Page {page + 1} · {total} total</span>
-          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>Next</Button>
+          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>{t.common.previous}</Button>
+          <span>{t.pages.households.pageOf.replace('{page}', String(page + 1)).replace('{total}', String(total))}</span>
+          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>{t.common.next}</Button>
         </div>
       </Card>
 
@@ -483,25 +488,25 @@ export default function HouseholdPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Detail — {selected.householdCode}</Typography.Title>
+            }}>{t.pages.households.detailTitle.replace('{code}', selected.householdCode)}</Typography.Title>
           <p>
-            Apartment: {selected.apartmentNumber} · Status: {selected.status ?? '—'} · Ended date:{' '}
-            {selected.endedDate ?? '—'} · Head: {selected.headName ?? '—'}
-            {selected.headIsCurrent ? ' (current head)' : ' (last head)'} · Contact phone:{' '}
-            {selected.contactPhoneNumber ?? '—'} · Contact email: {selected.contactEmail ?? '—'}
+            {t.common.apartment}: {selected.apartmentNumber} · {t.common.status}: {householdStatusLabel(selected.status) || '—'} · {t.pages.households.endedDate}:{' '}
+            {selected.endedDate ?? '—'} · {t.pages.households.head}: {selected.headName ?? '—'}
+            {selected.headIsCurrent ? t.pages.households.currentHead : t.pages.households.lastHead} · {t.pages.households.contactPhoneColon}{' '}
+            {selected.contactPhoneNumber ?? '—'} · {t.pages.households.contactEmailColon} {selected.contactEmail ?? '—'}
           </p>
           <ResourceTable
           pagination={false}
             columns={[
-              { key: 'memberName', label: 'Member', render: (r) => r.resident.fullName },
-              { key: 'memberRelationship', label: 'Relationship', render: (r) => r.resident.relationshipWithOwner },
-              { key: 'memberOwner', label: 'Owner', render: (r) => (r.resident.isOwner ? 'Yes' : 'No') },
+              { key: 'memberName', label: t.pages.households.member, render: (r) => r.resident.fullName },
+              { key: 'memberRelationship', label: t.pages.households.relationship, render: (r) => r.resident.relationshipWithOwner },
+              { key: 'memberOwner', label: t.pages.households.owner, render: (r) => (r.resident.isOwner ? t.common.yes : t.common.no) },
               {
-                key: 'latestChangeInHousehold', label: 'Latest change',
+                key: 'latestChangeInHousehold', label: t.pages.households.latestChange,
                 render: (r) => (r.latestChangeInHousehold ? `${r.latestChangeInHousehold.changeType} (${r.latestChangeInHousehold.startDate})` : ''),
               },
               {
-                key: 'leaveChange', label: 'Leave change',
+                key: 'leaveChange', label: t.pages.households.leaveChange,
                 render: (r) => (r.leaveChange ? `${r.leaveChange.changeType} (${r.leaveChange.startDate})` : ''),
               },
             ]}

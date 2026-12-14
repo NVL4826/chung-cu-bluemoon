@@ -15,6 +15,7 @@ import AppSelect from '../components/AppSelect';
 import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Form, Input, Typography, Table, Checkbox } from 'antd';
 type Scope = 'ALL' | 'APARTMENT' | 'HOUSEHOLD' | 'RESIDENT';
 
@@ -28,6 +29,7 @@ function download(blob: Blob, filename: string) {
 }
 
 export default function ResidencyProfilePage() {
+  const { t } = useLocale();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [apartments, setApartments] = useState<Apartment[]>([]);
@@ -119,7 +121,7 @@ export default function ResidencyProfilePage() {
     try {
       const blob = await residencyProfileService.exportProfile({ ...buildParams(), format });
       download(blob, format === 'PRINT' ? 'residency-profile.txt' : 'residency-profile.csv');
-      setSuccess(`Residency profile exported (${format}).`);
+      setSuccess(t.pages.residencyProfiles.exported.replace('{format}', format));
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -128,11 +130,11 @@ export default function ResidencyProfilePage() {
   return (
     <div>
       <PageHeader
-        title="Residency Profiles"
+        title={t.menu.residencyProfiles}
         extra={
           <>
-            <Button onClick={() => void onExport('CSV')} htmlType='button'>Export CSV</Button>
-            <Button onClick={() => void onExport('PRINT')} htmlType='button'>Export PRINT</Button>
+            <Button onClick={() => void onExport('CSV')} htmlType='button'>{t.pages.residencyProfiles.exportCsv}</Button>
+            <Button onClick={() => void onExport('PRINT')} htmlType='button'>{t.pages.residencyProfiles.exportPrint}</Button>
           </>
         }
       />
@@ -158,30 +160,30 @@ export default function ResidencyProfilePage() {
           level={2}
           style={{
             marginTop: 0
-          }}>Build profile</Typography.Title>
+          }}>{t.pages.residencyProfiles.buildProfile}</Typography.Title>
         <Form layout="vertical" onFinish={() => void previewNow()} style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
           gap: 12,
           alignItems: 'end'
         }}>
-          <Field label="Scope">
+          <Field label={t.pages.residencyProfiles.scope}>
             <AppSelect value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value as Scope })}>
-              <option value="ALL">All apartments</option>
-              <option value="APARTMENT">One apartment</option>
-              <option value="HOUSEHOLD">One household</option>
-              <option value="RESIDENT">One resident</option>
+              <option value="ALL">{t.pages.residencyProfiles.allApartments}</option>
+              <option value="APARTMENT">{t.pages.residencyProfiles.oneApartment}</option>
+              <option value="HOUSEHOLD">{t.pages.residencyProfiles.oneHousehold}</option>
+              <option value="RESIDENT">{t.pages.residencyProfiles.oneResident}</option>
             </AppSelect>
           </Field>
           {form.scope === 'APARTMENT' && (
-            <Field label="Apartment">
+            <Field label={t.common.apartment}>
               <AppSelect value={form.apartmentId} onChange={(e) => setForm({ ...form, apartmentId: Number(e.target.value) })} required>
                 {apartments.map((a) => <option key={a.id} value={a.id}>{a.apartmentNumber}</option>)}
               </AppSelect>
             </Field>
           )}
           {form.scope === 'HOUSEHOLD' && (
-            <Field label="Household">
+            <Field label={t.common.household}>
               <AppSelect value={form.householdId} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
                 {households.map((h) => (
                   <option key={h.id} value={h.id}>{h.householdCode}{h.apartmentNumber ? ` (${h.apartmentNumber})` : ''}</option>
@@ -190,33 +192,33 @@ export default function ResidencyProfilePage() {
             </Field>
           )}
           {form.scope === 'RESIDENT' && (
-            <Field label="Resident">
+            <Field label={t.common.resident}>
               <AppSelect value={form.residentId} onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
                 {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
               </AppSelect>
             </Field>
           )}
-          <Field label="From date">
+          <Field label={t.pages.residencyProfiles.fromDate}>
             <AppDatePicker value={form.fromDate} onChange={(e) => setForm({ ...form, fromDate: e.target.value })} required />
           </Field>
-          <Field label="To date">
+          <Field label={t.pages.residencyProfiles.toDate}>
             <AppDatePicker value={form.toDate} onChange={(e) => setForm({ ...form, toDate: e.target.value })} required />
           </Field>
-          <Field label="Agency name">
+          <Field label={t.pages.residencyProfiles.agencyName}>
             <Input value={form.agencyName} onChange={(e) => setForm({ ...form, agencyName: e.target.value })} />
           </Field>
-          <Field label="Document number">
+          <Field label={t.pages.residencyProfiles.documentNumber}>
             <Input value={form.documentNumber} onChange={(e) => setForm({ ...form, documentNumber: e.target.value })} />
           </Field>
           <Checkbox
             checked={form.includeContact}
-            onChange={(e) => setForm({ ...form, includeContact: e.target.checked })}>Include contact
+            onChange={(e) => setForm({ ...form, includeContact: e.target.checked })}>{t.pages.residencyProfiles.includeContact}
                       </Checkbox>
           <Checkbox
             checked={form.includeChangeReason}
-            onChange={(e) => setForm({ ...form, includeChangeReason: e.target.checked })}>Include change reason
+            onChange={(e) => setForm({ ...form, includeChangeReason: e.target.checked })}>{t.pages.residencyProfiles.includeChangeReason}
                       </Checkbox>
-          <Button htmlType='submit' type='primary'>Preview profile</Button>
+          <Button htmlType='submit' type='primary'>{t.pages.residencyProfiles.previewProfile}</Button>
         </Form>
       </Card>
 
@@ -230,12 +232,12 @@ export default function ResidencyProfilePage() {
               marginTop: 0
             }}>{profile.scopeLabel ?? profile.scope}</Typography.Title>
           <p>
-            Period: {profile.fromDate ?? ''} to {profile.toDate ?? ''} · Agency: {profile.agencyName ?? '—'} ·
-            Document: {profile.documentNumber ?? '—'} · Created by: {profile.createdBy ?? '—'}
+            {t.pages.residencyProfiles.period}: {profile.fromDate ?? ''} {t.pages.residencyProfiles.to} {profile.toDate ?? ''} · {t.pages.residencyProfiles.agency}: {profile.agencyName ?? '—'} ·
+            {t.pages.residencyProfiles.document}: {profile.documentNumber ?? '—'} · {t.pages.residencyProfiles.createdBy}: {profile.createdBy ?? '—'}
           </p>
           <p>
-            Apartments: {profile.apartmentCount} · Households: {profile.householdCount} · Member rows:{' '}
-            {profile.memberRowCount} · Distinct residents: {profile.distinctResidentCount}
+            {t.pages.residencyProfiles.apartmentsCount}: {profile.apartmentCount} · {t.menu.households}: {profile.householdCount} · {t.pages.residencyProfiles.memberRows}:{' '}
+            {profile.memberRowCount} · {t.pages.residencyProfiles.distinctResidents}: {profile.distinctResidentCount}
           </p>
 
           {profile.apartments.map((block) => (
@@ -247,38 +249,38 @@ export default function ResidencyProfilePage() {
                 style={{
                   marginTop: 0
                 }}>
-                Apartment {block.apartmentNumber ?? ''} ({block.code ?? '—'})
+                {t.common.apartment} {block.apartmentNumber ?? ''} ({block.code ?? '—'})
               </Typography.Title>
               <p>
-                Area: {block.areaM2 ?? '—'} m² · Floor: {block.floor ?? '—'} · Type: {block.type ?? '—'} ·
-                Status at end: {block.statusAtEnd ?? '—'}
+                {t.pages.residencyProfiles.area}: {block.areaM2 ?? '—'} m² · {t.pages.residencyProfiles.floor}: {block.floor ?? '—'} · {t.common.type}: {block.type ?? '—'} ·
+                {t.pages.residencyProfiles.statusAtEnd}: {block.statusAtEnd ?? '—'}
               </p>
               {block.owners.length > 0 && (
                 <>
-                  <h4>Owners</h4>
+                  <h4>{t.pages.residencyProfiles.owners}</h4>
                   <Table
                     columns={[{
-                      title: 'Name',
+                      title: t.common.name,
                       key: 'c0',
                       render: (_, owner) => <>{owner.name}</>
                     }, {
-                      title: 'Type',
+                      title: t.common.type,
                       key: 'c1',
                       render: (_, owner) => <>{owner.ownerType ?? ''}</>
                     }, {
-                      title: 'Phone',
+                      title: t.common.phone,
                       key: 'c2',
                       render: (_, owner) => <>{owner.phoneNumber ?? '—'}</>
                     }, {
-                      title: 'Email',
+                      title: t.common.email,
                       key: 'c3',
                       render: (_, owner) => <>{owner.email ?? '—'}</>
                     }, {
-                      title: 'Start',
+                      title: t.pages.residencyProfiles.start,
                       key: 'c4',
                       render: (_, owner) => <>{owner.startDate ?? ''}</>
                     }, {
-                      title: 'End',
+                      title: t.pages.residencyProfiles.end,
                       key: 'c5',
                       render: (_, owner) => <>{owner.endDate ?? ''}</>
                     }]}
@@ -294,7 +296,7 @@ export default function ResidencyProfilePage() {
               {block.households.map((household) => (
                 <div key={household.householdId}>
                   <h4>
-                    Household {household.householdId ?? ''} — {household.headName ?? '—'} ({household.statusAtEnd ?? '—'})
+                    {t.common.household} {household.householdId ?? ''} — {household.headName ?? '—'} ({household.statusAtEnd ?? '—'})
                   </h4>
                   <p>
                     {household.phoneNumber ? `Phone: ${household.phoneNumber} · ` : ''}
@@ -302,35 +304,35 @@ export default function ResidencyProfilePage() {
                   </p>
                   <Table
                     columns={[{
-                      title: 'Full name',
+                      title: t.pages.residencyProfiles.fullName,
                       key: 'c0',
                       render: (_, member) => <>{member.fullName}</>
                     }, {
-                      title: 'Birth year',
+                      title: t.pages.residencyProfiles.birthYear,
                       key: 'c1',
                       render: (_, member) => <>{member.birthYear ?? ''}</>
                     }, {
-                      title: 'Gender',
+                      title: t.pages.residencyProfiles.gender,
                       key: 'c2',
                       render: (_, member) => <>{member.gender ?? ''}</>
                     }, {
-                      title: 'Head',
+                      title: t.pages.residencyProfiles.head,
                       key: 'c3',
-                      render: (_, member) => <>{member.head ? 'Yes' : 'No'}</>
+                      render: (_, member) => <>{member.head ? t.common.yes : t.common.no}</>
                     }, {
-                      title: 'Status at end',
+                      title: t.pages.residencyProfiles.statusAtEnd,
                       key: 'c4',
                       render: (_, member) => <>{member.statusAtEnd ?? ''}</>
                     }, {
-                      title: 'Planned end',
+                      title: t.pages.residencyProfiles.plannedEnd,
                       key: 'c5',
                       render: (_, member) => <>{member.plannedEndDate ?? member.currentTemporaryStart ?? ''}</>
                     }, {
-                      title: 'Departure',
+                      title: t.pages.residencyProfiles.departure,
                       key: 'c6',
                       render: (_, member) => <>{member.departureChange ? `${member.departureChange} (${member.departureDate ?? ''})` : ''}</>
                     }, {
-                      title: 'Changes',
+                      title: t.pages.residencyProfiles.changes,
                       key: 'c7',
 
                       render: (_, member) => <>
@@ -361,19 +363,19 @@ export default function ResidencyProfilePage() {
             marginTop: 12,
             fontSize: 14
           }}>
-            <Field label="Page size">
+            <Field label={t.pages.residencyProfiles.pageSize}>
               <AppSelect value={pageSize} onChange={(e) => void onPageSizeChange(Number(e.target.value))}>
                 {[5, 10, 20].map((s) => <option key={s} value={s}>{s}</option>)}
               </AppSelect>
             </Field>
-            <Button disabled={page === 0} onClick={() => void onPageChange(page - 1)} htmlType='button' size='small'>Previous</Button>
-            <span>Page {page + 1} · {profile.apartmentCount} apartments total</span>
+            <Button disabled={page === 0} onClick={() => void onPageChange(page - 1)} htmlType='button' size='small'>{t.common.previous}</Button>
+            <span>{t.pages.residencyProfiles.pageTotal.replace('{page}', String(page + 1)).replace('{total}', String(profile.apartmentCount))}</span>
             <Button
               disabled={(page + 1) * pageSize >= profile.apartmentCount} onClick={() => void onPageChange(page + 1)}
               htmlType='button'
               size='small'
             >
-              Next
+              {t.common.next}
             </Button>
           </div>
         </Card>

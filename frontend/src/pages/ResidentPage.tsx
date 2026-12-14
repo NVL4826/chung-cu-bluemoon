@@ -8,6 +8,7 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Divider, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
@@ -17,6 +18,29 @@ const EMPTY_FORM: ResidentRequest = {
 };
 
 export default function ResidentPage() {
+  const { t } = useLocale();
+  const genderLabel = (g: string): string => (g === 'MALE' ? t.common.male : g === 'FEMALE' ? t.common.female : g === 'OTHER' ? t.common.other : g);
+  const residencyStatusLabel = (v: string | null | undefined): string => {
+    switch (v) {
+      case 'PERMANENT': return t.pages.residents.permanent;
+      case 'TEMPORARY_RESIDENCE': return t.pages.residents.temporaryResidence;
+      case 'TEMPORARY_ABSENCE': return t.pages.residents.temporaryAbsence;
+      case 'DECEASED': return t.pages.residents.deceased;
+      case 'ENDED': return t.pages.residents.ended;
+      default: return v ?? '';
+    }
+  };
+  const relationshipLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      OWNER: t.pages.residents.relOwner, SPOUSE: t.pages.residents.relSpouse, CHILD: t.pages.residents.relChild,
+      PARENT: t.pages.residents.relParent, SIBLING: t.pages.residents.relSibling,
+      GRANDPARENT: t.pages.residents.relGrandparent, GRANDCHILD: t.pages.residents.relGrandchild,
+      RELATIVE: t.pages.residents.relRelative, OTHER: t.common.other,
+    };
+    return map[v] ?? v;
+  };
+  const householdStatusLabel = (v: string | null | undefined): string =>
+    (v === 'ACTIVE' ? t.pages.residents.statusActive : v === 'ENDED' ? t.pages.residents.statusEnded : v ?? '');
   const [items, setItems] = useState<Resident[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
   const [page, setPage] = useState(0);
@@ -115,10 +139,10 @@ export default function ResidentPage() {
   return (
     <div>
       <PageHeader
-        title="Residents"
+        title={t.menu.residents}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New resident
+            {t.pages.residents.newResident}
           </Button>
         }
       />
@@ -138,22 +162,22 @@ export default function ResidentPage() {
           alignItems: 'center',
           flexWrap: 'wrap'
         }}>
-          <Input aria-label="Apartment number" placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
-          <Input aria-label="Full name" placeholder="Full name" value={filters.name} onChange={(e) => setFilters({ ...filters, name: e.target.value })} />
-          <Input aria-label="Phone (digits, min 3)" placeholder="Phone (digits, min 3)" value={filters.phone} onChange={(e) => setFilters({ ...filters, phone: e.target.value })} />
-          <AppSelect aria-label="Residency scope" value={filters.scope} onChange={(e) => setFilters({ ...filters, scope: e.target.value })}>
-            <option value="RESIDING">Residing</option>
-            <option value="ENDED">Ended</option>
-            <option value="ALL">All</option>
+          <Input aria-label={t.pages.residents.apartmentNumber} placeholder={t.pages.residents.apartmentNumber} value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
+          <Input aria-label={t.pages.residents.fullName} placeholder={t.pages.residents.fullName} value={filters.name} onChange={(e) => setFilters({ ...filters, name: e.target.value })} />
+          <Input aria-label={t.pages.residents.phoneDigits} placeholder={t.pages.residents.phoneDigits} value={filters.phone} onChange={(e) => setFilters({ ...filters, phone: e.target.value })} />
+          <AppSelect aria-label={t.pages.residents.residencyScope} value={filters.scope} onChange={(e) => setFilters({ ...filters, scope: e.target.value })}>
+            <option value="RESIDING">{t.pages.residents.residing}</option>
+            <option value="ENDED">{t.pages.residents.ended}</option>
+            <option value="ALL">{t.common.all}</option>
           </AppSelect>
-          <AppSelect aria-label="Residency status" value={filters.residencyStatus} onChange={(e) => setFilters({ ...filters, residencyStatus: e.target.value })}>
-            <option value="">All residency statuses</option>
-            <option value="PERMANENT">Permanent</option>
-            <option value="TEMPORARY_RESIDENCE">Temporary residence</option>
-            <option value="TEMPORARY_ABSENCE">Temporary absence</option>
-            <option value="ENDED">Ended</option>
+          <AppSelect aria-label={t.pages.residents.residencyStatus} value={filters.residencyStatus} onChange={(e) => setFilters({ ...filters, residencyStatus: e.target.value })}>
+            <option value="">{t.pages.residents.allResidencyStatuses}</option>
+            <option value="PERMANENT">{t.pages.residents.permanent}</option>
+            <option value="TEMPORARY_RESIDENCE">{t.pages.residents.temporaryResidence}</option>
+            <option value="TEMPORARY_ABSENCE">{t.pages.residents.temporaryAbsence}</option>
+            <option value="ENDED">{t.pages.residents.ended}</option>
           </AppSelect>
-          <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
+          <Button onClick={applyFilters} htmlType='button' type='primary'>{t.common.search}</Button>
         </div>
       </Card>
       <Card style={{
@@ -162,18 +186,18 @@ export default function ResidentPage() {
         <ResourceTable
           pagination={false}
           columns={[
-            { key: 'fullName', label: 'Name' },
-            { key: 'apartmentNumber', label: 'Apartment', render: (r) => r.apartmentNumber ?? '' },
-            { key: 'householdCode', label: 'Household' },
-            { key: 'dateOfBirth', label: 'Date of birth' },
-            { key: 'gender', label: 'Gender' },
-            { key: 'phoneNumber', label: 'Phone', render: (r) => r.phoneNumber ?? '' },
-            { key: 'idCardNumber', label: 'ID card' },
-            { key: 'relationshipWithOwner', label: 'Relationship' },
-            { key: 'householdRole', label: 'Household role', render: (r) => r.householdRole ?? '' },
-            { key: 'residencyStatus', label: 'Residency status', render: (r) => r.residencyStatus ?? '' },
-            { key: 'expectedEndDate', label: 'Expected end', render: (r) => r.expectedEndDate ?? '' },
-            { key: 'isOwner', label: 'Owner', render: (r) => (r.isOwner ? 'Yes' : 'No') },
+            { key: 'fullName', label: t.common.name },
+            { key: 'apartmentNumber', label: t.common.apartment, render: (r) => r.apartmentNumber ?? '' },
+            { key: 'householdCode', label: t.common.household },
+            { key: 'dateOfBirth', label: t.pages.residents.dateOfBirth },
+            { key: 'gender', label: t.pages.residents.gender, render: (r) => genderLabel(r.gender) },
+            { key: 'phoneNumber', label: t.common.phone, render: (r) => r.phoneNumber ?? '' },
+            { key: 'idCardNumber', label: t.pages.residents.idCard },
+            { key: 'relationshipWithOwner', label: t.pages.residents.relationship, render: (r) => relationshipLabel(r.relationshipWithOwner) },
+            { key: 'householdRole', label: t.pages.residents.householdRole, render: (r) => r.householdRole ?? '' },
+            { key: 'residencyStatus', label: t.pages.residents.residencyStatus, render: (r) => residencyStatusLabel(r.residencyStatus) },
+            { key: 'expectedEndDate', label: t.pages.residents.expectedEnd, render: (r) => r.expectedEndDate ?? '' },
+            { key: 'isOwner', label: t.pages.residents.owner, render: (r) => (r.isOwner ? t.common.yes : t.common.no) },
           ]}
           rows={items}
           onEdit={(row) => {
@@ -197,7 +221,7 @@ export default function ResidentPage() {
             }
           }}
           extraActions={(row) => (
-            <Button onClick={() => void onDetail(row)} htmlType='button' size='small'>Details</Button>
+            <Button onClick={() => void onDetail(row)} htmlType='button' size='small'>{t.pages.residents.details}</Button>
           )}
         />
         <div style={{
@@ -207,22 +231,22 @@ export default function ResidentPage() {
           marginTop: 12,
           fontSize: 14
         }}>
-          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>Previous</Button>
-          <span>Page {page + 1} · {total} total</span>
-          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>Next</Button>
+          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>{t.common.previous}</Button>
+          <span>{t.pages.residents.pageOf.replace('{page}', String(page + 1)).replace('{total}', String(total))}</span>
+          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>{t.common.next}</Button>
         </div>
       </Card>
 
       <Drawer
-        title={editingId === null ? 'Add resident' : 'Edit resident'}
+        title={editingId === null ? t.pages.residents.addTitle : t.pages.residents.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? t.common.create : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -234,43 +258,43 @@ export default function ResidentPage() {
           }}
           title={error}></Alert>}
         <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Divider>Household</Divider>
-          <Field label="Household">
-            <AppSelect value={form.householdId || undefined} placeholder="Select household" onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
+          <Divider>{t.common.household}</Divider>
+          <Field label={t.common.household}>
+            <AppSelect value={form.householdId || undefined} placeholder={t.pages.residents.selectHousehold} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
-          <Divider>Resident</Divider>
-          <Field label="Full name">
+          <Divider>{t.common.resident}</Divider>
+          <Field label={t.pages.residents.fullName}>
             <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
           </Field>
-          <Field label="Date of birth">
+          <Field label={t.pages.residents.dateOfBirth}>
             <AppDatePicker value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} required />
           </Field>
-          <Field label="Gender">
+          <Field label={t.pages.residents.gender}>
             <AppSelect value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as ResidentRequest['gender'] })}>
-              {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
+              {GENDERS.map((g) => <option key={g} value={g}>{genderLabel(g)}</option>)}
             </AppSelect>
           </Field>
-          <Divider>Contact</Divider>
-          <Field label="ID card number">
+          <Divider>{t.pages.residents.contact}</Divider>
+          <Field label={t.pages.residents.idCardNumber}>
             <Input value={form.idCardNumber} onChange={(e) => setForm({ ...form, idCardNumber: e.target.value })} />
           </Field>
-          <Field label="Phone number">
+          <Field label={t.pages.residents.phoneNumber}>
             <Input value={form.phoneNumber ?? ''} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} />
           </Field>
-          <Field label="Email">
+          <Field label={t.common.email}>
             <Input value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </Field>
-          <Divider>Relationship</Divider>
-          <Field label="Relationship with owner">
+          <Divider>{t.pages.residents.relationship}</Divider>
+          <Field label={t.pages.residents.relationshipWithOwner}>
             <AppSelect value={form.relationshipWithOwner} onChange={(e) => setForm({ ...form, relationshipWithOwner: e.target.value as ResidentRequest['relationshipWithOwner'] })}>
-              {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r}</option>)}
+              {RELATIONSHIPS.map((r) => <option key={r} value={r}>{relationshipLabel(r)}</option>)}
             </AppSelect>
           </Field>
           <Checkbox
             checked={form.isOwner}
-            onChange={(e) => setForm({ ...form, isOwner: e.target.checked })}>Household owner
+            onChange={(e) => setForm({ ...form, isOwner: e.target.checked })}>{t.pages.residents.householdOwner}
                       </Checkbox>
         </Form>
       </Drawer>
@@ -283,26 +307,26 @@ export default function ResidentPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Detail — {detail.resident.fullName}</Typography.Title>
+            }}>{t.pages.residents.detailTitle.replace('{name}', detail.resident.fullName)}</Typography.Title>
           <p>
-            Household: {detail.householdCode ?? '—'} ({detail.apartmentNumber ?? '—'}) · Household status:{' '}
-            {detail.householdStatus ?? '—'} · {detail.householdIsCurrent ? 'Current household' : 'Last household'} ·
-            Head: {detail.headName ?? '—'} · Role: {detail.householdRole ?? '—'} · Residency status:{' '}
-            {detail.resident.residencyStatus ?? '—'}
-            {detail.resident.expectedEndDate ? ` · Expected end: ${detail.resident.expectedEndDate}` : ''}
+            {t.common.household}: {detail.householdCode ?? '—'} ({detail.apartmentNumber ?? '—'}) · {t.pages.residents.householdStatus}:{' '}
+            {householdStatusLabel(detail.householdStatus) || '—'} · {detail.householdIsCurrent ? t.pages.residents.currentHousehold : t.pages.residents.lastHousehold} ·
+            {t.pages.residents.head}: {detail.headName ?? '—'} · {t.pages.residents.role}: {detail.householdRole ?? '—'} · {t.pages.residents.residencyStatus}:{' '}
+            {residencyStatusLabel(detail.resident.residencyStatus) || '—'}
+            {detail.resident.expectedEndDate ? ` · ${t.pages.residents.expectedEnd}: ${detail.resident.expectedEndDate}` : ''}
           </p>
           <Typography.Title
             level={3}
             style={{
               marginTop: 0
-            }}>Population history</Typography.Title>
+            }}>{t.pages.residents.populationHistory}</Typography.Title>
           <ResourceTable
           pagination={false}
             columns={[
-              { key: 'changeType', label: 'Type' },
-              { key: 'startDate', label: 'Start' },
-              { key: 'endDate', label: 'End', render: (r) => r.endDate ?? r.expectedEndDate ?? '' },
-              { key: 'reason', label: 'Reason', render: (r) => r.reason ?? '' },
+              { key: 'changeType', label: t.common.type },
+              { key: 'startDate', label: t.pages.residents.start },
+              { key: 'endDate', label: t.pages.residents.end, render: (r) => r.endDate ?? r.expectedEndDate ?? '' },
+              { key: 'reason', label: t.pages.residents.reason, render: (r) => r.reason ?? '' },
             ]}
             rows={detail.history.content}
           />

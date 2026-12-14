@@ -14,6 +14,7 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Divider, Drawer, Flex, Input, Typography, Modal, Form } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 interface OwnerRowForm extends Omit<OwnershipRequest, 'version'> {}
@@ -38,6 +39,9 @@ interface OwnerActionState {
 }
 
 export default function ApartmentPage() {
+  const { t } = useLocale();
+  const ownerTypeLabel = (v: string): string =>
+    (v === 'INDIVIDUAL' ? t.pages.apartments.ownerIndividual : v === 'ORGANIZATION' ? t.pages.apartments.ownerOrganization : v);
   const [items, setItems] = useState<Apartment[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -106,7 +110,7 @@ export default function ApartmentPage() {
             startDate: row.startDate,
           })),
         });
-        setSuccess('Apartment created.');
+        setSuccess(t.pages.apartments.created);
       } else {
         await apartmentService.update(editingId, {
           apartmentNumber: form.apartmentNumber,
@@ -115,7 +119,7 @@ export default function ApartmentPage() {
           areaM2: Number(form.areaM2),
           version: editingVersion,
         });
-        setSuccess('Apartment updated.');
+        setSuccess(t.pages.apartments.updatedMsg);
       }
       setEditingId(null);
       setEditingVersion(undefined);
@@ -195,7 +199,7 @@ export default function ApartmentPage() {
           email: ownerAction.email ? ownerAction.email : undefined,
           startDate: ownerAction.startDate,
         });
-        setSuccess('Ownership added.');
+        setSuccess(t.pages.apartments.ownershipAdded);
       } else if (ownerAction.mode === 'edit' && ownerAction.ownershipId) {
         await apartmentService.updateOwnership(detail.id, ownerAction.ownershipId, {
           ownerType: ownerAction.ownerType,
@@ -205,14 +209,14 @@ export default function ApartmentPage() {
           startDate: ownerAction.startDate,
           version: ownerAction.version,
         });
-        setSuccess('Ownership updated.');
+        setSuccess(t.pages.apartments.ownershipUpdated);
       } else if (ownerAction.mode === 'end' && ownerAction.ownershipId) {
         await apartmentService.endOwnership(detail.id, ownerAction.ownershipId, {
           endDate: ownerAction.endDate ? ownerAction.endDate : undefined,
           reason: ownerAction.reason,
           version: ownerAction.version,
         });
-        setSuccess('Ownership ended.');
+        setSuccess(t.pages.apartments.ownershipEnded);
       } else if (ownerAction.mode === 'replace' && ownerAction.ownershipId) {
         await apartmentService.replaceOwnership(detail.id, ownerAction.ownershipId, {
           ownerType: ownerAction.ownerType,
@@ -223,7 +227,7 @@ export default function ApartmentPage() {
           reason: ownerAction.reason,
           version: ownerAction.version,
         });
-        setSuccess('Ownership replaced.');
+        setSuccess(t.pages.apartments.ownershipReplaced);
       }
       setOwnerAction(null);
       await Promise.all([viewDetail(detail.id), reload()]);
@@ -235,10 +239,10 @@ export default function ApartmentPage() {
   return (
     <div>
       <PageHeader
-        title="Apartments"
+        title={t.menu.apartments}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New apartment
+            {t.pages.apartments.newApartment}
           </Button>
         }
       />
@@ -258,15 +262,15 @@ export default function ApartmentPage() {
         title={success}></Alert>}
 
       <Drawer
-        title={editingId === null ? 'Create apartment' : 'Edit apartment'}
+        title={editingId === null ? t.pages.apartments.createTitle : t.pages.apartments.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>{editingId === null ? 'Create apartment' : 'Save changes'}</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{editingId === null ? t.pages.apartments.createTitle : t.common.saveChanges}</Button>
           </Flex>
         }
       >
@@ -278,27 +282,27 @@ export default function ApartmentPage() {
           }}
           title={error}></Alert>}
         <Form layout="vertical" onFinish={() => void save()}>
-          <Divider>Apartment</Divider>
+          <Divider>{t.common.apartment}</Divider>
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
             gap: 12,
             alignItems: 'end'
           }}>
-            <Field label="Apartment number">
+            <Field label={t.pages.apartments.apartmentNumber}>
               <Input value={form.apartmentNumber} onChange={(e) => setForm({ ...form, apartmentNumber: e.target.value })} required />
             </Field>
-            <Field label="Floor">
+            <Field label={t.pages.apartments.floor}>
               <Input type="number" min="1" value={form.floor} onChange={(e) => setForm({ ...form, floor: e.target.value })} />
             </Field>
-            <Field label="Type">
+            <Field label={t.common.type}>
               <Input value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} />
             </Field>
-            <Field label="Area (m²)">
+            <Field label={t.pages.apartments.areaLabel}>
               <Input type="number" step="0.1" min="0" value={form.areaM2} onChange={(e) => setForm({ ...form, areaM2: e.target.value })} required />
             </Field>
             {editingId === null && (
-              <Field label="Owners effective date">
+              <Field label={t.pages.apartments.ownersEffectiveDate}>
                 <AppDatePicker value={form.ownerStartDate} onChange={(e) => setForm({ ...form, ownerStartDate: e.target.value })} />
               </Field>
             )}
@@ -309,7 +313,7 @@ export default function ApartmentPage() {
                 level={3}
                 style={{
                   marginTop: 0
-                }}>Initial owners</Typography.Title>
+                }}>{t.pages.apartments.initialOwners}</Typography.Title>
               {ownerRows.map((row, index) => (
                 <div key={index} style={{
                   display: 'grid',
@@ -317,24 +321,24 @@ export default function ApartmentPage() {
                   gap: 12,
                   alignItems: 'end'
                 }}>
-                  <Field label="Owner type">
+                  <Field label={t.pages.apartments.ownerType}>
                     <AppSelect
                       value={row.ownerType}
                       onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, ownerType: e.target.value as OwnerType } : r)))}
                     >
-                      {OWNER_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                      {OWNER_TYPES.map((ot) => <option key={ot} value={ot}>{ownerTypeLabel(ot)}</option>)}
                     </AppSelect>
                   </Field>
-                  <Field label="Owner name">
+                  <Field label={t.pages.apartments.ownerName}>
                     <Input value={row.name} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, name: e.target.value } : r)))} required />
                   </Field>
-                  <Field label="Owner phone">
+                  <Field label={t.pages.apartments.ownerPhone}>
                     <Input value={row.phoneNumber ?? ''} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, phoneNumber: e.target.value } : r)))} />
                   </Field>
-                  <Field label="Owner email">
+                  <Field label={t.pages.apartments.ownerEmail}>
                     <Input value={row.email ?? ''} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, email: e.target.value } : r)))} />
                   </Field>
-                  <Field label="Start date">
+                  <Field label={t.pages.apartments.startDate}>
                     <AppDatePicker value={row.startDate} onChange={(e) => setOwnerRows((rows) => rows.map((r, i) => (i === index ? { ...r, startDate: e.target.value } : r)))} required />
                   </Field>
                   <Button
@@ -342,7 +346,7 @@ export default function ApartmentPage() {
                     htmlType='button'
                     size='small'
                     danger>
-                    Remove owner
+                    {t.pages.apartments.removeOwner}
                   </Button>
                 </div>
               ))}
@@ -350,7 +354,7 @@ export default function ApartmentPage() {
                 onClick={() => setOwnerRows((rows) => [...rows, emptyOwnerRow])} htmlType='button'
                 size='small'
               >
-                Add owner
+                {t.pages.apartments.addOwner}
               </Button>
             </>
           )}
@@ -367,19 +371,19 @@ export default function ApartmentPage() {
           marginBottom: 12,
           flexWrap: 'wrap'
         }}>
-          <Input placeholder="Apartment number" value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
-          <Input placeholder="Code" value={filters.code} onChange={(e) => setFilters({ ...filters, code: e.target.value })} />
-          <Input placeholder="Floor" type="number" min="1" value={filters.floor} onChange={(e) => setFilters({ ...filters, floor: e.target.value })} />
-          <Input placeholder="Type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} />
-          <Input placeholder="Area from" type="number" min="0" value={filters.areaFrom} onChange={(e) => setFilters({ ...filters, areaFrom: e.target.value })} />
-          <Input placeholder="Area to" type="number" min="0" value={filters.areaTo} onChange={(e) => setFilters({ ...filters, areaTo: e.target.value })} />
-          <Input placeholder="Owner name" value={filters.ownerName} onChange={(e) => setFilters({ ...filters, ownerName: e.target.value })} />
-          <AppSelect aria-label="Occupied" value={filters.occupied} onChange={(e) => setFilters({ ...filters, occupied: e.target.value })}>
-            <option value="">All occupancy</option>
-            <option value="true">Occupied</option>
-            <option value="false">Empty</option>
+          <Input placeholder={t.pages.apartments.apartmentNumber} value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
+          <Input placeholder={t.common.code} value={filters.code} onChange={(e) => setFilters({ ...filters, code: e.target.value })} />
+          <Input placeholder={t.pages.apartments.floor} type="number" min="1" value={filters.floor} onChange={(e) => setFilters({ ...filters, floor: e.target.value })} />
+          <Input placeholder={t.common.type} value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} />
+          <Input placeholder={t.pages.apartments.areaFrom} type="number" min="0" value={filters.areaFrom} onChange={(e) => setFilters({ ...filters, areaFrom: e.target.value })} />
+          <Input placeholder={t.pages.apartments.areaTo} type="number" min="0" value={filters.areaTo} onChange={(e) => setFilters({ ...filters, areaTo: e.target.value })} />
+          <Input placeholder={t.pages.apartments.ownerName} value={filters.ownerName} onChange={(e) => setFilters({ ...filters, ownerName: e.target.value })} />
+          <AppSelect aria-label={t.pages.apartments.occupied} value={filters.occupied} onChange={(e) => setFilters({ ...filters, occupied: e.target.value })}>
+            <option value="">{t.pages.apartments.allOccupancy}</option>
+            <option value="true">{t.pages.apartments.occupied}</option>
+            <option value="false">{t.pages.apartments.empty}</option>
           </AppSelect>
-          <Button onClick={applyFilters} htmlType='button' type='primary'>Search</Button>
+          <Button onClick={applyFilters} htmlType='button' type='primary'>{t.common.search}</Button>
         </div>
       </Card>
       <Card style={{
@@ -388,21 +392,21 @@ export default function ApartmentPage() {
         <ResourceTable
           pagination={false}
           columns={[
-            { key: 'apartmentNumber', label: 'Apartment' },
-            { key: 'code', label: 'Code' },
-            { key: 'floor', label: 'Floor', render: (r) => r.floor ?? '' },
-            { key: 'type', label: 'Type', render: (r) => r.type ?? '' },
-            { key: 'areaM2', label: 'Area m²' },
-            { key: 'occupied', label: 'Occupied', render: (r) => (r.occupied ? 'Yes' : 'No') },
+            { key: 'apartmentNumber', label: t.common.apartment },
+            { key: 'code', label: t.common.code },
+            { key: 'floor', label: t.pages.apartments.floor, render: (r) => r.floor ?? '' },
+            { key: 'type', label: t.common.type, render: (r) => r.type ?? '' },
+            { key: 'areaM2', label: t.pages.apartments.areaM2 },
+            { key: 'occupied', label: t.pages.apartments.occupied, render: (r) => (r.occupied ? t.common.yes : t.common.no) },
             {
-              key: 'activeOwners', label: 'Active owners',
+              key: 'activeOwners', label: t.pages.apartments.activeOwners,
               render: (r) => (r.activeOwners ?? []).map((o) => o.name).join(', '),
             },
           ]}
           rows={items}
           onEdit={startEdit}
           extraActions={(row) => (
-            <Button onClick={() => void viewDetail(row.id)} htmlType='button' size='small'>View</Button>
+            <Button onClick={() => void viewDetail(row.id)} htmlType='button' size='small'>{t.common.view}</Button>
           )}
         />
         <div style={{
@@ -412,9 +416,9 @@ export default function ApartmentPage() {
           marginTop: 12,
           fontSize: 14
         }}>
-          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>Previous</Button>
-          <span>Page {page + 1} · {total} total</span>
-          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>Next</Button>
+          <Button disabled={page === 0} onClick={() => setPage(page - 1)} htmlType='button' size='small'>{t.common.previous}</Button>
+          <span>{t.pages.apartments.pageOf.replace('{page}', String(page + 1)).replace('{total}', String(total))}</span>
+          <Button disabled={(page + 1) * 20 >= total} onClick={() => setPage(page + 1)} htmlType='button' size='small'>{t.common.next}</Button>
         </div>
       </Card>
 
@@ -426,32 +430,32 @@ export default function ApartmentPage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Detail — {detail.apartmentNumber}</Typography.Title>
+            }}>{t.pages.apartments.detailTitle.replace('{number}', detail.apartmentNumber)}</Typography.Title>
           <p>
-            Code: {detail.code ?? '—'} · Floor: {detail.floor ?? '—'} · Type: {detail.type ?? '—'} · Area:{' '}
-            {detail.areaM2} m² · Occupied: {detail.occupied ? 'Yes' : 'No'}
+            {t.common.code}: {detail.code ?? '—'} · {t.pages.apartments.floor}: {detail.floor ?? '—'} · {t.common.type}: {detail.type ?? '—'} · {t.pages.apartments.area}:{' '}
+            {detail.areaM2} m² · {t.pages.apartments.occupied}: {detail.occupied ? t.common.yes : t.common.no}
           </p>
           {detail.occupied ? (
             <p>
-              Current household: {detail.currentHeadName ?? '—'} · Phone: {detail.currentHouseholdPhoneNumber ?? '—'} ·
-              Email: {detail.currentHouseholdContactEmail ?? '—'}
+              {t.pages.apartments.currentHousehold}: {detail.currentHeadName ?? '—'} · {t.common.phone}: {detail.currentHouseholdPhoneNumber ?? '—'} ·
+              {t.common.email}: {detail.currentHouseholdContactEmail ?? '—'}
             </p>
           ) : (
-            <Typography.Text type='secondary'>No household is living in this apartment.</Typography.Text>
+            <Typography.Text type='secondary'>{t.pages.apartments.noHousehold}</Typography.Text>
           )}
 
           <Typography.Title
             level={3}
             style={{
               marginTop: 0
-            }}>Active owners</Typography.Title>
+            }}>{t.pages.apartments.activeOwners}</Typography.Title>
           <ResourceTable
             columns={[
-              { key: 'name', label: 'Name' },
-              { key: 'ownerType', label: 'Type' },
-              { key: 'phoneNumber', label: 'Phone', render: (r) => r.phoneNumber ?? '' },
-              { key: 'email', label: 'Email', render: (r) => r.email ?? '' },
-              { key: 'startDate', label: 'Start' },
+              { key: 'name', label: t.common.name },
+              { key: 'ownerType', label: t.common.type, render: (r) => ownerTypeLabel(r.ownerType) },
+              { key: 'phoneNumber', label: t.common.phone, render: (r) => r.phoneNumber ?? '' },
+              { key: 'email', label: t.common.email, render: (r) => r.email ?? '' },
+              { key: 'startDate', label: t.pages.apartments.start },
             ]}
             rows={detail.activeOwners}
             extraActions={(row) => (
@@ -460,13 +464,13 @@ export default function ApartmentPage() {
                   onClick={() => openOwnerAction('edit', row)}
                   htmlType='button'
                   size='small'
-                  type='primary'>Edit ownership</Button>
+                  type='primary'>{t.pages.apartments.editOwnership}</Button>
                 <Button
                   onClick={() => openOwnerAction('end', row)}
                   htmlType='button'
                   size='small'
-                  danger>End ownership</Button>
-                <Button onClick={() => openOwnerAction('replace', row)} htmlType='button' size='small'>Replace ownership</Button>
+                  danger>{t.pages.apartments.endOwnership}</Button>
+                <Button onClick={() => openOwnerAction('replace', row)} htmlType='button' size='small'>{t.pages.apartments.replaceOwnership}</Button>
               </>
             )}
           />
@@ -474,22 +478,22 @@ export default function ApartmentPage() {
             onClick={() => openOwnerAction('add')}
             htmlType='button'
             size='small'
-            type='primary'>Add ownership</Button>
+            type='primary'>{t.pages.apartments.addOwnership}</Button>
 
           <Typography.Title
             level={3}
             style={{
               marginTop: 0
-            }}>Ownership history</Typography.Title>
+            }}>{t.pages.apartments.ownershipHistory}</Typography.Title>
           <ResourceTable
           pagination={false}
             columns={[
-              { key: 'name', label: 'Name' },
-              { key: 'ownerType', label: 'Type' },
-              { key: 'startDate', label: 'Start' },
-              { key: 'endDate', label: 'End', render: (r) => r.endDate ?? '' },
-              { key: 'effectiveEndDate', label: 'Effective end', render: (r) => r.effectiveEndDate ?? '' },
-              { key: 'endReason', label: 'End reason', render: (r) => r.endReason ?? '' },
+              { key: 'name', label: t.common.name },
+              { key: 'ownerType', label: t.common.type, render: (r) => ownerTypeLabel(r.ownerType) },
+              { key: 'startDate', label: t.pages.apartments.start },
+              { key: 'endDate', label: t.pages.apartments.end, render: (r) => r.endDate ?? '' },
+              { key: 'effectiveEndDate', label: t.pages.apartments.effectiveEnd, render: (r) => r.effectiveEndDate ?? '' },
+              { key: 'endReason', label: t.pages.apartments.endReason, render: (r) => r.endReason ?? '' },
             ]}
             rows={detail.ownershipHistory.content}
           />
@@ -499,10 +503,10 @@ export default function ApartmentPage() {
               open
               title={(
                 <>
-                  {ownerAction.mode === 'add' && 'Add ownership'}
-                  {ownerAction.mode === 'edit' && 'Edit ownership'}
-                  {ownerAction.mode === 'end' && 'End ownership'}
-                  {ownerAction.mode === 'replace' && 'Replace ownership'}
+                  {ownerAction.mode === 'add' && t.pages.apartments.addOwnership}
+                  {ownerAction.mode === 'edit' && t.pages.apartments.editOwnership}
+                  {ownerAction.mode === 'end' && t.pages.apartments.endOwnership}
+                  {ownerAction.mode === 'replace' && t.pages.apartments.replaceOwnership}
                 </>
               )}
               onCancel={() => setOwnerAction(null)}
@@ -517,24 +521,24 @@ export default function ApartmentPage() {
                   gap: 12,
                   alignItems: 'end'
                 }}>
-                  <Field label={ownerAction.mode === 'replace' ? 'New owner name' : 'Owner name'}>
+                  <Field label={ownerAction.mode === 'replace' ? t.pages.apartments.newOwnerName : t.pages.apartments.ownerName}>
                     <Input
                       value={ownerAction.name}
                       onChange={(e) => setOwnerAction({ ...ownerAction, name: e.target.value })} required
                     />
                   </Field>
-                  <Field label="Owner type">
+                  <Field label={t.pages.apartments.ownerType}>
                     <AppSelect value={ownerAction.ownerType} onChange={(e) => setOwnerAction({ ...ownerAction, ownerType: e.target.value as OwnerType })}>
-                      {OWNER_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                      {OWNER_TYPES.map((ot) => <option key={ot} value={ot}>{ownerTypeLabel(ot)}</option>)}
                     </AppSelect>
                   </Field>
-                  <Field label="Owner phone">
+                  <Field label={t.pages.apartments.ownerPhone}>
                     <Input value={ownerAction.phoneNumber} onChange={(e) => setOwnerAction({ ...ownerAction, phoneNumber: e.target.value })} />
                   </Field>
-                  <Field label="Owner email">
+                  <Field label={t.pages.apartments.ownerEmail}>
                     <Input value={ownerAction.email} onChange={(e) => setOwnerAction({ ...ownerAction, email: e.target.value })} />
                   </Field>
-                  <Field label="Start date">
+                  <Field label={t.pages.apartments.startDate}>
                     <AppDatePicker value={ownerAction.startDate} onChange={(e) => setOwnerAction({ ...ownerAction, startDate: e.target.value })} required />
                   </Field>
                 </div>
@@ -546,7 +550,7 @@ export default function ApartmentPage() {
                   gap: 12,
                   alignItems: 'end'
                 }}>
-                  <Field label="Ownership end date">
+                  <Field label={t.pages.apartments.ownershipEndDate}>
                     <AppDatePicker value={ownerAction.endDate} onChange={(e) => setOwnerAction({ ...ownerAction, endDate: e.target.value })} />
                   </Field>
                 </div>
@@ -558,7 +562,7 @@ export default function ApartmentPage() {
                   gap: 12,
                   alignItems: 'end'
                 }}>
-                  <Field label="End reason">
+                  <Field label={t.pages.apartments.endReason}>
                     <Input
                       maxLength={500} value={ownerAction.reason}
                       onChange={(e) => setOwnerAction({ ...ownerAction, reason: e.target.value })} required
@@ -574,12 +578,12 @@ export default function ApartmentPage() {
                 flexWrap: 'wrap'
               }}>
                 <Button htmlType='submit' type='primary'>
-                  {ownerAction.mode === 'add' && 'Create ownership'}
-                  {ownerAction.mode === 'edit' && 'Save ownership'}
-                  {ownerAction.mode === 'end' && 'Confirm end ownership'}
-                  {ownerAction.mode === 'replace' && 'Confirm replace ownership'}
+                  {ownerAction.mode === 'add' && t.pages.apartments.createOwnership}
+                  {ownerAction.mode === 'edit' && t.pages.apartments.saveOwnership}
+                  {ownerAction.mode === 'end' && t.pages.apartments.confirmEndOwnership}
+                  {ownerAction.mode === 'replace' && t.pages.apartments.confirmReplaceOwnership}
                 </Button>
-                <Button onClick={() => setOwnerAction(null)} htmlType='button'>Cancel</Button>
+                <Button onClick={() => setOwnerAction(null)} htmlType='button'>{t.common.cancel}</Button>
               </div>
             </Form>
             </Modal>

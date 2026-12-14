@@ -9,11 +9,23 @@ import AppDatePicker from '../components/AppDatePicker';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
+import { useLocale } from '../i18n/LocaleContext';
 import { Alert, Button, Card, Divider, Drawer, Flex, Form, Input, Modal, Typography, Checkbox } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 const HEAD_DEPARTURE_TYPES = ['MOVE_OUT', 'DEATH'];
 
 export default function PopulationChangePage() {
+  const { t } = useLocale();
+  const changeTypeLabel = (v: string): string => {
+    const map: Record<string, string> = {
+      MOVE_IN: t.pages.populationChanges.typeMoveIn, MOVE_OUT: t.pages.populationChanges.typeMoveOut,
+      TEMPORARY_RESIDENCE: t.pages.populationChanges.typeTemporaryResidence,
+      TEMPORARY_ABSENCE: t.pages.populationChanges.typeTemporaryAbsence,
+      BIRTH: t.pages.populationChanges.typeBirth, DEATH: t.pages.populationChanges.typeDeath,
+      CHANGE_INFO: t.pages.populationChanges.typeChangeInfo,
+    };
+    return map[v] ?? v;
+  };
   const [items, setItems] = useState<PopulationChange[]>([]);
   const [residents, setResidents] = useState<Resident[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
@@ -90,7 +102,7 @@ export default function PopulationChangePage() {
     setError(null);
     setSuccess(null);
     if (needsHeadDecision && !headSuccessor.newHeadResidentId && !headSuccessor.endHousehold) {
-      setError('Choose a new head or end the household');
+      setError(t.pages.populationChanges.chooseNewHeadError);
       return;
     }
     try {
@@ -106,7 +118,7 @@ export default function PopulationChangePage() {
           ? headSuccessor.newHeadResidentId : undefined,
         endHousehold: needsHeadDecision && headSuccessor.endHousehold ? true : undefined,
       });
-      setSuccess('Population change recorded and effective immediately.');
+      setSuccess(t.pages.populationChanges.recorded);
       setHeadSuccessor({ newHeadResidentId: 0, endHousehold: false });
       setFormOpen(false);
       await reload();
@@ -137,7 +149,7 @@ export default function PopulationChangePage() {
         newEndDate: extendEndDate,
         version: resident?.version,
       });
-      setSuccess('Temporary residence extended.');
+      setSuccess(t.pages.populationChanges.extended);
       setExtendTarget(null);
       setExtendEndDate('');
       await reload();
@@ -158,10 +170,10 @@ export default function PopulationChangePage() {
   return (
     <div>
       <PageHeader
-        title="Population Changes"
+        title={t.menu.populationChanges}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New population change
+            {t.pages.populationChanges.newChange}
           </Button>
         }
       />
@@ -189,15 +201,15 @@ export default function PopulationChangePage() {
           alignItems: 'center',
           flexWrap: 'wrap'
         }}>
-          <Field label="Filter by resident">
+          <Field label={t.pages.populationChanges.filterByResident}>
             <AppSelect value={filterResidentId} onChange={(e) => void applyResidentFilter(Number(e.target.value))}>
-              <option value={0}>All residents</option>
+              <option value={0}>{t.pages.populationChanges.allResidents}</option>
               {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Filter by household">
+          <Field label={t.pages.populationChanges.filterByHousehold}>
             <AppSelect value={filterHouseholdId} onChange={(e) => void applyHouseholdFilter(Number(e.target.value))}>
-              <option value={0}>All households</option>
+              <option value={0}>{t.pages.populationChanges.allHouseholds}</option>
               {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
             </AppSelect>
           </Field>
@@ -209,24 +221,24 @@ export default function PopulationChangePage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'residentName', label: 'Resident' },
-            { key: 'householdCode', label: 'Household' },
-            { key: 'changeType', label: 'Type' },
-            { key: 'startDate', label: 'Start' },
-            { key: 'endDate', label: 'End', render: (r) => r.endDate ?? r.expectedEndDate ?? '' },
-            { key: 'isApproved', label: 'Approved', render: (r) => (r.isApproved ? 'Yes' : 'Pending') },
+            { key: 'residentName', label: t.common.resident },
+            { key: 'householdCode', label: t.common.household },
+            { key: 'changeType', label: t.common.type, render: (r) => changeTypeLabel(r.changeType) },
+            { key: 'startDate', label: t.pages.populationChanges.start },
+            { key: 'endDate', label: t.pages.populationChanges.end, render: (r) => r.endDate ?? r.expectedEndDate ?? '' },
+            { key: 'isApproved', label: t.pages.populationChanges.approved, render: (r) => (r.isApproved ? t.common.yes : t.pages.populationChanges.pending) },
           ]}
           rows={items}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onView(row)} htmlType='button' size='small'>View</Button>
+              <Button onClick={() => void onView(row)} htmlType='button' size='small'>{t.common.view}</Button>
               {row.changeType === 'TEMPORARY_RESIDENCE' && (
                 <Button
                   onClick={() => { setExtendTarget(row); setExtendEndDate(''); }}
                   htmlType='button'
                   size='small'
                   type='primary'>
-                  Extend stay
+                  {t.pages.populationChanges.extendStay}
                 </Button>
               )}
             </>
@@ -235,15 +247,15 @@ export default function PopulationChangePage() {
       </Card>
 
       <Drawer
-        title="New request"
+        title={t.pages.populationChanges.newRequestTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>Cancel</Button>
-            <Button type='primary' onClick={() => void save()}>Submit request</Button>
+            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
+            <Button type='primary' onClick={() => void save()}>{t.pages.populationChanges.submitRequest}</Button>
           </Flex>
         }
       >
@@ -255,41 +267,41 @@ export default function PopulationChangePage() {
           }}
           title={error}></Alert>}
         <Form layout="vertical" onFinish={() => void save()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Divider>Change</Divider>
-          <Field label="Resident">
-            <AppSelect value={form.residentId || undefined} placeholder="Select resident" onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
+          <Divider>{t.pages.populationChanges.changeDivider}</Divider>
+          <Field label={t.common.resident}>
+            <AppSelect value={form.residentId || undefined} placeholder={t.pages.populationChanges.selectResident} onChange={(e) => setForm({ ...form, residentId: Number(e.target.value) })} required>
               {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Type">
+          <Field label={t.common.type}>
             <AppSelect value={form.changeType} onChange={(e) => setForm({ ...form, changeType: e.target.value as PopulationChangeRequest['changeType'] })}>
-              {CHANGE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              {CHANGE_TYPES.map((ct) => <option key={ct} value={ct}>{changeTypeLabel(ct)}</option>)}
             </AppSelect>
           </Field>
-          <Divider>Period</Divider>
-          <Field label="Start date">
+          <Divider>{t.pages.populationChanges.periodDivider}</Divider>
+          <Field label={t.pages.populationChanges.startDate}>
             <AppDatePicker value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
           </Field>
-          <Field label="End date">
+          <Field label={t.pages.populationChanges.endDate}>
             <AppDatePicker value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </Field>
-          <Divider>Reason and addresses</Divider>
-          <Field label="Reason">
+          <Divider>{t.pages.populationChanges.reasonDivider}</Divider>
+          <Field label={t.pages.populationChanges.reason}>
             <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
           </Field>
-          <Field label="Destination address">
+          <Field label={t.pages.populationChanges.destinationAddress}>
             <Input value={form.destinationAddress} onChange={(e) => setForm({ ...form, destinationAddress: e.target.value })} />
           </Field>
-          <Field label="Source address">
+          <Field label={t.pages.populationChanges.sourceAddress}>
             <Input value={form.sourceAddress} onChange={(e) => setForm({ ...form, sourceAddress: e.target.value })} />
           </Field>
           {needsHeadDecision && (
             <>
-              <Divider>Head of household</Divider>
-              <Field label="New head of household">
+              <Divider>{t.pages.populationChanges.headDivider}</Divider>
+              <Field label={t.pages.populationChanges.newHead}>
                 <AppSelect
                   value={headSuccessor.newHeadResidentId || undefined}
-                  placeholder="Select new head"
+                  placeholder={t.pages.populationChanges.selectNewHead}
                   onChange={(e) => setHeadSuccessor({ ...headSuccessor, newHeadResidentId: Number(e.target.value) })}
                 >
                   {headCandidates.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
@@ -297,7 +309,7 @@ export default function PopulationChangePage() {
               </Field>
               <Checkbox
                 checked={headSuccessor.endHousehold}
-                onChange={(e) => setHeadSuccessor({ ...headSuccessor, endHousehold: e.target.checked })}>End the household instead
+                onChange={(e) => setHeadSuccessor({ ...headSuccessor, endHousehold: e.target.checked })}>{t.pages.populationChanges.endHouseholdInstead}
                                </Checkbox>
             </>
           )}
@@ -307,7 +319,7 @@ export default function PopulationChangePage() {
       {extendTarget && (
         <Modal
           open
-          title={<>Extend temporary residence — {extendTarget.residentName ?? extendTarget.residentId}</>}
+          title={t.pages.populationChanges.extendTitle.replace('{name}', String(extendTarget.residentName ?? extendTarget.residentId))}
           onCancel={() => setExtendTarget(null)}
           footer={null}
           destroyOnHidden>
@@ -319,11 +331,10 @@ export default function PopulationChangePage() {
             }}
             title={error}></Alert>}
           <Typography.Text type='secondary'>
-            Only within the 15-day window before the expected end date ({extendTarget.expectedEndDate ?? extendTarget.endDate ?? '—'});
-            the new end date must be later and no more than 2 years after it.
+            {t.pages.populationChanges.extendHint.replace('{date}', String(extendTarget.expectedEndDate ?? extendTarget.endDate ?? '—'))}
           </Typography.Text>
           <Form layout="vertical" onFinish={() => void onExtend()}>
-            <Field label="New end date">
+            <Field label={t.pages.populationChanges.newEndDate}>
               <AppDatePicker value={extendEndDate} onChange={(e) => setExtendEndDate(e.target.value)} required />
             </Field>
             <div style={{
@@ -333,8 +344,8 @@ export default function PopulationChangePage() {
               marginTop: 12,
               flexWrap: 'wrap'
             }}>
-              <Button htmlType='submit' type='primary'>Confirm extension</Button>
-              <Button onClick={() => setExtendTarget(null)} htmlType='button'>Cancel</Button>
+              <Button htmlType='submit' type='primary'>{t.pages.populationChanges.confirmExtension}</Button>
+              <Button onClick={() => setExtendTarget(null)} htmlType='button'>{t.common.cancel}</Button>
             </div>
           </Form>
         </Modal>
@@ -348,14 +359,14 @@ export default function PopulationChangePage() {
             level={2}
             style={{
               marginTop: 0
-            }}>Detail — {selectedDetail.changeType}</Typography.Title>
+            }}>{t.pages.populationChanges.detailTitle.replace('{type}', changeTypeLabel(selectedDetail.changeType))}</Typography.Title>
           <p>
-            Resident: {selectedDetail.residentName ?? selectedDetail.residentId} · Household:{' '}
-            {selectedDetail.householdCode ?? selectedDetail.householdId} · Apartment:{' '}
-            {selectedDetail.apartmentNumber ?? '—'} · Start: {selectedDetail.startDate} · End:{' '}
-            {selectedDetail.endDate ?? selectedDetail.expectedEndDate ?? '—'} · Reason: {selectedDetail.reason ?? '—'} ·
-            Destination: {selectedDetail.destinationAddress ?? '—'} · Source: {selectedDetail.sourceAddress ?? '—'} ·
-            Recorded by: {selectedDetail.createdBy ?? '—'}
+            {t.common.resident}: {selectedDetail.residentName ?? selectedDetail.residentId} · {t.common.household}:{' '}
+            {selectedDetail.householdCode ?? selectedDetail.householdId} · {t.common.apartment}:{' '}
+            {selectedDetail.apartmentNumber ?? '—'} · {t.pages.populationChanges.start}: {selectedDetail.startDate} · {t.pages.populationChanges.end}:{' '}
+            {selectedDetail.endDate ?? selectedDetail.expectedEndDate ?? '—'} · {t.pages.populationChanges.reason}: {selectedDetail.reason ?? '—'} ·
+            {t.pages.populationChanges.destination}: {selectedDetail.destinationAddress ?? '—'} · {t.pages.populationChanges.source}: {selectedDetail.sourceAddress ?? '—'} ·
+            {t.pages.populationChanges.recordedBy}: {selectedDetail.createdBy ?? '—'}
           </p>
         </Card>
       )}
