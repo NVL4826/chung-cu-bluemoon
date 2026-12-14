@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VehiclePage from '../pages/VehiclePage';
 import { AuthProvider } from '../context/AuthContext';
-import { vehicleService } from '../services/vehicle.service';
+import { parkingSlotService, vehicleService } from '../services/vehicle.service';
 import { TOKEN_KEY } from '../services/api';
 import { AxiosError } from 'axios';
 
@@ -79,6 +79,7 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     vi.mocked(vehicleService.residentStopSending).mockResolvedValue(sending as never);
     vi.mocked(vehicleService.residentAssignSlot).mockResolvedValue(sending as never);
     vi.mocked(vehicleService.residentUnassignSlot).mockResolvedValue(sending as never);
+    vi.mocked(parkingSlotService.listFree).mockResolvedValue([{ id: 7, code: 'A07', area: 'Zone A' }] as never);
   });
 
   it('registers a vehicle for own household and confirms the plate-history warning', async () => {
@@ -97,15 +98,15 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
 
     expect(await screen.findByText('29A-11111')).toBeTruthy();
     // UX-4: đăng ký xe của cư dân mở trong Drawer. Nhãn 'License plate' còn ở ô lọc nên truy vấn trong dialog.
-    await user.click(screen.getByRole('button', { name: /New vehicle/ }));
+    await user.click(screen.getByRole('button', { name: /Register a new vehicle/ }));
     await user.type(await within(screen.getByRole('dialog')).findByLabelText('License plate'), '29A-99999');
     await user.click(screen.getByRole('button', { name: 'Register my vehicle' }));
     expect(vehicleService.registerByResident).toHaveBeenCalledWith(
       expect.objectContaining({ householdId: 9, licensePlate: '29A-99999' }),
     );
 
-    expect(await screen.findByText(/PLATE_HISTORY_WARNING/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Continue with this plate' }));
+    expect(await screen.findByText(/previously used by a vehicle/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Still register this plate' }));
     expect(vehicleService.registerByResident).toHaveBeenLastCalledWith(
       expect.objectContaining({ licensePlate: '29A-99999', confirmPlateHistory: true }),
     );
@@ -147,7 +148,7 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     expect(vehicleService.residentStopSending).toHaveBeenCalledWith(2, { reason: 'Moving away' });
   });
 
-  it('assigns a parking slot by ID and releases it', async () => {
+  it('assigns a free parking slot from the list and releases it after confirmation', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('30B-22222');
@@ -155,12 +156,14 @@ describe('VehiclePage resident self-service (FE-6, UC047/048)', () => {
     // Dòng SENDING thứ hai (30B-22222) là Dropdown thứ hai (dòng đầu đã đổi trạng thái trong mock vẫn giữ nguyên dữ liệu).
     await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[1]);
     await user.click(await screen.findByRole('menuitem', { name: 'Assign parking slot' }));
-    await user.type(screen.getByLabelText('Parking slot'), '7');
+    const { pickByLabel } = await import('./selectHelper');
+    await pickByLabel(user, 'Parking slot', 'A07 - Zone A');
     await user.click(screen.getByRole('button', { name: 'Confirm assign slot' }));
     expect(vehicleService.residentAssignSlot).toHaveBeenCalledWith(2, 7);
 
     await user.click((await screen.findAllByRole('button', { name: /More actions/ }))[2]);
     await user.click(await screen.findByRole('menuitem', { name: 'Release parking slot' }));
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Release parking slot' }));
     expect(vehicleService.residentUnassignSlot).toHaveBeenCalledWith(4);
   });
 });

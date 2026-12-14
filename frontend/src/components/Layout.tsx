@@ -52,7 +52,7 @@ const LINKS: LinkItem[] = [
   { to: '/fee-batch-payment-status', labelKey: 'paymentStatus', group: 'billing', icon: CheckCircleOutlined, adminOnly: true },
   { to: '/utility-bills', labelKey: 'utilityBills', group: 'billing', icon: BulbOutlined, adminOnly: true },
   { to: '/vehicles', labelKey: 'vehicles', group: 'vehicles', icon: CarOutlined },
-  // Phí phương tiện: cư dân xem phí xe của hộ mình (backend thu hẹp theo hộ); ghi nhận/gia hạn vẫn admin ở trang.
+  // Phí gửi xe: cư dân xem phí xe của hộ mình (backend thu hẹp theo hộ); ghi nhận/gia hạn vẫn admin ở trang.
   { to: '/vehicle-fees', labelKey: 'vehicleFees', group: 'vehicles', icon: DollarOutlined },
   { to: '/vehicle-fee-configs', labelKey: 'vehicleFeeConfigs', group: 'vehicles', icon: SettingOutlined, adminOnly: true },
   { to: '/parking-slots', labelKey: 'parkingSlots', group: 'vehicles', icon: EnvironmentOutlined, adminOnly: true },

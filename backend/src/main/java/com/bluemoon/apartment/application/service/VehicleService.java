@@ -89,7 +89,7 @@ public class VehicleService {
         history.recordAction("Vehicle", saved.getId(), "CREATE",
                 "licensePlate: -> " + plate + "; type: -> " + request.type()
                         + "; status: -> " + VehicleStatus.SENDING);
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /** UC047 kênh cư dân: tự đăng ký vào chờ xác minh, chờ tính từ ngày đăng ký. */
@@ -113,7 +113,7 @@ public class VehicleService {
         history.recordAction("Vehicle", saved.getId(), "REGISTER",
                 "licensePlate: -> " + plate + "; type: -> " + request.type()
                         + "; status: -> " + VehicleStatus.PENDING_VERIFICATION);
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /** UC048: xác minh đăng ký chờ — đạt chuyển đang gửi; không đạt huỷ, lý do không bắt buộc ≤500. */
@@ -136,7 +136,7 @@ public class VehicleService {
         history.recordAction("Vehicle", id, Boolean.TRUE.equals(approved) ? "VERIFY_APPROVED" : "VERIFY_REJECTED",
                 "status: " + before + " -> " + saved.getStatus()
                         + (checkedReason == null ? "" : "; reason: " + checkedReason));
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /**
@@ -171,7 +171,7 @@ public class VehicleService {
                 "status: " + before + " -> " + saved.getStatus()
                         + "; parkingSlot: " + oldSlot + " -> null"
                         + (checkedReason == null ? "" : "; reason: " + checkedReason));
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /** UC048: ngừng gửi xe đang gửi (giải phóng vị trí) luôn được phép, không phụ thuộc phí đã phát sinh. */
@@ -190,7 +190,7 @@ public class VehicleService {
                 "status: SENDING -> " + saved.getStatus()
                         + "; parkingSlot: " + oldSlot + " -> null"
                         + (checkedReason == null ? "" : "; reason: " + checkedReason));
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /** UC048: gắn vị trí gửi xe 1-1, chỉ cho xe đang gửi với vị trí chưa ngừng dùng/chưa có xe gắn. */
@@ -216,7 +216,7 @@ public class VehicleService {
         Vehicle saved = vehicles.save(vehicle);
         history.recordAction("Vehicle", id, "ASSIGN_PARKING_SLOT",
                 "parkingSlot: " + oldSlot + " -> " + slot.getId());
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     public VehicleResponse unassignParkingSlot(Integer id) {
@@ -229,7 +229,7 @@ public class VehicleService {
         Vehicle saved = vehicles.save(vehicle);
         history.recordAction("Vehicle", id, "UNASSIGN_PARKING_SLOT",
                 "parkingSlot: " + oldSlot + " -> null");
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /**
@@ -291,7 +291,7 @@ public class VehicleService {
                 "licensePlate: " + oldPlate + " -> " + saved.getLicensePlate()
                         + "; type: " + oldType + " -> " + saved.getType()
                         + "; household: " + oldHousehold + " -> " + household.getId());
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /** UC048 kênh cư dân: sửa biển số/loại phương tiện khi còn chờ xác minh (của hộ mình). */
@@ -321,7 +321,7 @@ public class VehicleService {
         history.recordAction("Vehicle", id, "RESIDENT_UPDATE",
                 "licensePlate: " + oldPlate + " -> " + saved.getLicensePlate()
                         + "; type: " + oldType + " -> " + saved.getType());
-        return ResponseMappers.toVehicleResponse(saved);
+        return respond(saved);
     }
 
     /** UC048 kênh cư dân: tự huỷ đăng ký khi còn chờ xác minh, lý do không bắt buộc ≤500. */
@@ -370,7 +370,7 @@ public class VehicleService {
 
     @Transactional(readOnly = true)
     public Page<VehicleResponse> listAll(Pageable pageable) {
-        return vehicles.findAll(pageable).map(ResponseMappers::toVehicleResponse);
+        return vehicles.findAll(pageable).map(this::respond);
     }
 
     /** UC046: tra cứu theo trạng thái/loại/biển đã chuẩn hoá; sắp xếp biển tăng dần rồi ngày đăng ký giảm dần áp ở UI/service lịch cũ giữ nguyên phân trang. */
@@ -405,7 +405,7 @@ public class VehicleService {
                                 (Vehicle v) -> LicensePlateValidator.key(v.getLicensePlate()))
                         .thenComparing(Vehicle::getRegisteredDate,
                                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
-                .map(ResponseMappers::toVehicleResponse)
+                .map(this::respond)
                 .toList();
     }
 
@@ -423,7 +423,7 @@ public class VehicleService {
                                 (Vehicle v) -> LicensePlateValidator.key(v.getLicensePlate()))
                         .thenComparing(Vehicle::getRegisteredDate,
                                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
-                .map(ResponseMappers::toVehicleResponse)
+                .map(this::respond)
                 .toList();
     }
 
@@ -473,7 +473,7 @@ public class VehicleService {
     @Transactional(readOnly = true)
     public Page<VehicleResponse> listByHousehold(Integer householdId, Pageable pageable) {
         return vehicles.findAllByHouseholdId(householdId, pageable)
-                .map(ResponseMappers::toVehicleResponse);
+                .map(this::respond);
     }
 
     /**
@@ -571,27 +571,50 @@ public class VehicleService {
     }
 
     private void requireNoIssuedVehicleFee(Vehicle vehicle) {
-        String marker = "[" + vehicle.getId();
-        boolean issued = feeCollections.findAllByHouseholdId(vehicle.getHousehold().getId()).stream()
+        if (hasIssuedVehicleFee(vehicle)) {
+            throw new InvalidRequestException(
+                    "Vehicle has already generated a parking fee item; only stop sending is available");
+        }
+    }
+
+    /** UC048 bước 2: xe đã phát sinh Khoản thu phí gửi xe trong đợt đã phát hành/đã đóng chưa. */
+    private boolean hasIssuedVehicleFee(Vehicle vehicle) {
+        if (vehicle.getHousehold() == null) return false;
+        java.util.regex.Pattern plateToken = vehicle.getLicensePlate() == null ? null
+                : java.util.regex.Pattern.compile("(?<![A-Z0-9-])" + java.util.regex.Pattern.quote(vehicle.getLicensePlate()) + "(?![A-Z0-9-])",
+                        java.util.regex.Pattern.CASE_INSENSITIVE);
+        return feeCollections.findAllByHouseholdId(vehicle.getHousehold().getId()).stream()
                 .filter(c -> Boolean.FALSE.equals(c.getVoided()))
                 .filter(c -> c.getFeeBatch() != null
                         && (c.getFeeBatch().getStatus() == FeeBatchStatus.ISSUED
                                 || c.getFeeBatch().getStatus() == FeeBatchStatus.CLOSED))
                 .map(c -> c.getBasisDescription() == null ? "" : c.getBasisDescription())
-                .filter(basis -> basis.startsWith("Vehicles of household ["))
-                .anyMatch(basis -> {
-                    String ids = basis.substring(basis.indexOf('[') + 1, basis.indexOf(']'));
-                    for (String id : ids.split(",")) {
-                        if (id.trim().equals(vehicle.getId().toString())) {
-                            return true;
-                        }
-                    }
-                    return false;
-                });
-        if (issued) {
-            throw new InvalidRequestException("Vehicle fee has already been issued; vehicle cannot be stopped");
-        }
+                .anyMatch(basis -> basisMatchesVehicle(basis, vehicle, plateToken));
     }
+
+    private boolean basisMatchesVehicle(String basis, Vehicle vehicle, java.util.regex.Pattern plateToken) {
+        // Căn cứ cũ (trước khi đổi định dạng): "Vehicles of household [id1,id2] x ..."
+        if (basis.startsWith("Vehicles of household [")) {
+            String ids = basis.substring(basis.indexOf('[') + 1, basis.indexOf(']'));
+            for (String id : ids.split(",")) {
+                if (id.trim().equals(vehicle.getId().toString())) return true;
+            }
+            return false;
+        }
+        // Căn cứ mới: "<biển số> (xe máy|ô tô) <giá> ₫; ..."
+        return plateToken != null && plateToken.matcher(basis).find();
+    }
+
+    /** UC048 bước 2: kèm cờ đã phát sinh phí để giao diện khóa Hủy đăng ký sai đúng lúc. */
+    private VehicleResponse respond(Vehicle vehicle) {
+        var base = ResponseMappers.toVehicleResponse(vehicle);
+        return new VehicleResponse(base.id(), base.householdId(), base.licensePlate(), base.type(),
+                base.registeredDate(), base.isActive(), base.createdBy(), base.createdAt(), base.status(),
+                base.statusReason(), base.parkingSlotId(), base.parkingSlotCode(), base.apartmentNumber(),
+                base.householdHeadName(), base.householdEnded(), base.statusChangedAt(), base.version(),
+                hasIssuedVehicleFee(vehicle));
+    }
+
 
     private void changeStatus(Vehicle vehicle, VehicleStatus status, String reason) {
         vehicle.setStatus(status);

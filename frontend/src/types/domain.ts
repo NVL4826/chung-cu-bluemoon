@@ -861,6 +861,7 @@ export interface Vehicle {
   householdHeadName?: string;
   householdEnded?: boolean;
   statusChangedAt?: string;
+  hasFeeItems?: boolean;
   version?: number;
 }
 
@@ -874,6 +875,7 @@ export interface ParkingSlot {
   currentVehicleId?: number;
   occupancyStatus?: string;
   currentVehiclePlate?: string;
+  everAssigned?: boolean;
 }
 
 export interface VehicleFee {

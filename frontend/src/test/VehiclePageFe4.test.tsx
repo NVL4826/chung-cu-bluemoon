@@ -111,7 +111,7 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
     );
 
     await user.click((await screen.findAllByRole('button', { name: 'Verify' }))[0]);
-    await pickByLabel(user, 'Verification decision', 'Rejected');
+    await pickByLabel(user, 'Verification decision', 'Not verified — cancel registration');
     await user.type(screen.getByLabelText('Verification reason'), 'Plate mismatch');
     await user.click(screen.getByRole('button', { name: 'Confirm verification' }));
 
@@ -149,6 +149,7 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
     await user.click(await screen.findByRole('button', { name: /More actions/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Release parking slot' }));
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Release parking slot' }));
     await waitFor(() => expect(vehicleService.unassignSlot).toHaveBeenCalledWith(3));
 
     await user.click(await screen.findByRole('button', { name: /More actions/ }));
@@ -190,12 +191,12 @@ describe('VehiclePage admin actions (FE-4, UC046-048)', () => {
 
     await user.click((await screen.findAllByRole('button', { name: 'View' }))[1]);
     expect(await screen.findByText('Vehicle 31C-33333')).toBeTruthy();
-    expect(screen.getByText('PENDING_VERIFICATION')).toBeTruthy();
+    expect(screen.getByText('Awaiting verification')).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: /Parking slot/ }));
     expect(await screen.findByText('Current slot: A01')).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: /Danger zone/ }));
+    await user.click(screen.getByRole('tab', { name: /Stop \/ cancel registration/ }));
     await user.click(await screen.findByRole('button', { name: 'Cancel registration' }));
     await user.type(screen.getByLabelText('Cancellation reason'), 'Wrong vehicle');
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }));

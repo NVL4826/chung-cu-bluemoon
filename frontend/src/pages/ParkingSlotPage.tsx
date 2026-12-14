@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { parkingSlotService, type VehicleBySlotView } from '../services/vehicle.service';
 import { errorMessage } from '../services/api';
 import type { ParkingSlot } from '../types/domain';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
-import { Alert, Button, Card, Drawer, Flex, Form, Input, Typography, Checkbox } from 'antd';
+import { formatDateDmy } from '../i18n/labels';
+import { Alert, Button, Card, Checkbox, Descriptions, Drawer, Flex, Form, Input, Modal, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
 function slotStatus(slot: ParkingSlot): string {
@@ -16,20 +17,34 @@ function slotStatus(slot: ParkingSlot): string {
 }
 
 export default function ParkingSlotPage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const PS = t.pages.parkingSlots;
   const slotStatusLabel = (slot: ParkingSlot): string => {
     const s = slotStatus(slot);
-    return s === 'STOPPED' ? t.pages.parkingSlots.statusStopped
-      : s === 'OCCUPIED' ? t.pages.parkingSlots.statusOccupied
-        : s === 'EMPTY' ? t.pages.parkingSlots.statusEmpty : s;
+    return s === 'STOPPED' ? PS.statusStopped
+      : s === 'OCCUPIED' ? PS.statusOccupied
+        : s === 'EMPTY' ? PS.statusEmpty : s;
   };
+  const vehicleTypeLabel = (v: string | null | undefined): string =>
+    v === 'MOTORBIKE' ? t.pages.vehicles.typeMotorbike : v === 'CAR' ? t.pages.vehicles.typeCar : (v ?? '—');
+  const vehicleStatusLabel = (v: string | null | undefined): string => {
+    const map: Record<string, string> = {
+      PENDING_VERIFICATION: t.pages.vehicles.statusPendingCode, SENDING: t.pages.vehicles.statusSendingCode,
+      STOPPED: t.pages.vehicles.statusStoppedCode, CANCELLED: t.pages.vehicles.statusCancelledCode,
+    };
+    return v ? (map[v] ?? `${t.common.unknown} (${v})`) : '—';
+  };
+
   const [items, setItems] = useState<ParkingSlot[]>([]);
-  const [codeFilter, setCodeFilter] = useState('');
-  const [freeOnly, setFreeOnly] = useState(false);
+  const [filters, setFilters] = useState({ code: '', area: '', usage: '', freeOnly: false });
+  const [appliedFilters, setAppliedFilters] = useState({ code: '', area: '', usage: '', freeOnly: false });
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingEverAssigned, setEditingEverAssigned] = useState(false);
   const [slotVehicle, setSlotVehicle] = useState<VehicleBySlotView | null>(null);
+  const [stopTarget, setStopTarget] = useState<ParkingSlot | null>(null);
+  const [stopBusy, setStopBusy] = useState(false);
   const [, setForm] = useState({ code: '', area: '', description: '' });
   const [antdForm] = Form.useForm();
   const [formOpen, setFormOpen] = useState(false);
@@ -37,18 +52,32 @@ export default function ParkingSlotPage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      setItems(await parkingSlotService.list({
-        ...(codeFilter.trim() ? { code: codeFilter.trim() } : {}),
-        ...(freeOnly ? { free: true } : {}),
-      }));
+      const all = await parkingSlotService.list({
+        ...(appliedFilters.code.trim() ? { code: appliedFilters.code.trim() } : {}),
+        ...(appliedFilters.freeOnly ? { free: true } : {}),
+      });
+      let rows = Array.isArray(all) ? all : [];
+      const areaKw = appliedFilters.area.trim().toLowerCase();
+      if (areaKw) {
+        rows = rows.filter((r) => `${r.area ?? ''} ${r.description ?? ''}`.toLowerCase().includes(areaKw));
+      }
+      if (appliedFilters.usage === 'active') rows = rows.filter((r) => !r.stopped);
+      if (appliedFilters.usage === 'stopped') rows = rows.filter((r) => r.stopped);
+      rows.sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }));
+      setItems(rows);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [codeFilter, freeOnly]);
+  }, [appliedFilters]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const filtersDirty = useMemo(
+    () => filters.code !== '' || filters.area !== '' || filters.usage !== '' || filters.freeOnly,
+    [filters],
+  );
 
   async function onFinish(values: { code: string; area?: string; description?: string }) {
     setError(null);
@@ -61,12 +90,13 @@ export default function ParkingSlotPage() {
       };
       if (editingId === null) {
         await parkingSlotService.create(payload);
-        setSuccess(t.pages.parkingSlots.created);
+        setSuccess(PS.created);
       } else {
         await parkingSlotService.update(editingId, payload);
-        setSuccess(t.pages.parkingSlots.updatedMsg);
+        setSuccess(PS.updatedMsg);
       }
       setEditingId(null);
+      setEditingEverAssigned(false);
       setForm({ code: '', area: '', description: '' });
       antdForm.resetFields();
       setFormOpen(false);
@@ -76,15 +106,19 @@ export default function ParkingSlotPage() {
     }
   }
 
-  async function onStopUsing(id: number) {
+  async function confirmStopUsing() {
+    if (!stopTarget) return;
+    setStopBusy(true);
     setError(null);
-    setSuccess(null);
     try {
-      await parkingSlotService.stopUsing(id);
-      setSuccess(t.pages.parkingSlots.stopped);
+      await parkingSlotService.stopUsing(stopTarget.id);
+      setSuccess(PS.stopped);
+      setStopTarget(null);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setStopBusy(false);
     }
   }
 
@@ -99,6 +133,7 @@ export default function ParkingSlotPage() {
 
   function openCreate() {
     setEditingId(null);
+    setEditingEverAssigned(false);
     setForm({ code: '', area: '', description: '' });
     antdForm.resetFields();
     setFormOpen(true);
@@ -106,10 +141,13 @@ export default function ParkingSlotPage() {
 
   function closeForm() {
     setEditingId(null);
+    setEditingEverAssigned(false);
     setForm({ code: '', area: '', description: '' });
     antdForm.resetFields();
     setFormOpen(false);
   }
+
+  const occupied = (row: ParkingSlot) => Boolean(row.currentVehicleId || row.currentVehiclePlate);
 
   return (
     <div>
@@ -117,68 +155,82 @@ export default function ParkingSlotPage() {
         title={t.menu.parkingSlots}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            {t.pages.parkingSlots.newSlot}
+            {PS.newSlot}
           </Button>
         }
       />
-      {error && !formOpen && <Alert
-        type='error'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={error}></Alert>}
-      {success && <Alert
-        type='success'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={success}></Alert>}
+      {error && !formOpen && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
 
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          flexWrap: 'wrap'
-        }}>
-          <Input aria-label={t.pages.parkingSlots.slotCodeContains} placeholder={t.pages.parkingSlots.slotCodeContains} value={codeFilter} onChange={(e) => setCodeFilter(e.target.value)} />
-          <Checkbox checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)}>{t.pages.parkingSlots.freeSlotsOnly}
-                      </Checkbox>
-          <Button onClick={() => void reload()} htmlType='button' type='primary'>{t.common.search}</Button>
-        </div>
+      <Card style={{ marginBottom: 18 }}>
+        <Flex gap={10} align="flex-end" wrap="wrap">
+          <div style={{ minWidth: 180 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{PS.slotCodeContains}</Typography.Text>
+            <Input aria-label={PS.slotCodeContains} placeholder={PS.slotCodeContains} value={filters.code} onChange={(e) => setFilters({ ...filters, code: e.target.value })} />
+          </div>
+          <div style={{ minWidth: 180 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{PS.filterArea}</Typography.Text>
+            <Input aria-label={PS.filterArea} placeholder={PS.filterArea} value={filters.area} onChange={(e) => setFilters({ ...filters, area: e.target.value })} />
+          </div>
+          <div style={{ minWidth: 170 }}>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{PS.usageStatus}</Typography.Text>
+            <select
+              aria-label={PS.usageStatus}
+              value={filters.usage}
+              onChange={(e) => setFilters({ ...filters, usage: e.target.value })}
+              style={{ width: '100%', height: 32 }}
+            >
+              <option value="">{PS.usageAll}</option>
+              <option value="active">{PS.usageActive}</option>
+              <option value="stopped">{PS.usageStopped}</option>
+            </select>
+          </div>
+          <Checkbox checked={filters.freeOnly} onChange={(e) => setFilters({ ...filters, freeOnly: e.target.checked })}>{PS.freeSlotsOnly}</Checkbox>
+          <Button onClick={() => setAppliedFilters(filters)} htmlType="button" type="primary">{t.common.search}</Button>
+          <Button
+            disabled={!filtersDirty}
+            onClick={() => {
+              const cleared = { code: '', area: '', usage: '', freeOnly: false };
+              setFilters(cleared);
+              setAppliedFilters(cleared);
+            }}
+            htmlType="button"
+          >
+            {t.common.clear}
+          </Button>
+        </Flex>
       </Card>
 
-      <Card style={{
-        marginBottom: 18
-      }}>
+      <Card style={{ marginBottom: 18 }}>
         <ResourceTable
           columns={[
             { key: 'code', label: t.common.code },
-            { key: 'area', label: t.pages.parkingSlots.area, render: (r) => r.area ?? '' },
+            { key: 'area', label: PS.area, render: (r) => r.area ?? '' },
             { key: 'description', label: t.common.description, render: (r) => r.description ?? '' },
             { key: 'occupancyStatus', label: t.common.status, render: (r) => slotStatusLabel(r) },
-            { key: 'currentVehiclePlate', label: t.pages.parkingSlots.currentVehicle, render: (r) => r.currentVehiclePlate ?? '' },
+            { key: 'currentVehiclePlate', label: PS.currentVehicle, render: (r) => r.currentVehiclePlate ?? '—' },
           ]}
           rows={items}
           onEdit={(row) => {
             setEditingId(row.id);
+            setEditingEverAssigned(Boolean(row.everAssigned));
             setForm({ code: row.code, area: row.area ?? '', description: row.description ?? '' });
             antdForm.setFieldsValue({ code: row.code, area: row.area ?? '', description: row.description ?? '' });
             setFormOpen(true);
           }}
           extraActions={(row) => (
             <>
-              <Button onClick={() => void onViewVehicle(row.id)} htmlType='button' size='small'>{t.pages.parkingSlots.viewVehicle}</Button>
+              <Button onClick={() => void onViewVehicle(row.id)} htmlType="button" size="small">{PS.viewVehicle}</Button>
               {!row.stopped && (
-                <Button
-                  onClick={() => void onStopUsing(row.id)}
-                  htmlType='button'
-                  size='small'
-                  danger>{t.pages.parkingSlots.stopUsing}</Button>
+                occupied(row) ? (
+                  <Typography.Text type="secondary">
+                    {PS.stopBlockedOccupied.replace('{plate}', row.currentVehiclePlate ?? '')}
+                  </Typography.Text>
+                ) : (
+                  <Button onClick={() => setStopTarget(row)} htmlType="button" size="small" danger type="text">
+                    {PS.stopUsing}
+                  </Button>
+                )
               )}
             </>
           )}
@@ -186,30 +238,29 @@ export default function ParkingSlotPage() {
       </Card>
 
       <Drawer
-        title={editingId === null ? t.pages.parkingSlots.createTitle : t.pages.parkingSlots.editTitle}
+        title={editingId === null ? PS.createTitle : PS.editTitle}
         placement="right"
         open={formOpen}
         onClose={closeForm}
         destroyOnHidden
         footer={
           <Flex justify="space-between">
-            <Button onClick={closeForm} htmlType='button'>{t.common.cancel}</Button>
-            <Button type='primary' onClick={() => antdForm.submit()}>{editingId === null ? t.pages.parkingSlots.createSlot : t.common.saveChanges}</Button>
+            <Button onClick={closeForm} htmlType="button">{t.common.cancel}</Button>
+            <Button type="primary" onClick={() => antdForm.submit()}>{editingId === null ? PS.createSlot : t.common.saveChanges}</Button>
           </Flex>
         }
       >
-        {error && <Alert
-          type='error'
-          showIcon
-          style={{
-            marginBottom: 14
-          }}
-          title={error}></Alert>}
+        {error && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
         <Form form={antdForm} layout="vertical" onFinish={(v) => void onFinish(v)}>
-          <Form.Item label={t.common.code} name="code" rules={[{ required: true, message: t.common.code }]}>
-            <Input maxLength={20} />
+          <Form.Item
+            label={t.common.code}
+            name="code"
+            rules={[{ required: true, message: PS.codeRequired }]}
+            extra={editingEverAssigned ? PS.everAssignedLocked : undefined}
+          >
+            <Input maxLength={20} disabled={editingEverAssigned} />
           </Form.Item>
-          <Form.Item label={t.pages.parkingSlots.area} name="area">
+          <Form.Item label={PS.area} name="area">
             <Input maxLength={200} />
           </Form.Item>
           <Form.Item label={t.common.description} name="description">
@@ -219,25 +270,48 @@ export default function ParkingSlotPage() {
       </Drawer>
 
       {slotVehicle && (
-        <Card style={{
-          marginBottom: 18
-        }}>
-          <Typography.Title
-            level={2}
-            style={{
-              marginTop: 0
-            }}>{t.pages.parkingSlots.vehicleAtSlot.replace('{code}', slotVehicle.slot.code)}</Typography.Title>
+        <Card style={{ marginBottom: 18 }}>
+          <Flex justify="space-between" align="center">
+            <Typography.Title level={2} style={{ marginTop: 0, marginBottom: 0 }}>
+              {PS.vehicleAtSlot.replace('{code}', slotVehicle.slot.code)}
+            </Typography.Title>
+            <Button onClick={() => setSlotVehicle(null)} htmlType="button" size="small">{PS.closeResult}</Button>
+          </Flex>
           {slotVehicle.vehicle ? (
-            <p>
-              {t.pages.parkingSlots.plate}: {slotVehicle.vehicle.licensePlate} · {t.common.type}: {slotVehicle.vehicle.type} · {t.common.status}:{' '}
-              {slotVehicle.vehicle.status ?? '—'} · {t.pages.parkingSlots.apartment}: {slotVehicle.vehicle.apartmentNumber ?? '—'} ·
-              {t.pages.parkingSlots.headOfHousehold}: {slotVehicle.vehicle.householdHeadName ?? '—'}
-            </p>
+            <Descriptions bordered column={1} size="small" style={{ marginTop: 16 }}>
+              <Descriptions.Item label={PS.plate}>{slotVehicle.vehicle.licensePlate}</Descriptions.Item>
+              <Descriptions.Item label={PS.vehicleType}>{vehicleTypeLabel(slotVehicle.vehicle.type)}</Descriptions.Item>
+              <Descriptions.Item label={t.common.status}>{vehicleStatusLabel(slotVehicle.vehicle.status)}</Descriptions.Item>
+              <Descriptions.Item label={PS.apartment}>
+                {slotVehicle.vehicle.apartmentNumber ?? '—'}
+                {slotVehicle.vehicle.householdEnded ? t.pages.vehicles.householdEndedMark : ''}
+              </Descriptions.Item>
+              <Descriptions.Item label={PS.headOfHousehold}>{slotVehicle.vehicle.householdHeadName ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label={t.pages.vehicles.registered}>{formatDateDmy(slotVehicle.vehicle.registeredDate, locale) || '—'}</Descriptions.Item>
+            </Descriptions>
           ) : (
-            <Typography.Text type='secondary'>{t.pages.parkingSlots.noVehicle}</Typography.Text>
+            <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
+              {slotVehicle.slot.stopped ? PS.stoppedNoVehicle : PS.noVehicle}
+            </Typography.Text>
           )}
         </Card>
       )}
+
+      <Modal
+        open={stopTarget !== null}
+        title={PS.stopConfirmTitle}
+        onCancel={() => setStopTarget(null)}
+        footer={null}
+        destroyOnHidden
+      >
+        <Typography.Text style={{ display: 'block', marginBottom: 16 }}>
+          {stopTarget ? PS.stopConfirmBody.replace('{code}', stopTarget.code) : PS.stopConfirmTitle}
+        </Typography.Text>
+        <Flex gap={8}>
+          <Button danger type="primary" loading={stopBusy} disabled={stopBusy} onClick={() => void confirmStopUsing()}>{PS.stopUsing}</Button>
+          <Button onClick={() => setStopTarget(null)} htmlType="button">{t.common.cancel}</Button>
+        </Flex>
+      </Modal>
     </div>
   );
 }

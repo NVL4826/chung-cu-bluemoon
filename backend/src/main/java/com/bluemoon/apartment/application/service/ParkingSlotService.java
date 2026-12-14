@@ -191,6 +191,6 @@ public class ParkingSlotService {
         return new ParkingSlotResponse(slot.getId(), slot.getCode(), slot.getArea(), slot.getDescription(),
                 slot.getStopped(), current != null && !Boolean.TRUE.equals(slot.getStopped()),
                 current == null ? null : current.getId(), slot.getCreatedAt(),
-                occupancyStatus, current == null ? null : current.getLicensePlate());
+                occupancyStatus, current == null ? null : current.getLicensePlate(), slot.getEverAssigned());
     }
 }

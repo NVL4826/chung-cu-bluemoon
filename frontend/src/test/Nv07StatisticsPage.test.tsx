@@ -168,7 +168,7 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     await user.click(screen.getByRole('tab', { name: /Parking/ }));
     await user.click(screen.getByRole('button', { name: 'Run parking statistics' }));
     expect(nv07StatisticsService.parkingStats).toHaveBeenCalled();
-    expect((await screen.findAllByText('MOTORBIKE')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Motorbike')).length).toBeGreaterThan(0);
 
     await pickByLabel(user, 'Vehicle type', 'CAR');
     await user.click(screen.getByRole('button', { name: 'Households by vehicle' }));

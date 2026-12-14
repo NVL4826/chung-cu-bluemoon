@@ -16,9 +16,14 @@ import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
+import { formatDateDmy } from '../i18n/labels';
 import { Alert, Button, Card, Descriptions, Divider, Drawer, Dropdown, Flex, Input, Typography, Tabs, Modal, Form } from 'antd';
 import type { MenuProps } from 'antd';
 import { DownOutlined, PlusOutlined } from '@ant-design/icons';
+function formatDateTime(value: string | null | undefined): string {
+  return value ? value.replace('T', ' ').slice(0, 19) : '—';
+}
+
 type VehicleActionMode = 'verify' | 'stop' | 'cancel';
 type ResidentActionMode = 'cancel' | 'stop';
 
@@ -28,7 +33,7 @@ type ResidentPending =
   | { mode: 'update'; id: number; request: VehicleRequest };
 
 export default function VehiclePage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const V = t.pages.vehicles;
   const vehicleTypeLabel = (v: string): string =>
     (v === 'MOTORBIKE' ? V.typeMotorbike : v === 'CAR' ? V.typeCar : v);
@@ -37,8 +42,21 @@ export default function VehiclePage() {
       PENDING_VERIFICATION: V.statusPendingCode, SENDING: V.statusSendingCode,
       STOPPED: V.statusStoppedCode, CANCELLED: V.statusCancelledCode,
     };
-    return v ? (map[v] ?? v) : '';
+    return v ? (map[v] ?? `${t.common.unknown} (${v})`) : '';
   };
+  const statusChangedLabel = (v: string | null | undefined): string => {
+    switch (v) {
+      case 'PENDING_VERIFICATION': return V.statusChangedAtPending;
+      case 'SENDING': return V.statusChangedAtSending;
+      case 'STOPPED': return V.statusChangedAtStopped;
+      case 'CANCELLED': return V.statusChangedAtCancelled;
+      default: return t.common.date;
+    }
+  };
+  function validatePlate(raw: string): boolean {
+    const normalized = raw.trim().toUpperCase().replace(/[\s-]/g, '');
+    return /^[A-Z0-9\s-]+$/.test(raw.trim()) && /^[A-Z0-9]+$/.test(normalized) && normalized.length <= 15;
+  }
   // FE-6: vai trò lấy từ AuthContext dùng chung (ADMIN quản trị, còn lại kênh cư dân hộ mình).
   const { isAdmin } = useAuth();
   const residentMode = !isAdmin;
@@ -62,6 +80,17 @@ export default function VehiclePage() {
   } | null>(null);
   const [residentAssignTarget, setResidentAssignTarget] = useState<{ vehicle: Vehicle; slotId: string } | null>(null);
   const [pendingPlateConfirm, setPendingPlateConfirm] = useState<VehicleRequest | null>(null);
+  const [editingStatus, setEditingStatus] = useState('');
+  const [editingCurrentSlot, setEditingCurrentSlot] = useState<{ id: number; code: string } | null>(null);
+  const [plateError, setPlateError] = useState<string | null>(null);
+  const [residentPlateError, setResidentPlateError] = useState<string | null>(null);
+  const [filterPlateError, setFilterPlateError] = useState<string | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<Vehicle | null>(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [residentTypeFilter, setResidentTypeFilter] = useState('');
+  const [residentStatusFilter, setResidentStatusFilter] = useState('');
+  const [appliedResidentFilters, setAppliedResidentFilters] = useState<{ plate?: string; type?: string; status?: string }>({});
+  const [residentHouseholdLabel, setResidentHouseholdLabel] = useState('');
   const [form, setForm] = useState<VehicleRequest>({
     householdId: 0, licensePlate: '', type: 'MOTORBIKE', registeredDate: '', parkingSlotId: null,
   });
@@ -81,8 +110,8 @@ export default function VehiclePage() {
   const [detailVehicle, setDetailVehicle] = useState<Vehicle | null>(null);
   const detailRow = detailVehicle ? (items.find((v) => v.id === detailVehicle.id) ?? detailVehicle) : null;
 
-  const moreMenuItems = (actions: { key: string; label: string; danger?: boolean }[]): MenuProps['items'] =>
-    actions.map((a) => ({ key: a.key, label: a.label, danger: a.danger }));
+  const moreMenuItems = (actions: { key: string; label: string; danger?: boolean; disabled?: boolean }[]): MenuProps['items'] =>
+    actions.map((a) => ({ key: a.key, label: a.label, danger: a.danger, disabled: a.disabled }));
 
   function viewVehicle(row: Vehicle) {
     setDetailVehicle(row);
@@ -93,12 +122,18 @@ export default function VehiclePage() {
   
   if (residentMode) {
       try {
-        const mine = await vehicleService.searchMine(plateKeyword.trim() ? { plate: plateKeyword.trim() } : undefined);
-        setItems(mine);
-        // Hộ của tài khoản suy từ xe hộ mình đã có (backend không có endpoint đọc hộ riêng).
-        setResidentForm((current) => (current.householdId === 0 && mine[0]
-          ? { ...current, householdId: mine[0].householdId }
-          : current));
+        const [mine, freeSlots] = await Promise.all([
+          vehicleService.searchMine(appliedResidentFilters),
+          (async () => parkingSlotService.listFree())().catch(() => [] as ParkingSlot[]),
+        ]);
+        setItems(Array.isArray(mine) ? mine : []);
+        setSlots(Array.isArray(freeSlots) ? freeSlots : []);
+        if (Array.isArray(mine) && mine[0]) {
+          setResidentForm((current) => (current.householdId === 0
+            ? { ...current, householdId: mine[0].householdId }
+            : current));
+          setResidentHouseholdLabel([mine[0].apartmentNumber ?? '', mine[0].householdHeadName ?? ''].filter(Boolean).join(' · '));
+        }
       } catch (err) {
         setError(errorMessage(err));
       }
@@ -119,7 +154,7 @@ export default function VehiclePage() {
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [residentMode, plateKeyword, appliedFilters]);
+  }, [residentMode, appliedResidentFilters, appliedFilters]);
 
   useEffect(() => {
     void reload();
@@ -135,6 +170,28 @@ export default function VehiclePage() {
     });
   }
 
+  function applyResidentFilters() {
+    const plate = plateKeyword.trim();
+    if (plate && !validatePlate(plate)) {
+      setFilterPlateError(V.plateInvalid);
+      return;
+    }
+    setFilterPlateError(null);
+    setAppliedResidentFilters({
+      ...(plate ? { plate } : {}),
+      ...(residentTypeFilter ? { type: residentTypeFilter } : {}),
+      ...(residentStatusFilter ? { status: residentStatusFilter } : {}),
+    });
+  }
+
+  function clearResidentFilters() {
+    setPlateKeyword('');
+    setResidentTypeFilter('');
+    setResidentStatusFilter('');
+    setFilterPlateError(null);
+    setAppliedResidentFilters({});
+  }
+
   async function submitPayload(payload: VehicleRequest): Promise<boolean> {
     setError(null);
     try {
@@ -147,6 +204,7 @@ export default function VehiclePage() {
       setEditingVersion(undefined);
       setPlateWarning(null);
       setPendingPlateConfirm(null);
+      setSuccess(V.adminSaved);
       setFormOpen(false);
       await reload();
       return true;
@@ -166,6 +224,11 @@ export default function VehiclePage() {
   }
 
   async function saveVehicle() {
+    if (!validatePlate(form.licensePlate)) {
+      setPlateError(V.plateInvalid);
+      return;
+    }
+    setPlateError(null);
     const payload: VehicleRequest = {
       ...form,
       parkingSlotId: form.parkingSlotId ?? null,
@@ -206,7 +269,7 @@ export default function VehiclePage() {
       setPlateWarning(null);
       setFormOpen(false);
       setResidentPending(null);
-      setSuccess(V.vehicleSaved);
+      setSuccess(pending.mode === 'register' ? V.vehicleRegisteredPending : V.vehicleSavedPending);
       await reload();
       return true;
     } catch (err) {
@@ -223,6 +286,11 @@ export default function VehiclePage() {
   }
 
   async function saveResident() {
+    if (!validatePlate(residentForm.licensePlate)) {
+      setResidentPlateError(V.plateInvalid);
+      return;
+    }
+    setResidentPlateError(null);
     if (residentEditingId === null) {
       await submitResidentPending({
         mode: 'register',
@@ -305,21 +373,12 @@ export default function VehiclePage() {
     }
   }
 
-  async function onResidentUnassignSlot(vehicle: Vehicle) {
-    setError(null);
-    setSuccess(null);
-    try {
-      await vehicleService.residentUnassignSlot(vehicle.id);
-      setSuccess(V.slotReleased);
-      await reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
   function startEdit(row: Vehicle) {
     setEditingId(row.id);
     setEditingVersion(row.version);
+    setEditingStatus(row.status ?? '');
+    setEditingCurrentSlot(row.parkingSlotId ? { id: row.parkingSlotId, code: row.parkingSlotCode ?? '' } : null);
+    setPlateError(null);
     setForm({
       householdId: row.householdId, licensePlate: row.licensePlate, type: row.type,
       registeredDate: row.registeredDate ?? '', parkingSlotId: row.parkingSlotId ?? null,
@@ -330,6 +389,9 @@ export default function VehiclePage() {
   function openCreate() {
     setEditingId(null);
     setEditingVersion(undefined);
+    setEditingStatus('');
+    setEditingCurrentSlot(null);
+    setPlateError(null);
     setForm((current) => ({
       householdId: current.householdId, licensePlate: '', type: 'MOTORBIKE', registeredDate: '', parkingSlotId: null,
     }));
@@ -366,15 +428,21 @@ export default function VehiclePage() {
     }
   }
 
-  async function onUnassignSlot(vehicle: Vehicle) {
+  async function confirmReleaseSlot() {
+    if (!releaseTarget) return;
+    setReleaseBusy(true);
     setError(null);
     setSuccess(null);
     try {
-      await vehicleService.unassignSlot(vehicle.id);
+      if (residentMode) await vehicleService.residentUnassignSlot(releaseTarget.id);
+      else await vehicleService.unassignSlot(releaseTarget.id);
       setSuccess(V.slotReleased);
+      setReleaseTarget(null);
       await reload();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setReleaseBusy(false);
     }
   }
 
@@ -392,13 +460,39 @@ export default function VehiclePage() {
     }
   }
 
-  // UX-4 (Mẫu B): chi tiết xe ngay trong trang — Tổng quan · Bãi đỗ · Danger zone.
+  const releaseModal = (
+    <Modal
+      open={releaseTarget !== null}
+      title={V.releaseSlotConfirmTitle}
+      onCancel={() => setReleaseTarget(null)}
+      footer={null}
+      destroyOnHidden
+    >
+      <Typography.Text style={{ display: 'block', marginBottom: 16 }}>
+        {V.releaseSlotConfirmBody.replace('{code}', releaseTarget?.parkingSlotCode ?? '')}
+      </Typography.Text>
+      <Flex gap={8}>
+        <Button danger type="primary" loading={releaseBusy} disabled={releaseBusy} onClick={() => void confirmReleaseSlot()}>
+          {V.releaseParkingSlot}
+        </Button>
+        <Button onClick={() => setReleaseTarget(null)} htmlType="button">{t.common.cancel}</Button>
+      </Flex>
+    </Modal>
+  );
+
+  // Chi tiết xe mở Drawer ngay tại chỗ bấm — Tổng quan · Chỗ đỗ xe · Ngừng gửi/Hủy đăng ký.
   function vehicleDetail() {
     if (!detailRow) return null;
     const row = detailRow;
     return (
-      <Card style={{ marginBottom: 18 }}>
-        <Typography.Title level={2} style={{ marginTop: 0 }}>{V.vehicleTitle.replace('{plate}', row.licensePlate)}</Typography.Title>
+      <Drawer
+        title={V.vehicleTitle.replace('{plate}', row.licensePlate)}
+        placement="right"
+        size={720}
+        open={detailVehicle !== null}
+        onClose={() => setDetailVehicle(null)}
+        destroyOnHidden
+      >
         <Tabs
           items={[
             {
@@ -411,13 +505,14 @@ export default function VehiclePage() {
                   items={[
                     { key: 'plate', label: V.licensePlate, children: row.licensePlate },
                     { key: 'type', label: t.common.type, children: vehicleTypeLabel(row.type) },
-                    { key: 'householdId', label: V.householdIdField, children: row.householdId },
-                    { key: 'apartment', label: t.common.apartment, children: row.apartmentNumber ?? '—' },
-                    { key: 'head', label: V.headOfHousehold, children: row.householdHeadName ?? '—' },
+                    {
+                      key: 'household', label: V.householdIdField,
+                      children: `${row.apartmentNumber ?? '—'} · ${row.householdHeadName ?? '—'}${row.householdEnded ? V.householdEndedMark : ''}`,
+                    },
                     { key: 'registered', label: V.registered, children: row.registeredDate ?? '—' },
                     { key: 'status', label: t.common.status, children: vehicleStatusLabel(row.status) || '—' },
-                    { key: 'slot', label: V.parkingSlotTab, children: row.parkingSlotCode ?? (row.parkingSlotId ? `#${row.parkingSlotId}` : V.noSlot) },
-                    ...(residentMode ? [] : [{ key: 'active', label: V.activeCol, children: row.isActive ? t.common.yes : t.common.no }]),
+                    { key: 'statusChangedAt', label: statusChangedLabel(row.status), children: formatDateTime(row.statusChangedAt) },
+                    { key: 'slot', label: V.parkingSlotTab, children: row.parkingSlotCode ?? V.noSlotAssigned },
                   ]}
                 />
               ),
@@ -430,8 +525,12 @@ export default function VehiclePage() {
                     {row.parkingSlotCode ? V.currentSlot.replace('{code}', row.parkingSlotCode) : V.noSlotAssigned}
                   </Typography.Text>
                   <div style={{ marginTop: 12 }}>
-                    {row.parkingSlotId ? (
-                      <Button onClick={() => void (residentMode ? onResidentUnassignSlot(row) : onUnassignSlot(row))} htmlType='button' size='small'>
+                    {row.status !== 'SENDING' ? (
+                      <Typography.Text type="secondary">
+                        {row.status === 'PENDING_VERIFICATION' ? V.pendingVerifyHint : V.stoppedNoAssignHint}
+                      </Typography.Text>
+                    ) : row.parkingSlotId ? (
+                      <Button onClick={() => setReleaseTarget(row)} htmlType='button' size='small'>
                         {V.releaseParkingSlot}
                       </Button>
                     ) : (
@@ -455,40 +554,72 @@ export default function VehiclePage() {
               children: residentMode ? (
                 <>
                   {row.status === 'PENDING_VERIFICATION' && (
-                    <Button onClick={() => setResidentAction({ mode: 'cancel', vehicle: row, reason: '' })} htmlType='button' danger>
-                      {V.cancelMyRegistration}
-                    </Button>
+                    <div style={{ marginBottom: 16 }}>
+                      <Typography.Paragraph>{V.cancelRegistrationHint}</Typography.Paragraph>
+                      <Button onClick={() => setResidentAction({ mode: 'cancel', vehicle: row, reason: '' })} htmlType='button' danger>
+                        {V.cancelMyRegistration}
+                      </Button>
+                    </div>
                   )}
                   {row.status === 'SENDING' && (
-                    <Button onClick={() => setResidentAction({ mode: 'stop', vehicle: row, reason: '' })} htmlType='button' danger>
-                      {V.stopSending}
-                    </Button>
+                    <div>
+                      <Typography.Paragraph>{V.stopSendingHint}</Typography.Paragraph>
+                      <Button onClick={() => setResidentAction({ mode: 'stop', vehicle: row, reason: '' })} htmlType='button' danger>
+                        {V.stopSending}
+                      </Button>
+                    </div>
                   )}
                   {row.status !== 'PENDING_VERIFICATION' && row.status !== 'SENDING' && (
-                    <Typography.Text type='secondary'>{V.noActions}</Typography.Text>
+                    <Typography.Text type='secondary'>
+                      {row.status === 'STOPPED' ? V.vehicleStoppedTerminal : V.vehicleCancelledTerminal}
+                    </Typography.Text>
                   )}
                 </>
               ) : (
                 <>
+                  {row.status === 'PENDING_VERIFICATION' && (
+                    <div>
+                      <Typography.Paragraph>{V.pendingVerifyHint}</Typography.Paragraph>
+                      <Button onClick={() => setVehicleAction({ mode: 'verify', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' type='primary'>
+                        {V.verify}
+                      </Button>
+                    </div>
+                  )}
                   {row.status === 'SENDING' && (
                     <>
-                      <Button onClick={() => setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' danger>
-                        {V.stopSending}
-                      </Button>{' '}
-                      <Button onClick={() => setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' danger>
-                        {V.cancelRegistration}
-                      </Button>
+                      <div style={{ marginBottom: 16 }}>
+                        <Typography.Paragraph>{V.stopSendingHint}</Typography.Paragraph>
+                        <Button onClick={() => setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' })} htmlType='button' danger>
+                          {V.stopSending}
+                        </Button>
+                      </div>
+                      <Divider />
+                      <div>
+                        <Typography.Paragraph>
+                          {row.hasFeeItems ? V.cancelWithFeeHint : V.cancelRegistrationHint}
+                        </Typography.Paragraph>
+                        <Button
+                          disabled={row.hasFeeItems === true}
+                          onClick={() => setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' })}
+                          htmlType='button'
+                          danger
+                        >
+                          {V.cancelRegistration}
+                        </Button>
+                      </div>
                     </>
                   )}
-                  {row.status !== 'SENDING' && (
-                    <Typography.Text type='secondary'>{V.noActions}</Typography.Text>
+                  {(row.status === 'STOPPED' || row.status === 'CANCELLED') && (
+                    <Typography.Text type='secondary'>
+                      {row.status === 'STOPPED' ? V.vehicleStoppedTerminal : V.vehicleCancelledTerminal}
+                    </Typography.Text>
                   )}
                 </>
               ),
             },
           ]}
         />
-      </Card>
+      </Drawer>
     );
   }
 
@@ -517,21 +648,6 @@ export default function VehiclePage() {
             marginBottom: 14
           }}
           title={success}></Alert>}
-        {plateWarning && (
-          <Alert
-            role="alert"
-            type='error'
-            showIcon
-            style={{
-              marginBottom: 14
-            }}
-            title={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
-                {V.continueWithPlate}
-              </Button>{' '}<Button
-                onClick={() => { setPlateWarning(null); setResidentPending(null); }}
-                htmlType='button'>{t.common.cancel}
-              </Button></>}></Alert>
-        )}
         <Drawer
           title={residentEditingId === null ? V.registerMyVehicle : V.editPendingVehicle}
           placement="right"
@@ -552,6 +668,21 @@ export default function VehiclePage() {
               marginBottom: 14
             }}
             title={error}></Alert>}
+          {plateWarning && (
+            <Alert
+              role="alert"
+              type="warning"
+              showIcon
+              style={{ marginBottom: 14 }}
+              title={V.plateWarningText}
+              action={(
+                <Flex gap={8}>
+                  <Button onClick={onConfirmPlateWarning} htmlType="button" type="primary">{V.continueWithPlate}</Button>
+                  <Button onClick={() => { setPlateWarning(null); setResidentPending(null); }} htmlType="button">{t.common.cancel}</Button>
+                </Flex>
+              )}
+            />
+          )}
           <Form layout="vertical" onFinish={() => void saveResident()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -559,16 +690,13 @@ export default function VehiclePage() {
             alignItems: 'end'
           }}>
             <Field label={V.householdIdField}>
-              <Input
-                type="number" value={residentForm.householdId || ''}
-                onChange={(e) => setResidentForm({ ...residentForm, householdId: Number(e.target.value) })}
-                required
-              />
+              <Input value={residentHouseholdLabel || (residentForm.householdId ? `#${residentForm.householdId}` : '—')} disabled />
             </Field>
-            <Field label={V.licensePlate}>
+            <Field label={V.licensePlate} error={residentPlateError ?? undefined}>
               <Input
+                maxLength={20}
                 value={residentForm.licensePlate}
-                onChange={(e) => setResidentForm({ ...residentForm, licensePlate: e.target.value })}
+                onChange={(e) => { setResidentForm({ ...residentForm, licensePlate: e.target.value }); setResidentPlateError(null); }}
                 required
               />
             </Field>
@@ -591,6 +719,9 @@ export default function VehiclePage() {
             footer={null}
             destroyOnHidden>
 
+            <Typography.Text style={{ display: 'block', marginBottom: 12 }}>
+              {residentAction.mode === 'cancel' ? V.cancelRegistrationHint : V.stopSendingHint}
+            </Typography.Text>
             <Form name="submitResidentAction" layout="vertical" onFinish={() => void submitResidentAction()} style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -606,7 +737,7 @@ export default function VehiclePage() {
                   <Input maxLength={500} value={residentAction.reason} onChange={(e) => setResidentAction({ ...residentAction, reason: e.target.value })} />
                 </Field>
               )}
-              <Button htmlType='submit' type='primary'>
+              <Button htmlType='submit' danger>
                 {residentAction.mode === 'cancel' ? V.confirmCancellation : V.confirmStopSending}
               </Button>
               <Button onClick={() => setResidentAction(null)} htmlType='button'>{t.common.cancel}</Button>
@@ -622,7 +753,7 @@ export default function VehiclePage() {
             footer={null}
             destroyOnHidden>
 
-            <Typography.Text type='secondary'>
+            <Typography.Text type='secondary' style={{ display: 'block', marginBottom: 12 }}>
               {V.slotListHint}
             </Typography.Text>
             <Form name="onResidentAssignSlot" layout="vertical" onFinish={() => void onResidentAssignSlot()} style={{
@@ -632,13 +763,20 @@ export default function VehiclePage() {
               alignItems: 'end'
             }}>
               <Field label={V.parkingSlotId}>
-                <Input
-                  type="number" value={residentAssignTarget.slotId}
+                <AppSelect
+                  value={residentAssignTarget.slotId || undefined}
+                  placeholder={V.selectFreeSlot}
                   onChange={(e) => setResidentAssignTarget({ ...residentAssignTarget, slotId: e.target.value })}
                   required
-                />
+                >
+                  {slots.map((slot) => (
+                    <option key={slot.id} value={slot.id}>
+                      {slot.code}{slot.area ? ` - ${slot.area}` : ''}{slot.description ? ` - ${slot.description}` : ''}
+                    </option>
+                  ))}
+                </AppSelect>
               </Field>
-              <Button htmlType='submit' type='primary'>{V.confirmAssignSlot}</Button>
+              <Button htmlType='submit' type='primary' disabled={!residentAssignTarget.slotId}>{V.confirmAssignSlot}</Button>
               <Button onClick={() => setResidentAssignTarget(null)} htmlType='button'>{t.common.cancel}</Button>
             </Form>
           </Modal>
@@ -647,17 +785,32 @@ export default function VehiclePage() {
         <Card style={{
           marginBottom: 18
         }}>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
-            <Field label={V.searchByPlate}>
-              <Input value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder={V.plateKeyword} />
-            </Field>
-            <Button onClick={() => void reload()} htmlType='button' type='primary'>{t.common.search}</Button>
-          </div>
+          <Flex gap={12} align="flex-end" wrap="wrap">
+            <div style={{ minWidth: 180 }}>
+              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{V.searchByPlate}</Typography.Text>
+              <Input aria-label={V.searchByPlate} value={plateKeyword} onChange={(e) => setPlateKeyword(e.target.value)} placeholder={V.plateKeyword} status={filterPlateError ? 'error' : undefined} />
+              {filterPlateError && <Typography.Text type="danger" style={{ display: 'block', fontSize: 12 }}>{filterPlateError}</Typography.Text>}
+            </div>
+            <div style={{ minWidth: 160 }}>
+              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{V.filterType}</Typography.Text>
+              <AppSelect aria-label={V.filterType} value={residentTypeFilter} onChange={(e) => setResidentTypeFilter(e.target.value)}>
+                <option value="">{V.allTypes}</option>
+                {VEHICLE_TYPES.map((vt) => <option key={vt} value={vt}>{vehicleTypeLabel(vt)}</option>)}
+              </AppSelect>
+            </div>
+            <div style={{ minWidth: 180 }}>
+              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{V.filterStatus}</Typography.Text>
+              <AppSelect aria-label={V.filterStatus} value={residentStatusFilter} onChange={(e) => setResidentStatusFilter(e.target.value)}>
+                <option value="">{V.allStatuses}</option>
+                <option value="PENDING_VERIFICATION">{V.pendingVerification}</option>
+                <option value="SENDING">{V.sending}</option>
+                <option value="STOPPED">{V.stopped}</option>
+                <option value="CANCELLED">{V.cancelled}</option>
+              </AppSelect>
+            </div>
+            <Button onClick={applyResidentFilters} htmlType='button' type='primary'>{t.common.search}</Button>
+            <Button onClick={clearResidentFilters} htmlType='button'>{t.common.clear}</Button>
+          </Flex>
         </Card>
         <Card style={{
           marginBottom: 18
@@ -668,7 +821,7 @@ export default function VehiclePage() {
               { key: 'type', label: t.common.type, render: (r) => vehicleTypeLabel(r.type) },
               { key: 'registeredDate', label: V.registered },
               { key: 'status', label: t.common.status, render: (r) => vehicleStatusLabel(r.status) },
-              { key: 'parkingSlotCode', label: V.parkingSlotTab, render: (r) => r.parkingSlotCode ?? '' },
+              { key: 'parkingSlotCode', label: V.parkingSlotTab, render: (r) => r.parkingSlotCode ?? V.noSlotAssigned },
             ]}
             rows={items}
             extraActions={(row) => {
@@ -697,7 +850,7 @@ export default function VehiclePage() {
                           if (key === 'cancel') setResidentAction({ mode: 'cancel', vehicle: row, reason: '' });
                           else if (key === 'stop') setResidentAction({ mode: 'stop', vehicle: row, reason: '' });
                           else if (key === 'assign-slot') setResidentAssignTarget({ vehicle: row, slotId: '' });
-                          else if (key === 'release-slot') void onResidentUnassignSlot(row);
+                          else if (key === 'release-slot') setReleaseTarget(row);
                         },
                       }}
                       trigger={['click']}
@@ -711,6 +864,7 @@ export default function VehiclePage() {
           />
         </Card>
         {vehicleDetail()}
+        {releaseModal}
       </div>
     );
   }
@@ -739,21 +893,7 @@ export default function VehiclePage() {
           marginBottom: 14
         }}
         title={success}></Alert>}
-      {plateWarning && (
-        <Alert
-          role="alert"
-          type='error'
-          showIcon
-          style={{
-            marginBottom: 14
-          }}
-          title={<><p>{plateWarning}</p><Button onClick={onConfirmPlateWarning} htmlType='button' type='primary'>
-              {V.continueWithPlate}
-            </Button>{' '}<Button
-              onClick={() => { setPlateWarning(null); setPendingPlateConfirm(null); }}
-              htmlType='button'>{t.common.cancel}
-            </Button></>}></Alert>
-      )}
+      {/* Cảnh báo biển lịch sử nằm trong Drawer (PT-13) */}
       <Drawer
         title={editingId === null ? V.registerVehicleTitle : V.editVehicleTitle}
         placement="right"
@@ -774,6 +914,21 @@ export default function VehiclePage() {
             marginBottom: 14
           }}
           title={error}></Alert>}
+        {plateWarning && (
+          <Alert
+            role="alert"
+            type="warning"
+            showIcon
+            style={{ marginBottom: 14 }}
+            title={V.plateWarningText}
+            action={(
+              <Flex gap={8}>
+                <Button onClick={onConfirmPlateWarning} htmlType="button" type="primary">{V.continueWithPlate}</Button>
+                <Button onClick={() => { setPlateWarning(null); setPendingPlateConfirm(null); }} htmlType="button">{t.common.cancel}</Button>
+              </Flex>
+            )}
+          />
+        )}
         <Form layout="vertical" onFinish={() => void saveVehicle()} style={{
           display: 'flex',
           flexDirection: 'column',
@@ -782,11 +937,17 @@ export default function VehiclePage() {
           <Divider>{V.vehicleDivider}</Divider>
           <Field label={t.common.household}>
             <AppSelect value={form.householdId || undefined} placeholder={V.selectHousehold} onChange={(e) => setForm({ ...form, householdId: Number(e.target.value) })} required>
-              {households.map((h) => <option key={h.id} value={h.id}>{h.householdCode}</option>)}
+              {households.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {[h.householdCode, h.apartmentNumber ?? '', h.headName ?? h.ownerName ?? '', h.status === 'ENDED' ? V.householdEndedMark.trim() : '']
+                    .filter(Boolean)
+                    .join(' · ')}
+                </option>
+              ))}
             </AppSelect>
           </Field>
-          <Field label={V.licensePlate}>
-            <Input value={form.licensePlate} onChange={(e) => setForm({ ...form, licensePlate: e.target.value })} required />
+          <Field label={V.licensePlate} error={plateError ?? undefined}>
+            <Input maxLength={20} value={form.licensePlate} onChange={(e) => { setForm({ ...form, licensePlate: e.target.value }); setPlateError(null); }} required />
           </Field>
           <Field label={t.common.type}>
             <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as VehicleRequest['type'] })}>
@@ -794,12 +955,21 @@ export default function VehiclePage() {
             </AppSelect>
           </Field>
           <Field label={V.registeredDate}>
-            <AppDatePicker value={form.registeredDate ?? ''} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
+            <AppDatePicker value={form.registeredDate ?? ''} disabled={editingId !== null} onChange={(e) => setForm({ ...form, registeredDate: e.target.value })} />
           </Field>
-          <Field label={V.parkingSlotOptional}>
-            <AppSelect value={form.parkingSlotId ?? ''} onChange={(e) => setForm({ ...form, parkingSlotId: e.target.value ? Number(e.target.value) : null })}>
+          <Field label={V.parkingSlotOptional} help={editingStatus === 'PENDING_VERIFICATION' ? V.slotLockedPendingHint : undefined}>
+            <AppSelect
+              value={form.parkingSlotId ?? ''}
+              disabled={editingStatus === 'PENDING_VERIFICATION'}
+              onChange={(e) => setForm({ ...form, parkingSlotId: e.target.value ? Number(e.target.value) : null })}
+            >
               <option value="">{V.noSlot}</option>
-              {slots.map((s) => <option key={s.id} value={s.id}>{s.code}{s.description ? ` - ${s.description}` : ''}</option>)}
+              {editingCurrentSlot && (
+                <option value={editingCurrentSlot.id}>{editingCurrentSlot.code}{V.slotCurrentMark}</option>
+              )}
+              {slots.filter((slot) => slot.id !== editingCurrentSlot?.id).map((slot) => (
+                <option key={slot.id} value={slot.id}>{slot.code}{slot.description ? ` - ${slot.description}` : ''}</option>
+              ))}
             </AppSelect>
           </Field>
         </Form>
@@ -813,6 +983,25 @@ export default function VehiclePage() {
           footer={null}
           destroyOnHidden>
 
+          {vehicleAction.mode === 'verify' && (
+            <Descriptions bordered column={1} size="small" style={{ marginBottom: 12 }}>
+              <Descriptions.Item label={V.licensePlate}>{vehicleAction.vehicle.licensePlate}</Descriptions.Item>
+              <Descriptions.Item label={t.common.type}>{vehicleTypeLabel(vehicleAction.vehicle.type)}</Descriptions.Item>
+              <Descriptions.Item label={t.common.household}>
+                {vehicleAction.vehicle.apartmentNumber ?? '—'} · {vehicleAction.vehicle.householdHeadName ?? '—'}
+                {vehicleAction.vehicle.householdEnded ? V.householdEndedMark : ''}
+              </Descriptions.Item>
+              <Descriptions.Item label={V.registered}>{formatDateDmy(vehicleAction.vehicle.registeredDate, locale) || '—'}</Descriptions.Item>
+            </Descriptions>
+          )}
+          {vehicleAction.mode === 'stop' && (
+            <Typography.Text style={{ display: 'block', marginBottom: 12 }}>{V.stopSendingHint}</Typography.Text>
+          )}
+          {vehicleAction.mode === 'cancel' && (
+            <Typography.Text style={{ display: 'block', marginBottom: 12 }}>
+              {vehicleAction.vehicle.hasFeeItems ? V.cancelWithFeeHint : V.cancelRegistrationHint}
+            </Typography.Text>
+          )}
           <Form name="submitVehicleAction" layout="vertical" onFinish={() => void submitVehicleAction()} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
@@ -845,7 +1034,7 @@ export default function VehiclePage() {
                 <Input maxLength={500} value={vehicleAction.reason} onChange={(e) => setVehicleAction({ ...vehicleAction, reason: e.target.value })} required />
               </Field>
             )}
-            <Button htmlType='submit' type='primary'>
+            <Button htmlType='submit' danger={vehicleAction.mode !== 'verify'} type={vehicleAction.mode === 'verify' ? 'primary' : undefined}>
               {vehicleAction.mode === 'verify' && V.confirmVerification}
               {vehicleAction.mode === 'stop' && V.confirmStopSending}
               {vehicleAction.mode === 'cancel' && V.confirmCancellation}
@@ -905,8 +1094,8 @@ export default function VehiclePage() {
               {VEHICLE_TYPES.map((vt) => <option key={vt} value={vt}>{vehicleTypeLabel(vt)}</option>)}
             </AppSelect>
           </Field>
-          <Field label={V.filterByPlate}>
-            <Input value={filterForm.plate} onChange={(e) => setFilterForm({ ...filterForm, plate: e.target.value })} />
+          <Field label={V.filterByPlate} error={filterPlateError ?? undefined}>
+            <Input value={filterForm.plate} onChange={(e) => { setFilterForm({ ...filterForm, plate: e.target.value }); setFilterPlateError(null); }} />
           </Field>
           <Field label={V.apartmentNumber}>
             <Input value={filterForm.apartmentNumber} onChange={(e) => setFilterForm({ ...filterForm, apartmentNumber: e.target.value })} />
@@ -914,7 +1103,19 @@ export default function VehiclePage() {
           <Field label={V.headName}>
             <Input value={filterForm.headName} onChange={(e) => setFilterForm({ ...filterForm, headName: e.target.value })} />
           </Field>
-          <Button onClick={applyFilters} htmlType='button' type='primary'>{V.searchVehicles}</Button>
+          <Button onClick={() => {
+            if (filterForm.plate.trim() && !validatePlate(filterForm.plate)) {
+              setFilterPlateError(V.plateInvalid);
+              return;
+            }
+            setFilterPlateError(null);
+            applyFilters();
+          }} htmlType='button' type='primary'>{V.searchVehicles}</Button>
+          <Button onClick={() => {
+            setFilterForm({ status: '', type: '', plate: '', apartmentNumber: '', headName: '' });
+            setAppliedFilters({});
+            setFilterPlateError(null);
+          }} htmlType='button'>{t.common.clear}</Button>
         </div>
       </Card>
       <Card style={{
@@ -924,21 +1125,30 @@ export default function VehiclePage() {
           columns={[
             { key: 'licensePlate', label: V.plate },
             { key: 'type', label: t.common.type, render: (r) => vehicleTypeLabel(r.type) },
-            { key: 'householdId', label: V.householdIdField },
-            { key: 'apartmentNumber', label: t.common.apartment, render: (r) => r.apartmentNumber ?? '' },
+            {
+              key: 'apartmentNumber', label: t.common.apartment,
+              render: (r) => `${r.apartmentNumber ?? '—'}${r.householdEnded ? V.householdEndedMark : ''}`,
+            },
             { key: 'householdHeadName', label: V.headOfHousehold, render: (r) => r.householdHeadName ?? '' },
-            { key: 'registeredDate', label: V.registered },
-            { key: 'status', label: t.common.status, render: (r) => vehicleStatusLabel(r.status) },
-            { key: 'parkingSlotCode', label: V.parkingSlotTab, render: (r) => r.parkingSlotCode ?? '' },
-            { key: 'isActive', label: V.activeCol, render: (r) => (r.isActive ? t.common.yes : t.common.no) },
+            { key: 'registeredDate', label: V.registered, render: (r) => formatDateDmy(r.registeredDate, locale) },
+            {
+              key: 'status', label: t.common.status,
+              render: (r) => (
+                <>
+                  {vehicleStatusLabel(r.status)}
+                  {r.status === 'SENDING' && r.hasFeeItems ? <Typography.Text type="secondary"> · {V.hasFeeItemsMark}</Typography.Text> : null}
+                </>
+              ),
+            },
+            { key: 'parkingSlotCode', label: V.parkingSlotTab, render: (r) => r.parkingSlotCode ?? V.noSlotAssigned },
           ]}
           rows={items}
           extraActions={(row) => {
-            const menuActions: { key: string; label: string; danger?: boolean }[] = [];
+            const menuActions: { key: string; label: string; danger?: boolean; disabled?: boolean }[] = [];
             if (row.status === 'SENDING') {
               menuActions.push(
                 { key: 'stop', label: V.stopSending, danger: true },
-                { key: 'cancel', label: V.cancelRegistration, danger: true },
+                { key: 'cancel', label: V.cancelRegistration, danger: true, disabled: row.hasFeeItems === true },
               );
               if (row.parkingSlotId) menuActions.push({ key: 'release-slot', label: V.releaseParkingSlot });
               else menuActions.push({ key: 'assign-slot', label: V.assignParkingSlot });
@@ -966,7 +1176,7 @@ export default function VehiclePage() {
                         if (key === 'stop') setVehicleAction({ mode: 'stop', vehicle: row, decision: 'approved', reason: '' });
                         else if (key === 'cancel') setVehicleAction({ mode: 'cancel', vehicle: row, decision: 'approved', reason: '' });
                         else if (key === 'assign-slot') setAssignTarget({ vehicle: row, slotId: 0 });
-                        else if (key === 'release-slot') void onUnassignSlot(row);
+                        else if (key === 'release-slot') setReleaseTarget(row);
                       },
                     }}
                     trigger={['click']}
@@ -980,6 +1190,7 @@ export default function VehiclePage() {
         />
       </Card>
       {vehicleDetail()}
+        {releaseModal}
     </div>
   );
 }

@@ -63,11 +63,17 @@ describe('ParkingSlotPage (FE-4, UC049/050)', () => {
     ));
   });
 
-  it('stops using a slot', async () => {
+  it('stops using a free slot after confirmation', async () => {
+    vi.mocked(parkingSlotService.list).mockResolvedValue([
+      { ...slot, occupied: false, currentVehicleId: null, currentVehiclePlate: null, occupancyStatus: 'EMPTY' },
+    ] as never);
     const user = userEvent.setup();
     render(<ParkingSlotPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Stop using' }));
+    const dialog = await screen.findByRole('dialog');
+    const { within } = await import('@testing-library/react');
+    await user.click(within(dialog).getByRole('button', { name: 'Stop using' }));
 
     await waitFor(() => expect(parkingSlotService.stopUsing).toHaveBeenCalledWith(5));
   });
