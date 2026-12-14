@@ -53,6 +53,8 @@ export interface AppUser {
   lastLoginAt?: string;
 }
 
+export type HouseholdStatus = 'ACTIVE' | 'ENDED';
+
 export interface Household {
   id: number;
   householdCode: string;
@@ -68,16 +70,55 @@ export interface Household {
   donations?: Donation[];
   feeCollections?: FeeCollection[];
   populationChanges?: PopulationChange[];
+  status?: HouseholdStatus;
+  endedDate?: string | null;
+  contactEmail?: string | null;
+  headName?: string | null;
+  version?: number;
 }
 
+/** UC007: tạo hộ từ căn hộ trống đã chọn kèm chủ hộ mới/hồ sơ có sẵn; trường legacy giữ optional. */
 export interface HouseholdRequest {
   householdCode?: string;
-  apartmentNumber: string;
-  areaM2: number;
-  address: string;
-  ownerName: string;
-  phoneNumber: string;
+  apartmentNumber?: string;
+  areaM2?: number;
+  address?: string;
+  ownerName?: string;
+  phoneNumber?: string;
+  apartmentId?: number;
+  headResidentId?: number;
+  headFullName?: string;
+  headDateOfBirth?: string;
+  headGender?: Gender;
+  headPhoneNumber?: string;
+  headEmail?: string;
+  contactPhoneNumber?: string;
+  contactEmail?: string;
+  moveInDate?: string;
+  moveInReason?: string;
 }
+
+export interface HouseholdMemberView {
+  resident: Resident;
+  latestChangeInHousehold?: PopulationChange | null;
+  leaveChange?: PopulationChange | null;
+}
+
+/** UC006: chi tiết hộ với nhân khẩu phân trang. */
+export interface HouseholdDetail {
+  id: number;
+  householdCode: string;
+  apartmentNumber: string;
+  status?: HouseholdStatus;
+  endedDate?: string | null;
+  headName?: string | null;
+  headIsCurrent?: boolean;
+  contactPhoneNumber?: string | null;
+  contactEmail?: string | null;
+  members: Page<HouseholdMemberView>;
+}
+
+export type ResidencyStatus = 'PERMANENT' | 'TEMPORARY_RESIDENCE' | 'TEMPORARY_ABSENCE' | 'ENDED';
 
 export interface Resident {
   id: number;
@@ -90,6 +131,13 @@ export interface Resident {
   relationshipWithOwner: RelationshipType;
   isOwner: boolean;
   createdAt?: string;
+  phoneNumber?: string | null;
+  email?: string | null;
+  residencyStatus?: ResidencyStatus;
+  expectedEndDate?: string | null;
+  apartmentNumber?: string | null;
+  householdRole?: string | null;
+  version?: number;
 }
 
 export interface ResidentRequest {
@@ -100,6 +148,78 @@ export interface ResidentRequest {
   idCardNumber?: string;
   relationshipWithOwner: RelationshipType;
   isOwner: boolean;
+  phoneNumber?: string;
+  email?: string;
+  version?: number;
+}
+
+/** UC002: chi tiết cư dân kèm khối hộ cư trú và lịch sử biến động phân trang. */
+export interface ResidentDetail {
+  resident: Resident;
+  householdId?: number | null;
+  householdCode?: string | null;
+  apartmentNumber?: string | null;
+  householdStatus?: HouseholdStatus | null;
+  householdIsCurrent?: boolean;
+  headName?: string | null;
+  householdRole?: string | null;
+  history: Page<PopulationChange>;
+}
+
+export type OwnerType = 'INDIVIDUAL' | 'ORGANIZATION';
+
+export const OWNER_TYPES: OwnerType[] = ['INDIVIDUAL', 'ORGANIZATION'];
+
+export interface Ownership {
+  id: number;
+  apartmentId?: number;
+  ownerType: OwnerType;
+  name: string;
+  phoneNumber?: string | null;
+  email?: string | null;
+  startDate: string;
+  endDate?: string | null;
+  endReason?: string | null;
+  createdBy?: string;
+  createdAt?: string;
+  effectiveEndDate?: string | null;
+  version?: number;
+}
+
+export interface Apartment {
+  id: number;
+  code?: string;
+  apartmentNumber: string;
+  floor?: number | null;
+  type?: string | null;
+  areaM2: number;
+  occupied?: boolean;
+  activeOwners?: Ownership[];
+  ownershipHistory?: Ownership[];
+  createdAt?: string;
+  currentHouseholdId?: number | null;
+  currentHeadName?: string | null;
+  currentHouseholdPhoneNumber?: string | null;
+  currentHouseholdContactEmail?: string | null;
+  version?: number;
+}
+
+/** UC011: chi tiết căn hộ với lịch sử sở hữu phân trang và khối hộ đang sinh sống. */
+export interface ApartmentDetail {
+  id: number;
+  code?: string;
+  apartmentNumber: string;
+  floor?: number | null;
+  type?: string | null;
+  areaM2: number;
+  occupied: boolean;
+  activeOwners: Ownership[];
+  ownershipHistory: Page<Ownership>;
+  createdAt?: string;
+  currentHouseholdId?: number | null;
+  currentHeadName?: string | null;
+  currentHouseholdPhoneNumber?: string | null;
+  currentHouseholdContactEmail?: string | null;
 }
 
 export interface FeeType {
@@ -496,6 +616,86 @@ export interface PopulationChange {
   sourceAddress?: string;
   isApproved: boolean;
   createdAt?: string;
+  apartmentNumber?: string | null;
+  createdBy?: string | null;
+  expectedEndDate?: string | null;
+}
+
+/** UC015: hồ sơ cư trú xem trước — khối lồng nhau căn hộ/hộ/thành viên. */
+export interface ResidencyProfile {
+  scope: string;
+  scopeLabel?: string;
+  fromDate?: string;
+  toDate?: string;
+  createdAt?: string;
+  createdBy?: string;
+  agencyName?: string | null;
+  documentNumber?: string | null;
+  apartmentCount: number;
+  householdCount: number;
+  memberRowCount: number;
+  distinctResidentCount: number;
+  apartments: ResidencyApartmentBlock[];
+}
+
+export interface ResidencyOwnerRow {
+  ownerType?: string;
+  name?: string;
+  phoneNumber?: string | null;
+  email?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  endReason?: string | null;
+  createdBy?: string | null;
+  effectiveAtEnd?: boolean;
+}
+
+export interface ResidencyChangeRow {
+  changeType?: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  reason?: string | null;
+}
+
+export interface ResidencyMemberRow {
+  residentId?: number;
+  fullName?: string;
+  birthYear?: number | null;
+  gender?: string | null;
+  phoneNumber?: string | null;
+  email?: string | null;
+  joinedAt?: string | null;
+  head?: boolean;
+  statusAtEnd?: string | null;
+  plannedEndDate?: string | null;
+  departureChange?: string | null;
+  departureDate?: string | null;
+  changes?: ResidencyChangeRow[];
+  currentTemporaryStart?: string | null;
+}
+
+export interface ResidencyHouseholdBlock {
+  householdId?: number;
+  apartmentNumber?: string | null;
+  statusAtEnd?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  headName?: string | null;
+  phoneNumber?: string | null;
+  email?: string | null;
+  members: ResidencyMemberRow[];
+}
+
+export interface ResidencyApartmentBlock {
+  apartmentId?: number;
+  code?: string | null;
+  apartmentNumber?: string | null;
+  areaM2?: number | null;
+  floor?: number | null;
+  type?: string | null;
+  statusAtEnd?: string | null;
+  owners: ResidencyOwnerRow[];
+  households: ResidencyHouseholdBlock[];
 }
 
 export interface DonationType {

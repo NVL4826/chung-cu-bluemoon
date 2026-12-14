@@ -5,6 +5,7 @@ const LINKS: Array<[string, string]> = [
   ['/dashboard', 'Dashboard'],
   ['/households', 'Households'],
   ['/residents', 'Residents'],
+  ['/apartments', 'Apartments'],
   ['/fees', 'Fees'],
   ['/fee-batches', 'Fee Batches'],
   ['/invoices', 'Invoices'],
@@ -17,6 +18,7 @@ const LINKS: Array<[string, string]> = [
   ['/donations', 'Donations'],
   ['/donation-campaigns', 'Donation Campaigns'],
   ['/population-changes', 'Population Changes'],
+  ['/residency-profiles', 'Residency Profiles'],
   ['/users', 'Users'],
   ['/history', 'History'],
 ];
