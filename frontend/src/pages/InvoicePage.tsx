@@ -19,6 +19,7 @@ import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
+import { useAuth } from '../context/AuthContext';
 import { Alert, Button, Card, Descriptions, Input, Typography, Table, Checkbox, Modal, Tabs } from 'antd';
 const vnd = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
@@ -31,6 +32,9 @@ function formatDateTime(value: string | null | undefined): string {
 export default function InvoicePage() {
   const { t } = useLocale();
   const P = t.pages.invoices;
+  const { isAdmin, roles } = useAuth();
+  // Cư dân: xem hóa đơn của hộ mình + trả QR; ẩn thao tác quản trị và không gọi API quản trị.
+  const residentMode = !isAdmin && roles.includes('USER');
   const capabilityLabel = (capability: string): string => {
     switch (capability) {
       case 'NO_INVOICE': return P.capNoInvoice;
@@ -108,6 +112,7 @@ export default function InvoicePage() {
   }, [filterBatchId, filterHouseholdId, filterStatus]);
 
   useEffect(() => {
+    if (residentMode) return;
     let cancelled = false;
     (async () => {
       try {
@@ -125,14 +130,14 @@ export default function InvoicePage() {
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [residentMode]);
 
   useEffect(() => {
     void loadInvoices();
   }, [loadInvoices]);
 
   const loadCandidates = useCallback(async () => {
-    if (!createBatchId) {
+    if (residentMode || !createBatchId) {
       setCandidates([]);
       setBatchVersion(undefined);
       return;
@@ -365,6 +370,7 @@ export default function InvoicePage() {
         }}
         title={success}></Alert>}
 
+      {!residentMode && (
       <Card style={{
         marginBottom: 18
       }}>
@@ -419,6 +425,7 @@ export default function InvoicePage() {
           )}
         />
       </Card>
+      )}
 
       <Card style={{
         marginBottom: 18
@@ -429,6 +436,7 @@ export default function InvoicePage() {
           gap: 12,
           alignItems: 'end'
         }}>
+          {!residentMode && (
           <Field label={P.feeBatch}>
             <AppSelect value={filterBatchId} onChange={(e) => setFilterBatchId(Number(e.target.value))}>
               <option value={0}>{P.allFeeBatches}</option>
@@ -437,6 +445,8 @@ export default function InvoicePage() {
               ))}
             </AppSelect>
           </Field>
+          )}
+          {!residentMode && (
           <Field label={t.common.household}>
             <AppSelect value={filterHouseholdId} onChange={(e) => setFilterHouseholdId(Number(e.target.value))}>
               <option value={0}>{P.allHouseholds}</option>
@@ -445,6 +455,7 @@ export default function InvoicePage() {
               ))}
             </AppSelect>
           </Field>
+          )}
           <Field label={t.common.status}>
             <AppSelect value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
               <option value="">{P.allStatuses}</option>
@@ -584,12 +595,14 @@ export default function InvoicePage() {
             marginBottom: 12,
             flexWrap: 'wrap'
           }}>
+            {!residentMode && (
             <Button
               disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'} onClick={() => void recordCash()} htmlType='button'
               type='primary'
             >
               {P.recordCash}
             </Button>
+            )}
             <Button
               disabled={selectedItemIds.length === 0 || detail.status === 'CANCELLED'}
               onClick={() => void createQrForInvoice()}
@@ -626,7 +639,7 @@ export default function InvoicePage() {
                   { key: 'deadline', label: P.paymentDeadline, children: formatDateTime(qr.expiresAt) },
                 ]}
               />
-              {qr.status === 'PENDING' && (
+              {qr.status === 'PENDING' && !residentMode && (
                 <>
                   <div style={{
                     display: 'grid',
@@ -657,7 +670,7 @@ export default function InvoicePage() {
                   </div>
                 </>
               )}
-              {qr.status === 'NEEDS_PROCESSING' && (
+              {qr.status === 'NEEDS_PROCESSING' && !residentMode && (
                 <div style={{
                   display: 'flex',
                   gap: 10,
@@ -669,7 +682,7 @@ export default function InvoicePage() {
                   <Button onClick={() => void resolveQr('REFUND')} htmlType='button'>{P.resolveRefund}</Button>
                 </div>
               )}
-              {qr.status === 'NEEDS_REFUND' && (
+              {qr.status === 'NEEDS_REFUND' && !residentMode && (
                 <>
                   <div style={{
                     display: 'grid',
@@ -726,7 +739,7 @@ export default function InvoicePage() {
               key: 'c6',
 
               render: (_, payment) => <>
-                {payment.status === 'EFFECTIVE' && (
+                {payment.status === 'EFFECTIVE' && !residentMode && (
                   <Button
                     onClick={() => {
                       setCancelPaymentId(payment.id);
@@ -848,6 +861,8 @@ export default function InvoicePage() {
             }}></Table>
           {detail.householdDonations.length === 0 && <Typography.Text type='secondary'>{P.noDonations}</Typography.Text>}
 
+          {!residentMode && (
+          <>
           <Typography.Title
             level={3}
             style={{
@@ -863,11 +878,13 @@ export default function InvoicePage() {
             ]}
             rows={detail.cancelledDonationPayments}
           />
+          </>
+          )}
 
                   </>
                 ),
               },
-              ...(detail.status !== 'CANCELLED' ? [{
+              ...(detail.status !== 'CANCELLED' && !residentMode ? [{
                 key: 'danger', label: P.dangerZone,
                 children: (
                   <>

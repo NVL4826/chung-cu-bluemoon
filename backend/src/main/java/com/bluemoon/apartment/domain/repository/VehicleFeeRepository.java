@@ -17,4 +17,7 @@ public interface VehicleFeeRepository extends JpaRepository<VehicleFee, Integer>
     Page<VehicleFee> findAllByVehicleId(Integer vehicleId, Pageable pageable);
 
     Page<VehicleFee> findAllByVehicleIdAndMonthYear(Integer vehicleId, String monthYear, Pageable pageable);
+
+    /** Phí xe của một tập hợp phương tiện (danh sách của cư dân, thu hẹp theo hộ). */
+    Page<VehicleFee> findAllByVehicleIdIn(java.util.Collection<Integer> vehicleIds, Pageable pageable);
 }

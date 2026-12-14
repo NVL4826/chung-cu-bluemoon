@@ -66,12 +66,12 @@ export default function App() {
           <Route path="residency-profiles" element={<AdminRoute><ResidencyProfilePage /></AdminRoute>} />
           <Route path="fees" element={<AdminRoute><FeeManagementPage /></AdminRoute>} />
           <Route path="fee-batches" element={<AdminRoute><FeeBatchPage /></AdminRoute>} />
-          <Route path="invoices" element={<AdminRoute><InvoicePage /></AdminRoute>} />
+          <Route path="invoices" element={<InvoicePage />} />
           <Route path="fee-batch-payment-status" element={<AdminRoute><HouseholdPaymentStatusPage /></AdminRoute>} />
           <Route path="nv01-statistics" element={<AdminRoute><Nv01StatisticsPage /></AdminRoute>} />
           <Route path="utility-bills" element={<AdminRoute><UtilityBillPage /></AdminRoute>} />
           <Route path="vehicles" element={<VehiclePage />} />
-          <Route path="vehicle-fees" element={<AdminRoute><VehicleFeePage /></AdminRoute>} />
+          <Route path="vehicle-fees" element={<VehicleFeePage />} />
           <Route path="vehicle-fee-configs" element={<AdminRoute><VehicleFeeConfigPage /></AdminRoute>} />
           <Route path="donations" element={<AdminRoute><DonationPage /></AdminRoute>} />
           <Route path="resident-donations" element={<ResidentDonationPage />} />

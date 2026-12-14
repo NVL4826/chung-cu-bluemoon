@@ -8,6 +8,7 @@ import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
+import { useAuth } from '../context/AuthContext';
 import { Alert, Button, Card, Divider, Drawer, Flex, Form } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
@@ -15,6 +16,9 @@ export default function VehicleFeePage() {
   const { t } = useLocale();
   const ticketTypeLabel = (v: string): string =>
     (v === 'MONTHLY' ? t.pages.vehicleFees.monthly : v === 'DAILY' ? t.pages.vehicleFees.daily : v);
+  const { isAdmin, roles } = useAuth();
+  // Cư dân: chỉ xem phí xe của hộ mình (backend thu hẹp theo hộ); tạo/sửa/ghi nhận/gia hạn là thao tác BQT.
+  const residentMode = !isAdmin && roles.includes('USER');
   const [items, setItems] = useState<VehicleFee[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -26,10 +30,9 @@ export default function VehicleFeePage() {
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [fees, vehicleList] = await Promise.all([
-        vehicleFeeService.listAll(),
-        vehicleService.listAll(),
-      ]);
+      const [fees, vehicleList] = residentMode
+        ? await Promise.all([vehicleFeeService.listAll(), vehicleService.searchMine()])
+        : await Promise.all([vehicleFeeService.listAll(), vehicleService.listAll()]);
       setItems(fees);
       setVehicles(vehicleList);
       setForm((current) => (current.vehicleId === 0 && vehicleList[0]
@@ -97,11 +100,11 @@ export default function VehicleFeePage() {
     <div>
       <PageHeader
         title={t.menu.vehicleFees}
-        extra={
+        extra={residentMode ? undefined : (
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             {t.pages.vehicleFees.newFee}
           </Button>
-        }
+        )}
       />
       {error && !formOpen && <Alert
         type='error'
@@ -136,7 +139,7 @@ export default function VehicleFeePage() {
       }}>
         <ResourceTable
           columns={[
-            { key: 'vehicleId', label: t.pages.vehicleFees.vehicleId },
+            { key: 'vehicleId', label: t.pages.vehicleFees.vehicleId, render: (r) => vehicles.find((v) => v.id === r.vehicleId)?.licensePlate ?? String(r.vehicleId) },
             { key: 'monthYear', label: t.common.month },
             { key: 'ticketType', label: t.pages.vehicleFees.ticket, render: (r) => ticketTypeLabel(r.ticketType ?? '') },
             { key: 'amount', label: t.common.amount },
@@ -145,7 +148,7 @@ export default function VehicleFeePage() {
             { key: 'isPaid', label: t.pages.utilityBills.paid, render: (r) => (r.isPaid ? t.common.yes : t.common.no) },
           ]}
           rows={items}
-          onEdit={(row) => {
+          onEdit={residentMode ? undefined : (row) => {
             setEditingId(row.id);
             setForm({
               vehicleId: row.vehicleId, monthYear: row.monthYear ?? '',
@@ -153,7 +156,7 @@ export default function VehicleFeePage() {
             });
             setFormOpen(true);
           }}
-          onDelete={async (row) => {
+          onDelete={residentMode ? undefined : async (row) => {
             try {
               await vehicleFeeService.remove(row.id);
               await reload();
@@ -161,7 +164,7 @@ export default function VehicleFeePage() {
               setError(errorMessage(err));
             }
           }}
-          extraActions={(row) => (
+          extraActions={residentMode ? undefined : (row) => (
             <>
               {!row.isPaid && (
                 <Button

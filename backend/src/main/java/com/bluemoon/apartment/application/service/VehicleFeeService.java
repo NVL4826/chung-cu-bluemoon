@@ -14,6 +14,7 @@ import com.bluemoon.apartment.domain.repository.VehicleRepository;
 import com.bluemoon.apartment.domain.vocabulary.TicketType;
 import com.bluemoon.apartment.domain.vocabulary.VehicleType;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 
 @Service
 @Transactional
@@ -28,33 +30,65 @@ public class VehicleFeeService {
     private final VehicleFeeRepository fees;
     private final VehicleRepository vehicles;
     private final VehicleFeeConfigRepository configs;
+    private final AccountScope accountScope;
 
     public VehicleFeeService(VehicleFeeRepository fees, VehicleRepository vehicles,
                              VehicleFeeConfigRepository configs) {
+        this(fees, vehicles, configs, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public VehicleFeeService(VehicleFeeRepository fees, VehicleRepository vehicles,
+                             VehicleFeeConfigRepository configs, AccountScope accountScope) {
         this.fees = fees;
         this.vehicles = vehicles;
         this.configs = configs;
+        this.accountScope = accountScope;
+    }
+
+    /** Cư dân (USER không phải BQT): truy vấn phí xe thu hẹp về hộ của tài khoản; BQT xem mọi hộ. */
+    private boolean residentScoped() {
+        return accountScope != null && !accountScope.isAdmin();
+    }
+
+    private void requireVehicleAccess(Vehicle vehicle) {
+        if (residentScoped()) {
+            accountScope.requireHouseholdAccess(vehicle.getHousehold().getId());
+        }
     }
 
     @Transactional(readOnly = true)
     public Page<VehicleFeeResponse> listAll(Pageable pageable) {
-        return fees.findAll(pageable).map(ResponseMappers::toVehicleFeeResponse);
+        if (!residentScoped()) {
+            return fees.findAll(pageable).map(ResponseMappers::toVehicleFeeResponse);
+        }
+        List<Integer> ownVehicleIds = vehicles
+                .findAllByHouseholdId(accountScope.requireHousehold().getId())
+                .stream().map(Vehicle::getId).toList();
+        if (ownVehicleIds.isEmpty()) {
+            return new PageImpl<>(List.of(), pageable, 0);
+        }
+        return fees.findAllByVehicleIdIn(ownVehicleIds, pageable).map(ResponseMappers::toVehicleFeeResponse);
     }
 
     @Transactional(readOnly = true)
     public Page<VehicleFeeResponse> listByVehicle(Integer vehicleId, Pageable pageable) {
+        requireVehicleAccess(loadVehicle(vehicleId));
         return fees.findAllByVehicleId(vehicleId, pageable).map(ResponseMappers::toVehicleFeeResponse);
     }
 
     @Transactional(readOnly = true)
     public Page<VehicleFeeResponse> listByVehicleAndMonth(Integer vehicleId, String monthYear, Pageable pageable) {
+        requireVehicleAccess(loadVehicle(vehicleId));
         return fees.findAllByVehicleIdAndMonthYear(vehicleId, monthYear, pageable)
                 .map(ResponseMappers::toVehicleFeeResponse);
     }
 
     @Transactional(readOnly = true)
     public VehicleFeeResponse getById(Integer id) {
-        return ResponseMappers.toVehicleFeeResponse(load(id));
+        VehicleFee fee = load(id);
+        requireVehicleAccess(fee.getVehicle());
+        return ResponseMappers.toVehicleFeeResponse(fee);
     }
 
     public VehicleFeeResponse create(VehicleFeeRequest request) {

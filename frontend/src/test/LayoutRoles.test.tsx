@@ -28,16 +28,19 @@ function renderLayout(path = '/') {
 }
 
 describe('Layout role-based menu (FE-6)', () => {
-  it('resident sees only self-service links, no admin menus', () => {
+  it('resident sees self-service links incl. own billing, no admin menus', () => {
     localStorage.clear();
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
     renderLayout();
 
     expect(screen.getByRole('link', { name: 'Resident Donations' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Vehicles' })).toBeTruthy();
+    // Phần đóng tiền của cư dân: hóa đơn của hộ mình + phí phương tiện của mình.
+    expect(screen.getByRole('link', { name: 'Invoices' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Vehicle Fees' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Complaints' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Profile' })).toBeTruthy();
-    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'Invoices', 'History', 'Fee & Parking Statistics', 'Parking Slots']) {
+    for (const label of ['Dashboard', 'Users', 'Households', 'Fee Batches', 'History', 'Fee & Parking Statistics', 'Parking Slots', 'Vehicle Fee Configs', 'Utility Bills']) {
       expect(screen.queryByRole('link', { name: label })).toBeNull();
     }
   });
@@ -76,10 +79,9 @@ describe('Layout role-based menu (FE-6)', () => {
     localStorage.setItem(TOKEN_KEY, tokenWithRoles(['USER']));
     renderLayout('/profile');
 
-    for (const group of ['Vehicles', 'Donations', 'Operations', 'System']) {
+    for (const group of ['Billing', 'Vehicles', 'Donations', 'Operations', 'System']) {
       expect(screen.getAllByText(group).length).toBeGreaterThanOrEqual(1);
     }
-    expect(screen.queryByText('Billing')).toBeNull();
     expect(screen.queryByText('Statistics')).toBeNull();
     expect(screen.queryByText('Overview')).toBeNull();
   });

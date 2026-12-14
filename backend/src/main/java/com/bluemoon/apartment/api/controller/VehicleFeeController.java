@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/vehicle-fees")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class VehicleFeeController {
     private final VehicleFeeService fees;
 
@@ -30,17 +29,20 @@ public class VehicleFeeController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleFeeResponse>> create(@Valid @RequestBody VehicleFeeRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(fees.create(request)));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleFeeResponse>> update(@PathVariable Integer id,
                                                                   @Valid @RequestBody VehicleFeeRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(fees.update(id, request)));
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Integer id) {
         fees.delete(id);
         return ResponseEntity.ok(ApiResponse.ok(null));
@@ -84,16 +86,19 @@ public class VehicleFeeController {
     }
 
     @PatchMapping("/{id}/mark-as-paid")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleFeeResponse>> markPaid(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(fees.markPaid(id)));
     }
 
     @PostMapping("/day-ticket")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleFeeResponse>> createDayTicket(@Valid @RequestBody VehicleFeeRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(fees.createDayTicket(request)));
     }
 
     @PostMapping("/{id}/renew")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<VehicleFeeResponse>> renewMonthly(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(fees.renewMonthly(id)));
     }
