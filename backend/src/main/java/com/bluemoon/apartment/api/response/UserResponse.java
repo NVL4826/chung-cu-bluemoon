@@ -30,7 +30,10 @@ public record UserResponse(
         java.time.LocalDateTime lastActivatedAt,
         // C3 (UC020): loại khoá — ADMIN_LOCKED (BQT khoá) / TEMPORARY_LOCKOUT (giới hạn do sai liên tiếp)
         // / PASSWORD_INVALIDATED (vô hiệu do sai liên tiếp); null khi không bị khoá/giới hạn.
-        String lockKind) {
+        String lockKind,
+        // UC019: thông tin tự khai khi tự đăng ký để BQT đối chiếu với hồ sơ cư dân.
+        Integer declaredBirthYear,
+        String declaredApartmentNumber) {
 
     public UserResponse(String id, String username, String email, String name, Set<UserRole> roles,
                         LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime lastLoginAt,
@@ -38,6 +41,6 @@ public record UserResponse(
                         com.bluemoon.apartment.domain.vocabulary.AccountSource source,
                         Boolean mustChangePassword, String phoneNumber, Integer residentId) {
         this(id, username, email, name, roles, createdAt, updatedAt, lastLoginAt, status, source,
-                mustChangePassword, phoneNumber, residentId, null, null, null, null, null, null, null);
+                mustChangePassword, phoneNumber, residentId, null, null, null, null, null, null, null, null, null);
     }
 }

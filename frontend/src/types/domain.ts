@@ -72,6 +72,8 @@ export interface AppUser {
   version?: number;
   lastActivatedAt?: string | null;
   lockKind?: string | null;
+  declaredBirthYear?: number | null;
+  declaredApartmentNumber?: string | null;
 }
 
 /** UC018: xem trước hồ sơ cư dân trước khi tạo tài khoản (kèm đủ/không đủ điều kiện). */

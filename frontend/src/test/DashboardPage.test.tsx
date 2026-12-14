@@ -67,7 +67,7 @@ describe('DashboardPage (FE-1)', () => {
     expect(screen.getByRole('button', { name: /Manage households/ })).toBeTruthy();
   });
 
-  it('hides conditional shortcuts when there is nothing pending to process', async () => {
+  it('always shows shortcuts even when figures are zero or complete (DASH-01)', async () => {
     vi.mocked(populationChangeService.list).mockResolvedValue({
       content: [{ isApproved: true }], totalElements: 1, totalPages: 1, number: 0, size: 20,
     } as never);
@@ -82,10 +82,14 @@ describe('DashboardPage (FE-1)', () => {
     );
 
     expect(await screen.findByText('Pending population changes')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Review changes/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /View campaigns/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /View payment status/ })).toBeNull();
-    // Lối tắt quản lý hộ/cư dân vẫn hiện.
+    // DASH-01: lối tắt luôn hiện ở mọi thẻ kể cả khi không có gì chờ xử lý / đã thu đủ.
+    expect(screen.getByRole('button', { name: /Review changes/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /View campaigns/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /View payment status/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Manage households/ })).toBeTruthy();
+    // DASH-03: phần trăm giữ một chữ số thập phân.
+    expect(screen.getByText('100.0%')).toBeTruthy();
+    // DASH-02: tháng đọc được thay vì mã YYYY-MM trần.
+    expect(screen.getByText(/Collection rate in \d{2}\/\d{4}/)).toBeTruthy();
   });
 });

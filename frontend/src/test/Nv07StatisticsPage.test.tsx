@@ -61,7 +61,14 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
         householdId: 3, apartmentNumber: 'A103', headName: 'Tran Van B',
         requiredVnd: 500000, paidVnd: 500000, outstandingVnd: 0, status: 'PAID',
       }],
-      detail: null,
+      detail: {
+        householdId: 3, apartmentNumber: 'A103', headName: 'Tran Van B',
+        requiredVnd: 500000, paidVnd: 500000, outstandingVnd: 0, status: 'PAID',
+        items: [{
+          feeTypeId: 2, feeTypeName: 'Parking fee', requiredVnd: 500000, paidVnd: 500000,
+          outstandingVnd: 0, dueDate: '2026-12-10', voided: true, replaced: false,
+        }],
+      },
     } as never);
     vi.mocked(nv07StatisticsService.typeSummary).mockResolvedValue({
       viewedAt: '2026-12-14T10:00', feeBatchId: 7, feeBatchName: 'Service fee Dec 2026',
@@ -126,23 +133,32 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(nv07StatisticsService.householdQuery).toHaveBeenCalledWith(7, expect.anything());
-    expect(await screen.findByText('Tran Van B')).toBeTruthy();
-    expect(screen.getByText(/3\.000\.000|3000000/)).toBeTruthy();
+    expect((await screen.findAllByText('Tran Van B')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/3,000,000|3\.000\.000|3000000/)).length).toBeGreaterThan(0);
+    // NV07-04/06: trạng thái hộ đã dịch + nút Chi tiết trên dòng tải chi tiết từng khoản.
+    expect(screen.getByText('Paid in full')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(nv07StatisticsService.householdQuery).toHaveBeenCalledWith(7, expect.objectContaining({ householdId: 3 }));
+    expect(await screen.findByText(/Replaced \(voided\)/)).toBeTruthy();
 
-    // UX-5 (Mẫu D): tổng hợp theo loại phí + đếm hộ ở tab By fee type.
+    // Tổng hợp theo loại phí ở tab By fee type.
     await user.click(screen.getByRole('tab', { name: /By fee type/ }));
     await user.click(screen.getByRole('button', { name: 'Run type summary' }));
     expect(nv07StatisticsService.typeSummary).toHaveBeenCalledWith(7);
     expect((await screen.findAllByText('Parking fee')).length).toBeGreaterThan(0);
 
-    // Ô ngày chốt là DatePicker hiển thị MM/DD/YYYY.
-    await user.type(await screen.findByLabelText('Counts cutoff date'), '12/14/2026{enter}');
+    // NV07-01: đếm hộ là tab riêng; ngày chốt mặc định hôm nay nên xóa trước khi gõ ngày khác.
+    await user.click(screen.getByRole('tab', { name: /Households by batch/ }));
+    const cutoffInput = await screen.findByLabelText('Counts cutoff date');
+    await user.clear(cutoffInput);
+    await user.type(cutoffInput, '12/14/2026{enter}');
     await user.click(screen.getByRole('button', { name: 'Run household counts' }));
     expect(nv07StatisticsService.householdCounts).toHaveBeenCalledWith(7, '2026-12-14');
+    expect(await screen.findByText('Total households')).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: /Overdue/ }));
-    await user.click(screen.getByLabelText('Overdue only'));
-    await user.click(screen.getByRole('button', { name: 'List overdue households' }));
+    await user.click(screen.getByLabelText(/Overdue households only/));
+    await user.click(screen.getByRole('button', { name: 'List households' }));
     expect(nv07StatisticsService.overdueHouseholds).toHaveBeenCalledWith(
       7, expect.objectContaining({ overdueOnly: true }),
     );
@@ -153,7 +169,7 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     render(<Nv07StatisticsPage />);
 
     await user.click(screen.getByRole('tab', { name: /Donations/ }));
-    await user.click(screen.getByRole('button', { name: 'Load donation campaigns' }));
+    // NV07-10: danh sách đợt đóng góp tự tải khi mở tab.
     expect(await screen.findByText('Tet gifts 2026')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'View donation statistics' }));
@@ -170,7 +186,7 @@ describe('Nv07StatisticsPage (UC057-062)', () => {
     expect(nv07StatisticsService.parkingStats).toHaveBeenCalled();
     expect((await screen.findAllByText('Motorbike')).length).toBeGreaterThan(0);
 
-    await pickByLabel(user, 'Vehicle type', 'CAR');
+    await pickByLabel(user, 'Vehicle type', 'Car');
     await user.click(screen.getByRole('button', { name: 'Households by vehicle' }));
     expect(nv07StatisticsService.parkingHouseholds).toHaveBeenCalledWith('CAR');
     expect((await screen.findAllByText('Tran Van B')).length).toBeGreaterThan(0);

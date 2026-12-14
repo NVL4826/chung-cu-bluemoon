@@ -206,7 +206,7 @@ public final class ResponseMappers {
                         && user.getUsername() != null && user.getUsername().contains("~"),
                 user.getVersion(),
                 user.getActivatedAt(),
-                lockKindOf(user));
+                lockKindOf(user), user.getDeclaredBirthYear(), user.getDeclaredApartmentNumber());
     }
 
     /** C3 (UC020): phân biệt bị khoá do BQT với bị giới hạn/vô hiệu do sai liên tiếp. */

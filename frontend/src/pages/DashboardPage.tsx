@@ -8,89 +8,132 @@ import { feeCollectionService } from '../services/fee.service';
 import { fetchAllPages } from '../services/api';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
-import { Alert, Button, Card, Col, Row, Statistic } from 'antd';
+import { formatMoneyVnd, formatMonthLabel, formatPercent } from '../i18n/labels';
+import { Alert, Button, Card, Col, Row, Skeleton, Statistic, Typography } from 'antd';
 import { ArrowRightOutlined } from '@ant-design/icons';
 
 interface Stat {
+  key: string;
   label: string;
   value: string;
-  // UX-5 (Mẫu D): lối tắt sang trang xử lý, suy từ chính số liệu đã tải — không thêm API.
-  shortcutLabel?: string;
-  shortcutPath?: string;
+  shortcutLabel: string;
+  shortcutPath: string;
+  error?: boolean;
 }
 
+// Mẫu D (trang tổng quan/lối tắt): mọi thẻ luôn có lối tắt tới trang xử lý liên quan,
+// kể cả khi giá trị bằng 0 (DASH-01). Tải từng nguồn độc lập (DASH-04): một nguồn
+// lỗi chỉ làm thẻ đó báo lỗi, các thẻ còn lại vẫn hiện số.
 export default function DashboardPage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const D = t.pages.dashboard;
   const navigate = useNavigate();
-  const [stats, setStats] = useState<Stat[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [stats, setStats] = useState<Stat[] | null>(null);
+  const [loadedAt, setLoadedAt] = useState<string>('');
 
   useEffect(() => {
+    let cancelled = false;
     async function load() {
-      try {
-        const now = new Date();
-        const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const [households, residents, active, pending, feeStats] = await Promise.all([
-          householdService.list(0, 5),
-          residentService.list(0, 5),
-          donationCampaignService.listActive(),
-          fetchAllPages((page, size) => populationChangeService.list(page, size))
-            .then((changes) => changes.filter((c) => !c.isApproved)),
-          feeCollectionService.statistics(month),
-        ]);
-        setStats([
-          { label: t.menu.households, value: String(households.totalElements), shortcutLabel: t.pages.dashboard.manageHouseholds, shortcutPath: '/households' },
-          { label: t.menu.residents, value: String(residents.totalElements), shortcutLabel: t.pages.dashboard.manageResidents, shortcutPath: '/residents' },
-          {
-            label: t.pages.dashboard.activeDonationCampaigns, value: String(active.length),
-            ...(active.length > 0 ? { shortcutLabel: t.pages.dashboard.viewCampaigns, shortcutPath: '/donation-campaigns' } : {}),
-          },
-          {
-            label: t.pages.dashboard.pendingPopulationChanges, value: String(pending.length),
-            ...(pending.length > 0 ? { shortcutLabel: t.pages.dashboard.reviewChanges, shortcutPath: '/population-changes' } : {}),
-          },
-          { label: t.pages.dashboard.feesExpected.replace('{month}', month), value: `${Number(feeStats.expectedAmount ?? 0).toLocaleString('vi-VN')} ₫` },
-          { label: t.pages.dashboard.feesCollected.replace('{month}', month), value: `${Number(feeStats.collectedAmount ?? 0).toLocaleString('vi-VN')} ₫` },
-          {
-            label: t.pages.dashboard.collectionRate.replace('{month}', month), value: `${Number((feeStats.collectionRate ?? 0).toFixed(1))}%`,
-            ...((feeStats.collectionRate ?? 0) < 100
-              ? { shortcutLabel: t.pages.dashboard.viewPaymentStatus, shortcutPath: '/fee-batch-payment-status' }
-              : {}),
-          },
-        ]);
-      } catch {
-        setError(t.pages.dashboard.loadError);
-      }
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+      const monthLabel = formatMonthLabel(month);
+      const results = await Promise.allSettled([
+        householdService.list(0, 5),
+        residentService.list(0, 5),
+        donationCampaignService.listActive(),
+        fetchAllPages((page, size) => populationChangeService.list(page, size))
+          .then((changes) => changes.filter((c) => !c.isApproved)),
+        feeCollectionService.statistics(month),
+      ]);
+      if (cancelled) return;
+      const [hh, rs, act, pend, fees] = results;
+      const err = (r: PromiseSettledResult<unknown>) => r.status === 'rejected';
+      const feeStats = fees.status === 'fulfilled' ? fees.value : null;
+      const rateValue = feeStats && Number(feeStats.expectedAmount ?? 0) > 0
+        ? formatPercent(Number(feeStats.collectionRate ?? 0), locale)
+        : D.noData;
+      setStats([
+        {
+          key: 'households', label: t.menu.households,
+          value: hh.status === 'fulfilled' ? String(hh.value.totalElements) : D.noData,
+          shortcutLabel: D.manageHouseholds, shortcutPath: '/households', error: err(hh),
+        },
+        {
+          key: 'residents', label: t.menu.residents,
+          value: rs.status === 'fulfilled' ? String(rs.value.totalElements) : D.noData,
+          shortcutLabel: D.manageResidents, shortcutPath: '/residents', error: err(rs),
+        },
+        {
+          key: 'campaigns', label: D.activeDonationCampaigns,
+          value: act.status === 'fulfilled' ? String(act.value.length) : D.noData,
+          shortcutLabel: D.viewCampaigns, shortcutPath: '/donation-campaigns', error: err(act),
+        },
+        {
+          key: 'changes', label: D.pendingPopulationChanges,
+          value: pend.status === 'fulfilled' ? String(pend.value.length) : D.noData,
+          shortcutLabel: D.reviewChanges, shortcutPath: '/population-changes', error: err(pend),
+        },
+        {
+          key: 'expected', label: D.feesExpected.replace('{month}', monthLabel),
+          value: feeStats ? formatMoneyVnd(Number(feeStats.expectedAmount ?? 0), locale) : D.noData,
+          shortcutLabel: D.viewFees, shortcutPath: '/fees', error: err(fees),
+        },
+        {
+          key: 'collected', label: D.feesCollected.replace('{month}', monthLabel),
+          value: feeStats ? formatMoneyVnd(Number(feeStats.collectedAmount ?? 0), locale) : D.noData,
+          shortcutLabel: D.viewFees, shortcutPath: '/fees', error: err(fees),
+        },
+        {
+          key: 'rate', label: D.collectionRate.replace('{month}', monthLabel),
+          value: fees.status === 'fulfilled' ? rateValue : D.noData,
+          shortcutLabel: D.viewPaymentStatus, shortcutPath: '/fee-batch-payment-status', error: err(fees),
+        },
+        {
+          key: 'statistics', label: D.statisticsCard,
+          value: D.noData,
+          shortcutLabel: D.viewStatistics, shortcutPath: '/fee-parking-statistics',
+        },
+      ]);
+      setLoadedAt(`${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`);
     }
     void load();
+    return () => { cancelled = true; };
     // Nhãn thẻ số theo locale hiện tại — đổi ngôn ngữ thì tải lại để nhãn đổi theo.
-  }, [t]);
+  }, [t, locale, D]);
 
   return (
     <div>
       <PageHeader title={t.menu.dashboard} />
-      {error && <Alert
-        type='error'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={error}></Alert>}
+      {stats !== null && loadedAt && (
+        <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+          {D.dataAsAt.replace('{when}', loadedAt)}
+        </Typography.Text>
+      )}
       <Row gutter={[16, 16]}>
-        {stats.map((stat) => (
-          <Col key={stat.label} xs={24} sm={12} lg={8} xl={6}>
-            <Card>
-              <Statistic title={stat.label} value={stat.value} />
-              {stat.shortcutLabel && stat.shortcutPath && (
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<ArrowRightOutlined />}
-                  style={{ paddingInline: 0, marginTop: 8 }}
-                  onClick={() => void navigate(stat.shortcutPath!)}
-                >
-                  {stat.shortcutLabel}
-                </Button>
+        {(stats ?? Array.from({ length: 8 }, () => null)).map((stat, index) => (
+          <Col key={stat?.key ?? index} xs={24} sm={12} lg={8} xl={6}>
+            <Card style={{ height: '100%' }}>
+              {stat === null ? (
+                <Skeleton active paragraph={{ rows: 1 }} />
+              ) : (
+                <>
+                  <Statistic title={stat.label} value={stat.value} />
+                  {stat.error && (
+                    <Alert type="warning" showIcon style={{ marginTop: 8 }} title={D.cardError} />
+                  )}
+                  <div style={{ minHeight: 28, marginTop: 8 }}>
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<ArrowRightOutlined />}
+                      style={{ paddingInline: 0 }}
+                      onClick={() => void navigate(stat.shortcutPath)}
+                    >
+                      {stat.shortcutLabel}
+                    </Button>
+                  </div>
+                </>
               )}
             </Card>
           </Col>

@@ -150,3 +150,21 @@ export function amountInWordsVnd(amount: number): string {
   const sentence = parts.join(' ');
   return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)} đồng`;
 }
+
+/** Kỳ YYYY-MM hiển thị cho người đọc: VI "12/2026", EN "12/2026" giữ dạng số để nhất quán trang. */
+export function formatMonthLabel(period: string): string {
+  return formatPeriod(period);
+}
+
+/** Tiền VND theo locale hiện tại (NV07-15): vi-VN "1.000.000 ₫", en-US "1,000,000 ₫"; thiếu -> "—". */
+export function formatMoneyVnd(value: number | null | undefined, locale?: string): string {
+  if (value == null || Number.isNaN(value)) return '—';
+  return `${Math.round(value).toLocaleString(locale === 'en' ? 'en-US' : 'vi-VN')} ₫`;
+}
+
+/** Phần trăm một chữ số thập phân theo locale (DASH-03): vi dùng dấu phẩy, giữ ",0"/".0". */
+export function formatPercent(value: number | null | undefined, locale?: string): string {
+  if (value == null || Number.isNaN(value)) return '—';
+  const fixed = value.toFixed(1);
+  return locale === 'en' ? `${fixed}%` : `${fixed.replace('.', ',')}%`;
+}

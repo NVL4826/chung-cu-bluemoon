@@ -43,11 +43,13 @@ describe('HistoryPage details, actor and drill-down (FE-6)', () => {
     expect(await screen.findByText('householdCode: -> HH03')).toBeTruthy();
     expect(screen.getByText('admin')).toBeTruthy();
 
-    const link = screen.getByRole('link', { name: 'Open Household' });
+    const link = screen.getByRole('link', { name: 'View the Household list' });
     expect(link.getAttribute('href')).toBe('/households');
 
     await user.click(screen.getByRole('button', { name: 'View entity history' }));
     expect(historyService.listByEntity).toHaveBeenCalledWith('Household', '3');
+    // HIST-05: lịch sử đối tượng hiện trong Drawer có tiêu đề nhãn nghiệp vụ.
+    expect(await screen.findByText(/History of Household #3/)).toBeTruthy();
   });
 
   it('pages through the main list with the standard page sizes', async () => {

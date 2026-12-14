@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { userService, type UserCreateRequest } from '../services/user.service';
+import { userService } from '../services/user.service';
 import { residentService } from '../services/household.service';
 import { errorMessage } from '../services/api';
 
@@ -17,14 +17,17 @@ import { ACCOUNT_SOURCES, ACCOUNT_STATUSES, ALL_ROLES } from '../types/domain';
 import AppSelect from '../components/AppSelect';
 import Field from '../components/Field';
 import ResourceTable from '../components/ResourceTable';
+import ServerPager from '../components/ServerPager';
 import PageHeader from '../components/PageHeader';
 import { useLocale } from '../i18n/LocaleContext';
-import { Alert, Button, Card, Dropdown, Form, Input, Select, Tabs, Tag, Typography, Checkbox, Modal } from 'antd';
+import { birthYearOf } from '../i18n/labels';
+import { Alert, Button, Card, Descriptions, Drawer, Dropdown, Flex, Form, Input, Modal, Select, Tabs, Tag, Typography, Checkbox } from 'antd';
 import type { MenuProps } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
+
 type ReasonMode = 'reject' | 'lock' | 'cancel';
 
-
+const EMPTY_FILTERS = { status: '', source: '', username: '', residentName: '', apartmentNumber: '' };
 
 export default function UserManagementPage() {
   const { t } = useLocale();
@@ -38,55 +41,69 @@ export default function UserManagementPage() {
     const map: Record<string, string> = {
       PENDING_ACTIVATION: U.statusPending, ACTIVE: U.statusActive, LOCKED: U.statusLocked, CANCELLED: U.statusCancelled,
     };
-    return map[v] ?? v;
+    return map[v] ?? `${t.common.unknown} (${v})`;
   };
   const accountSourceLabel = (v: string): string =>
-    (v === 'ADMIN_CREATED' ? U.sourceAdminCreated : v === 'SELF_REGISTERED' ? U.sourceSelfRegistered : v);
+    (v === 'ADMIN_CREATED' ? U.sourceAdminCreated : v === 'SELF_REGISTERED' ? U.sourceSelfRegistered : `${t.common.unknown} (${v})`);
+  const roleLabel = (v: string): string =>
+    (v === 'SUPER_ADMIN' ? U.roleSuperAdmin : v === 'ADMIN' ? U.roleAdmin : v === 'USER' ? U.roleUser : `${t.common.unknown} (${v})`);
+  const lockKindLabel = (v: string | null | undefined): string => {
+    if (!v) return U.lockNone;
+    if (v === 'ADMIN_LOCKED') return U.lockAdminLocked;
+    if (v === 'TEMPORARY_LOCKOUT') return U.lockTemporary;
+    if (v === 'PASSWORD_INVALIDATED') return U.lockPasswordInvalidated;
+    return `${t.common.unknown} (${v})`;
+  };
+  const yesNo = (v: boolean | null | undefined): string => (v ? t.common.yes : t.common.no);
+
   // Phân tầng: chỉ SUPER_ADMIN root được cấp vai trò admin; ADMIN thường chỉ tạo/sửa tài khoản USER.
   const { isSuperAdmin } = useAuth();
   const assignableRoles = isSuperAdmin ? ALL_ROLES : ALL_ROLES.filter((r) => r === 'USER');
   const [items, setItems] = useState<AppUser[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [form, setForm] = useState<UserCreateRequest>({
-    username: '', password: '', email: '', name: '', roles: ['USER'],
-  });
-  const [filters, setFilters] = useState({
-    status: '', source: '', username: '', residentName: '', apartmentNumber: '',
-  });
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
 
   // UC018: tạo tài khoản cư dân từ hồ sơ (xem trước rồi tạo).
   const [residents, setResidents] = useState<Resident[]>([]);
   const [residentAccount, setResidentAccount] = useState({ residentId: 0, username: '' });
   const [preview, setPreview] = useState<ResidentAccountPreview | null>(null);
 
-  // UC019/UC020: kích hoạt kèm xác minh, từ chối/khoá/huỷ kèm lý do, sửa vai trò.
-  const [activating, setActivating] = useState<{
-    user: AppUser; residentId: number; identityVerified: boolean; verificationMethod: string;
-  } | null>(null);
-  const [reasonAction, setReasonAction] = useState<{
-    mode: ReasonMode; user: AppUser; reason: string;
-  } | null>(null);
+  // UC019/UC020/UC024/UC025: kích hoạt, từ chối/khoá/mở khoá/huỷ, sửa vai trò, đặt lại mật khẩu, chi tiết.
+  const [activating, setActivating] = useState<{ user: AppUser; residentId: number } | null>(null);
+  const [reasonAction, setReasonAction] = useState<{ mode: ReasonMode; user: AppUser } | null>(null);
   const [rolesEditing, setRolesEditing] = useState<{ user: AppUser; roles: UserRole[] } | null>(null);
   const [resetTarget, setResetTarget] = useState<AppUser | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AppUser | null>(null);
+  const [unlockTarget, setUnlockTarget] = useState<AppUser | null>(null);
+  const [detailUser, setDetailUser] = useState<AppUser | null>(null);
+  const [handover, setHandover] = useState<{ username: string; password: string; heading: string; statusLabel: string } | null>(null);
+  const [copied, setCopied] = useState(false);
   const [activateForm] = Form.useForm();
   const identityVerifiedWatched = Form.useWatch('identityVerified', activateForm);
+  const activatingResidentIdWatched = Form.useWatch('residentId', activateForm) as number | undefined;
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (targetPage = page, targetSize = pageSize, applied = appliedFilters) => {
     setError(null);
     try {
-      setItems(await userService.listAll({
-        ...(filters.status ? { status: filters.status as AccountStatus } : {}),
-        ...(filters.source ? { source: filters.source as AccountSource } : {}),
-        ...(filters.username.trim() ? { username: filters.username.trim() } : {}),
-        ...(filters.residentName.trim() ? { residentName: filters.residentName.trim() } : {}),
-        ...(filters.apartmentNumber.trim() ? { apartmentNumber: filters.apartmentNumber.trim() } : {}),
-      }));
+      const result = await userService.list(targetPage, targetSize, {
+        ...(applied.status ? { status: applied.status as AccountStatus } : {}),
+        ...(applied.source ? { source: applied.source as AccountSource } : {}),
+        ...(applied.username.trim() ? { username: applied.username.trim() } : {}),
+        ...(applied.residentName.trim() ? { residentName: applied.residentName.trim() } : {}),
+        ...(applied.apartmentNumber.trim() ? { apartmentNumber: applied.apartmentNumber.trim() } : {}),
+      });
+      setItems(result.content);
+      setTotal(result.totalElements);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [filters]);
+  }, [page, pageSize, appliedFilters]);
 
   const loadResidents = useCallback(async () => {
     try {
@@ -108,98 +125,85 @@ export default function UserManagementPage() {
     void loadResidents();
   }, [loadResidents]);
 
-  function toggleRole(role: UserRole) {
-    setForm((current) => ({
-      ...current,
-      roles: current.roles.includes(role)
-        ? current.roles.filter((r) => r !== role)
-        : [...current.roles, role],
-    }));
-  }
-
-  async function onSubmit(values: Omit<UserCreateRequest, 'roles'>) {
-    setError(null);
-    setSuccess(null);
-    try {
-      await userService.create({ ...values, roles: form.roles });
-      setSuccess(U.userCreated);
-      await reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  async function onSendMail(values: { to: string; subject: string; text: string; isHtml?: boolean }) {
-    setError(null);
-    setSuccess(null);
-    try {
-      await userService.sendEmail({ ...values, isHtml: Boolean(values.isHtml) });
-      setSuccess(U.emailSent);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  async function onPreviewResident() {
-    setError(null);
-    setSuccess(null);
+  // UC018 bước 3: chọn hồ sơ là hiện thông tin hồ sơ ngay (không thêm bước "Xem trước").
+  useEffect(() => {
     if (!residentAccount.residentId) {
-      setError(U.selectResidentFirst);
+      setPreview(null);
       return;
     }
-    try {
-      setPreview(await userService.residentAccountPreview(residentAccount.residentId));
-    } catch (err) {
-      setPreview(null);
-      setError(errorMessage(err));
-    }
+    let cancelled = false;
+    userService.residentAccountPreview(residentAccount.residentId)
+      .then((result) => { if (!cancelled) setPreview(result); })
+      .catch((err) => { if (!cancelled) { setPreview(null); setError(errorMessage(err)); } });
+    return () => { cancelled = true; };
+  }, [residentAccount.residentId]);
+
+  function applySearch() {
+    setAppliedFilters(filters);
+    setPage(0);
+  }
+
+  function clearSearch() {
+    setFilters(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
+    setPage(0);
   }
 
   async function onCreateResidentAccount() {
     setError(null);
     setSuccess(null);
+    setBusyAction('create-resident');
     try {
       const created = await userService.createResidentAccount({
         residentId: residentAccount.residentId,
         username: residentAccount.username.trim(),
       });
-      setSuccess(
-        U.residentCreated
-          .replace('{user}', created.user.username)
-          .replace('{password}', created.temporaryPassword),
-      );
       setPreview(null);
+      setResidentAccount({ residentId: 0, username: '' });
+      setCopied(false);
+      setHandover({
+        username: created.user.username,
+        password: created.temporaryPassword,
+        heading: U.tempHandoverTitle,
+        statusLabel: U.statusPending,
+      });
       await reload();
+      await loadResidents();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
-  async function onActivate(values: { residentId: number; identityVerified?: boolean; verificationMethod?: string }) {
+  async function onActivate(values: { residentId?: number; identityVerified?: boolean; verificationMethod?: string }) {
     if (!activating) return;
-    setError(null);
-    setSuccess(null);
+    setModalError(null);
+    setBusyAction('activate');
     try {
+      const isSelfRegistered = activating.user.source === 'SELF_REGISTERED';
       await userService.activate(activating.user.username, {
-        residentId: Number(values.residentId),
+        residentId: isSelfRegistered ? Number(values.residentId) : activating.residentId,
         identityVerified: Boolean(values.identityVerified),
-        verificationMethod: values.identityVerified ? values.verificationMethod : undefined,
+        verificationMethod: isSelfRegistered && values.identityVerified ? values.verificationMethod : undefined,
       });
       setSuccess(U.activated);
       setActivating(null);
       await reload();
     } catch (err) {
-      setError(errorMessage(err));
+      setModalError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
-  async function onReasonSubmit(values: { reason: string }) {
+  async function onReasonSubmit(values: { reason?: string }) {
     if (!reasonAction) return;
-    setError(null);
-    setSuccess(null);
+    setModalError(null);
+    setBusyAction('reason');
     try {
       const { mode, user } = reasonAction;
-      const text = values.reason.trim();
+      const text = (values.reason ?? '').trim();
       if (mode === 'reject') {
         await userService.reject(user.username, text);
         setSuccess(U.rejected);
@@ -207,63 +211,69 @@ export default function UserManagementPage() {
         await userService.lock(user.username, text);
         setSuccess(U.locked);
       } else {
-        await userService.cancel(user.username, text);
+        await userService.cancel(user.username, text || undefined);
         setSuccess(U.cancelled);
       }
       setReasonAction(null);
       await reload();
     } catch (err) {
-      setError(errorMessage(err));
+      setModalError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
-  async function onUnlock(user: AppUser) {
-    setError(null);
-    setSuccess(null);
+  async function onUnlock() {
+    if (!unlockTarget) return;
+    setModalError(null);
+    setBusyAction('unlock');
     try {
-      await userService.unlock(user.username);
+      await userService.unlock(unlockTarget.username);
       setSuccess(U.unlocked);
+      setUnlockTarget(null);
       await reload();
     } catch (err) {
-      setError(errorMessage(err));
+      setModalError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function onSaveRoles() {
     if (!rolesEditing) return;
-    setError(null);
-    setSuccess(null);
+    setModalError(null);
+    setBusyAction('roles');
     try {
       await userService.updateRoles(rolesEditing.user.username, rolesEditing.roles);
       setSuccess(U.rolesUpdated);
       setRolesEditing(null);
       await reload();
     } catch (err) {
-      setError(errorMessage(err));
+      setModalError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
-  async function doResetPassword(user: AppUser) {
-    setError(null);
-    setSuccess(null);
+  async function doResetPassword() {
+    if (!resetTarget) return;
+    setModalError(null);
+    setBusyAction('reset');
     try {
-      const reset = await userService.resetPassword(user.username, true);
-      setSuccess(U.tempPasswordFor.replace('{user}', reset.username).replace('{password}', reset.temporaryPassword));
+      const reset = await userService.resetPassword(resetTarget.username, true);
+      setResetTarget(null);
+      setCopied(false);
+      setHandover({
+        username: reset.username,
+        password: reset.temporaryPassword,
+        heading: U.handoverForReset.replace('{user}', reset.username),
+        statusLabel: resetTarget.status ? accountStatusLabel(resetTarget.status) : '—',
+      });
       await reload();
     } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  async function doDeleteUser(user: AppUser) {
-    setError(null);
-    setSuccess(null);
-    try {
-      await userService.remove(user.username);
-      setSuccess(U.userDeleted.replace('{user}', user.username));
-      await reload();
-    } catch (err) {
-      setError(errorMessage(err));
+      setModalError(errorMessage(err));
+    } finally {
+      setBusyAction(null);
     }
   }
 
@@ -277,23 +287,39 @@ export default function UserManagementPage() {
     });
   }
 
+  async function copyHandoverPassword() {
+    if (!handover) return;
+    try {
+      await navigator.clipboard.writeText(handover.password);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  const accountSummary = (user: AppUser) => (
+    <Descriptions bordered column={1} size="small" style={{ marginBottom: 12 }}>
+      <Descriptions.Item label={U.username}>{user.username}</Descriptions.Item>
+      <Descriptions.Item label={U.resident}>{user.residentFullName ?? U.noLinkedResident}</Descriptions.Item>
+      <Descriptions.Item label={U.apartment}>{user.apartmentNumber ?? '—'}</Descriptions.Item>
+      <Descriptions.Item label={U.status}>{user.status ? accountStatusLabel(user.status) : '—'}</Descriptions.Item>
+      <Descriptions.Item label={U.source}>{user.source ? accountSourceLabel(user.source) : '—'}</Descriptions.Item>
+      <Descriptions.Item label={U.mustChangePasswordCol}>{yesNo(user.mustChangePassword)}</Descriptions.Item>
+      <Descriptions.Item label={U.passwordInvalidatedCol}>{yesNo(user.passwordInvalidated)}</Descriptions.Item>
+    </Descriptions>
+  );
+
+  const activatingProfile = activating
+    ? residents.find((r) => r.id === (activating.user.source === 'SELF_REGISTERED'
+      ? (activatingResidentIdWatched ?? activating.residentId)
+      : activating.residentId))
+    : undefined;
+
   return (
     <div>
       <PageHeader title={t.menu.users} />
-      {error && <Alert
-        type='error'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={error}></Alert>}
-      {success && <Alert
-        type='success'
-        showIcon
-        style={{
-          marginBottom: 14
-        }}
-        title={success}></Alert>}
+      {error && !handover && <Alert type="error" showIcon style={{ marginBottom: 14 }} title={error} />}
+      {success && <Alert type="success" showIcon style={{ marginBottom: 14 }} title={success} />}
 
       <Tabs
         defaultActiveKey="accounts"
@@ -301,260 +327,187 @@ export default function UserManagementPage() {
           {
             key: 'accounts', label: U.accountsTab,
             children: (
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label={U.filterStatus}>
-            <AppSelect value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
-              <option value="">{U.allStatuses}</option>
-              {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{accountStatusLabel(s)}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label={U.filterSource}>
-            <AppSelect value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value })}>
-              <option value="">{U.allSources}</option>
-              {ACCOUNT_SOURCES.map((s) => <option key={s} value={s}>{accountSourceLabel(s)}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label={U.filterUsername}>
-            <Input value={filters.username} onChange={(e) => setFilters({ ...filters, username: e.target.value })} />
-          </Field>
-          <Field label={U.filterResidentName}>
-            <Input value={filters.residentName} onChange={(e) => setFilters({ ...filters, residentName: e.target.value })} />
-          </Field>
-          <Field label={U.filterApartmentNumber}>
-            <Input value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
-          </Field>
-          <Button onClick={() => void reload()} htmlType='button' type='primary'>{U.searchUsers}</Button>
-        </div>
-        <ResourceTable
-          columns={[
-            { key: 'username', label: U.username },
-            { key: 'email', label: U.email },
-            { key: 'name', label: U.name },
-            {
-              key: 'roles', label: U.roles,
-              render: (r) => (r.roles ?? []).map((role) => <Tag key={role}>{role}</Tag>),
-            },
-            { key: 'residentFullName', label: U.resident, render: (r) => r.residentFullName ?? '' },
-            { key: 'apartmentNumber', label: U.apartment, render: (r) => r.apartmentNumber ?? '' },
-            { key: 'status', label: U.status, render: (r) => (r.status ? accountStatusLabel(r.status) : '') },
-            { key: 'source', label: U.source, render: (r) => (r.source ? accountSourceLabel(r.source) : '') },
-            { key: 'lockKind', label: U.lockKind, render: (r) => r.lockKind ?? '' },
-            { key: 'lastActivatedAt', label: U.lastActivated, render: (r) => r.lastActivatedAt ?? '' },
-            { key: 'lastLoginAt', label: U.lastLogin },
-          ]}
-          rows={items}
-          extraActions={(row) => {
-            const canManagePrivileges = !row.roles?.includes('SUPER_ADMIN') || isSuperAdmin;
-            const menuItems: MenuProps['items'] = [];
-            if (row.status === 'PENDING_ACTIVATION') menuItems.push({ key: 'reject', label: U.rejectAccount, danger: true });
-            if (row.status === 'ACTIVE') menuItems.push({ key: 'lock', label: U.lockAccount, danger: true });
-            if (row.status !== 'CANCELLED') menuItems.push({ key: 'cancel', label: U.cancelAccount, danger: true });
-            if (canManagePrivileges) {
-              menuItems.push(
-                { key: 'roles', label: U.editRoles },
-                { key: 'reset', label: U.resetPassword },
-                { key: 'delete', label: t.common.delete, danger: true },
-              );
-            }
-            return (
-              <>
-                {row.status === 'PENDING_ACTIVATION' && (
-                  <Button
-                    onClick={() => setActivating({
-                      user: row, residentId: row.residentId ?? residentAccount.residentId ?? 0,
-                      identityVerified: false, verificationMethod: 'IN_PERSON',
-                    })}
-                    htmlType='button'
-                    size='small'
-                    type='primary'>
-                    {U.activateAccount}
-                  </Button>
-                )}
-                {row.status === 'LOCKED' && (
-                  <Button onClick={() => void onUnlock(row)} htmlType='button' size='small' type='primary'>
-                    {U.unlockAccount}
-                  </Button>
-                )}
-                {menuItems.length > 0 && (
-                  <Dropdown
-                    menu={{
-                      items: menuItems,
-                      onClick: ({ key }) => {
-                        if (key === 'reject') setReasonAction({ mode: 'reject', user: row, reason: '' });
-                        else if (key === 'lock') setReasonAction({ mode: 'lock', user: row, reason: '' });
-                        else if (key === 'cancel') setReasonAction({ mode: 'cancel', user: row, reason: '' });
-                        else if (key === 'roles') setRolesEditing({ user: row, roles: [...(row.roles ?? [])] });
-                        else if (key === 'reset') setResetTarget(row);
-                        else if (key === 'delete') setDeleteTarget(row);
-                      },
-                    }}
-                    trigger={['click']}
-                  >
-                    <Button size='small' htmlType='button'>{t.common.moreActions} <DownOutlined /></Button>
-                  </Dropdown>
-                )}
-              </>
-            );
-          }}
-        />
-      </Card>
-
+              <Card style={{ marginBottom: 18 }}>
+                <Flex gap={12} align="flex-end" wrap="wrap">
+                  <div style={{ minWidth: 180 }}>
+                    <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{U.filterStatus}</Typography.Text>
+                    <AppSelect aria-label={U.filterStatus} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
+                      <option value="">{U.allStatuses}</option>
+                      {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{accountStatusLabel(s)}</option>)}
+                    </AppSelect>
+                  </div>
+                  <div style={{ minWidth: 180 }}>
+                    <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{U.filterSource}</Typography.Text>
+                    <AppSelect aria-label={U.filterSource} value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value })}>
+                      <option value="">{U.allSources}</option>
+                      {ACCOUNT_SOURCES.map((s) => <option key={s} value={s}>{accountSourceLabel(s)}</option>)}
+                    </AppSelect>
+                  </div>
+                  <Field label={U.filterUsername}>
+                    <Input value={filters.username} onChange={(e) => setFilters({ ...filters, username: e.target.value })} />
+                  </Field>
+                  <Field label={U.filterResidentName}>
+                    <Input value={filters.residentName} onChange={(e) => setFilters({ ...filters, residentName: e.target.value })} />
+                  </Field>
+                  <Field label={U.filterApartmentNumber}>
+                    <Input value={filters.apartmentNumber} onChange={(e) => setFilters({ ...filters, apartmentNumber: e.target.value })} />
+                  </Field>
+                  <Button onClick={applySearch} htmlType="button" type="primary">{U.searchUsers}</Button>
+                  <Button onClick={clearSearch} htmlType="button">{t.common.clear}</Button>
+                </Flex>
+                <Typography.Text type="secondary" style={{ display: 'block', margin: '12px 0' }}>
+                  {U.totalAccounts.replace('{total}', String(total))}
+                </Typography.Text>
+                <ResourceTable
+                  pagination={false}
+                  columns={[
+                    { key: 'username', label: U.username },
+                    { key: 'name', label: U.name },
+                    {
+                      key: 'roles', label: U.roles,
+                      render: (r) => (r.roles ?? []).map((role) => <Tag key={role}>{roleLabel(role)}</Tag>),
+                    },
+                    { key: 'residentFullName', label: U.resident, render: (r) => r.residentFullName ?? '' },
+                    { key: 'apartmentNumber', label: U.apartment, render: (r) => r.apartmentNumber ?? '' },
+                    { key: 'status', label: U.status, render: (r) => (r.status ? accountStatusLabel(r.status) : '') },
+                    { key: 'source', label: U.source, render: (r) => (r.source ? accountSourceLabel(r.source) : '') },
+                    { key: 'mustChangePassword', label: U.mustChangePasswordCol, render: (r) => yesNo(r.mustChangePassword) },
+                    { key: 'passwordInvalidated', label: U.passwordInvalidatedCol, render: (r) => yesNo(r.passwordInvalidated) },
+                    { key: 'lockKind', label: U.lockKind, render: (r) => lockKindLabel(r.lockKind) },
+                  ]}
+                  rows={items}
+                  extraActions={(row) => {
+                    const canManagePrivileges = !row.roles?.includes('SUPER_ADMIN') || isSuperAdmin;
+                    const menuItems: MenuProps['items'] = [];
+                    if (row.status === 'PENDING_ACTIVATION') {
+                      menuItems.push(canManagePrivileges
+                        ? { key: 'reject', label: U.rejectAccount, danger: true }
+                        : { key: 'reject-locked', label: `${U.rejectAccount} — ${U.superAdminLockedNote}`, disabled: true });
+                    }
+                    if (row.status === 'ACTIVE') {
+                      menuItems.push(canManagePrivileges
+                        ? { key: 'lock', label: U.lockAccount, danger: true }
+                        : { key: 'lock-locked', label: `${U.lockAccount} — ${U.superAdminLockedNote}`, disabled: true });
+                    }
+                    // UC020 không áp cho tài khoản chờ kích hoạt (USER-05): chỉ Từ chối ở UC019.
+                    if (row.status !== 'CANCELLED' && row.status !== 'PENDING_ACTIVATION') {
+                      menuItems.push(canManagePrivileges
+                        ? { key: 'cancel', label: U.cancelAccount, danger: true }
+                        : { key: 'cancel-locked', label: `${U.cancelAccount} — ${U.superAdminLockedNote}`, disabled: true });
+                    }
+                    if (canManagePrivileges) {
+                      menuItems.push(
+                        { key: 'roles', label: U.editRoles },
+                        { key: 'reset', label: U.resetPassword },
+                      );
+                    } else {
+                      menuItems.push(
+                        { key: 'roles-locked', label: `${U.editRoles} — ${U.superAdminLockedNote}`, disabled: true },
+                        { key: 'reset-locked', label: `${U.resetPassword} — ${U.superAdminLockedNote}`, disabled: true },
+                      );
+                    }
+                    return (
+                      <>
+                        {row.status === 'PENDING_ACTIVATION' && (
+                          <Button
+                            onClick={() => {
+                              setModalError(null);
+                              setActivating({ user: row, residentId: row.residentId ?? 0 });
+                            }}
+                            htmlType="button"
+                            size="small"
+                            type="primary"
+                          >
+                            {U.activateAccount}
+                          </Button>
+                        )}
+                        {row.status === 'LOCKED' && (
+                          <Button
+                            onClick={() => { setModalError(null); setUnlockTarget(row); }}
+                            htmlType="button"
+                            size="small"
+                            type="primary"
+                          >
+                            {U.unlockAccount}
+                          </Button>
+                        )}
+                        <Button onClick={() => setDetailUser(row)} htmlType="button" size="small">
+                          {U.viewDetail}
+                        </Button>
+                        {menuItems.length > 0 && (
+                          <Dropdown
+                            menu={{
+                              items: menuItems,
+                              onClick: ({ key }) => {
+                                setModalError(null);
+                                if (key === 'reject') setReasonAction({ mode: 'reject', user: row });
+                                else if (key === 'lock') setReasonAction({ mode: 'lock', user: row });
+                                else if (key === 'cancel') setReasonAction({ mode: 'cancel', user: row });
+                                else if (key === 'roles') setRolesEditing({ user: row, roles: [...(row.roles ?? [])] });
+                                else if (key === 'reset') setResetTarget(row);
+                              },
+                            }}
+                            trigger={['click']}
+                          >
+                            <Button size="small" htmlType="button">{t.common.moreActions} <DownOutlined /></Button>
+                          </Dropdown>
+                        )}
+                      </>
+                    );
+                  }}
+                />
+                <ServerPager
+                  page={page}
+                  pageSize={pageSize}
+                  total={total}
+                  onChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
+                />
+              </Card>
             ),
           },
           {
             key: 'create', label: U.createAccountTab,
             children: (
-              <>
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>{U.createResidentTitle}</Typography.Title>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-          gap: 12,
-          alignItems: 'end'
-        }}>
-          <Field label={U.residentProfile}>
-            <AppSelect
-              value={residentAccount.residentId}
-              onChange={(e) => { setResidentAccount({ ...residentAccount, residentId: Number(e.target.value) }); setPreview(null); }}
-            >
-              {residents.length === 0
-                ? <option value={0} disabled>{U.noResidents}</option>
-                : residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-            </AppSelect>
-          </Field>
-          <Field label={U.residentAccountUsername}>
-            <Input
-              value={residentAccount.username}
-              onChange={(e) => setResidentAccount({ ...residentAccount, username: e.target.value })}
-            />
-          </Field>
-          <Button
-            onClick={() => void onPreviewResident()}
-            disabled={!residentAccount.residentId}
-            htmlType='button'>
-            {U.previewResident}
-          </Button>
-        </div>
-        {preview && (
-          <div>
-            <Typography.Text type='secondary'>
-              {preview.fullName} · {U.born} {preview.dateOfBirth ?? ''} · {U.ageYears.replace('{age}', String(preview.ageYears ?? ''))} ·{' '}
-              {U.apartment}: {preview.apartmentNumber ?? ''} · {t.common.household}: {preview.householdCode ?? ''} ·{' '}
-              {preview.residing ? U.currentlyResiding : U.notResiding} ·{' '}
-              {preview.eligible ? U.eligible : U.notEligible.replace('{reason}', preview.blockedReason ?? '')}
-            </Typography.Text>
-            <Form onFinish={() => void onCreateResidentAccount()}>
-              <Button disabled={!residentAccount.username.trim()} htmlType='submit' type='primary'>
-                {U.createResidentAccount}
-              </Button>
-            </Form>
-          </div>
-        )}
-      </Card>
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>{U.createUserTitle}</Typography.Title>
-        <Form
-          name="createUser"
-          layout="vertical"
-          onFinish={(v) => void onSubmit(v)}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}
-        >
-          <Form.Item label={U.username} name="username" rules={[{ required: true, message: U.username }]} style={{ marginBottom: 0 }}>
-            <Input />
-          </Form.Item>
-          <Form.Item label={U.password} name="password" rules={[{ required: true, message: U.password }]} style={{ marginBottom: 0 }}>
-            <Input.Password />
-          </Form.Item>
-          <Form.Item label={U.email} name="email" rules={[{ required: true, message: U.email }]} style={{ marginBottom: 0 }}>
-            <Input type="email" />
-          </Form.Item>
-          <Form.Item label={U.name} name="name" rules={[{ required: true, message: U.name }]} style={{ marginBottom: 0 }}>
-            <Input />
-          </Form.Item>
-          <Field label={U.roles}>
-            <div style={{
-              display: 'flex',
-              gap: 12,
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              fontSize: 14
-            }}>
-              {assignableRoles.map((role) => (
-                <Checkbox key={role} checked={form.roles.includes(role)} onChange={() => toggleRole(role)}>
-                  {role}
-                </Checkbox>
-              ))}
-            </div>
-          </Field>
-          <Button htmlType='submit' type='primary'>{U.createUser}</Button>
-        </Form>
-      </Card>
-              </>
-            ),
-          },
-          {
-            key: 'email', label: U.emailTab,
-            children: (
-      <Card style={{
-        marginBottom: 18
-      }}>
-        <Typography.Title
-          level={2}
-          style={{
-            marginTop: 0
-          }}>{U.sendEmailTitle}</Typography.Title>
-        <Form
-          name="sendMail"
-          layout="vertical"
-          onFinish={(v) => void onSendMail(v)}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}
-        >
-          <Form.Item label={U.to} name="to" rules={[{ required: true, message: U.to }]} style={{ marginBottom: 0 }}>
-            <Input type="email" />
-          </Form.Item>
-          <Form.Item label={U.subject} name="subject" rules={[{ required: true, message: U.subject }]} style={{ marginBottom: 0 }}>
-            <Input />
-          </Form.Item>
-          <Form.Item label={U.body} name="text" rules={[{ required: true, message: U.body }]} style={{ marginBottom: 0 }}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="isHtml" valuePropName="checked" style={{ marginBottom: 0 }}>
-            <Checkbox>{U.html}</Checkbox>
-          </Form.Item>
-          <Button htmlType='submit' type='primary'>{U.send}</Button>
-        </Form>
-      </Card>
+              <Card style={{ marginBottom: 18 }}>
+                <Typography.Title level={2} style={{ marginTop: 0 }}>{U.createResidentTitle}</Typography.Title>
+                <Flex gap={12} align="flex-end" wrap="wrap">
+                  <div style={{ minWidth: 240 }}>
+                    <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{U.residentProfile}</Typography.Text>
+                    <AppSelect
+                      aria-label={U.residentProfile}
+                      value={residentAccount.residentId}
+                      onChange={(e) => setResidentAccount({ ...residentAccount, residentId: Number(e.target.value) })}
+                    >
+                      {residents.length === 0
+                        ? <option value={0} disabled>{U.noResidents}</option>
+                        : residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
+                    </AppSelect>
+                  </div>
+                  <Field label={U.residentAccountUsername}>
+                    <Input
+                      value={residentAccount.username}
+                      onChange={(e) => setResidentAccount({ ...residentAccount, username: e.target.value })}
+                    />
+                  </Field>
+                  <Button
+                    onClick={() => void onCreateResidentAccount()}
+                    disabled={!residentAccount.username.trim() || !preview?.eligible}
+                    loading={busyAction === 'create-resident'}
+                    htmlType="button"
+                    type="primary"
+                  >
+                    {U.createResidentAccount}
+                  </Button>
+                </Flex>
+                {preview && (
+                  <Alert
+                    type={preview.eligible ? 'info' : 'warning'}
+                    showIcon
+                    style={{ marginTop: 16 }}
+                    title={`${preview.fullName} · ${U.born} ${preview.dateOfBirth ?? ''} · ${U.ageYears.replace('{age}', String(preview.ageYears ?? ''))} · ${U.apartment}: ${preview.apartmentNumber ?? ''} · ${t.common.household}: ${preview.householdCode ?? ''} · ${preview.residing ? U.currentlyResiding : U.notResiding} · ${preview.eligible ? U.eligible : U.notEligible.replace('{reason}', preview.blockedReason ?? '')}`}
+                  />
+                )}
+              </Card>
             ),
           },
         ]}
@@ -566,47 +519,77 @@ export default function UserManagementPage() {
           title={U.activateTitle.replace('{user}', activating.user.username)}
           onCancel={() => setActivating(null)}
           footer={null}
-          destroyOnHidden>
-
+          destroyOnHidden
+          width={640}
+        >
+          {modalError && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={modalError} />}
+          {activating.user.source === 'SELF_REGISTERED' ? (
+            <>
+              <Typography.Text style={{ display: 'block', marginBottom: 12 }}>{U.activateSelfNote}</Typography.Text>
+              <Descriptions bordered column={1} size="small" style={{ marginBottom: 12 }}>
+                <Descriptions.Item label={U.declaredName}>{activating.user.name}</Descriptions.Item>
+                <Descriptions.Item label={U.profileBirthYear}>{activatingProfile ? birthYearOf(activatingProfile.dateOfBirth) : '—'}</Descriptions.Item>
+                <Descriptions.Item label={U.declaredBirthYear}>{activating.user.declaredBirthYear ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label={U.declaredApartment}>{activating.user.declaredApartmentNumber ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label={U.profileApartment}>{activatingProfile?.apartmentNumber ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label={U.residentPhone}>{activatingProfile?.phoneNumber ?? '—'}</Descriptions.Item>
+              </Descriptions>
+            </>
+          ) : (
+            <>
+              <Typography.Text style={{ display: 'block', marginBottom: 12 }}>{U.activateAdminNote}</Typography.Text>
+              {accountSummary(activating.user)}
+            </>
+          )}
           <Form
             form={activateForm}
             name="activateAccount"
             layout="vertical"
             initialValues={{
-              residentId: activating.residentId,
-              identityVerified: activating.identityVerified,
-              verificationMethod: activating.verificationMethod,
+              residentId: activating.residentId || undefined,
+              identityVerified: false,
+              verificationMethod: 'IN_PERSON',
             }}
             onFinish={(v) => void onActivate(v)}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-              gap: 12,
-              alignItems: 'end'
-            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
           >
-            <Form.Item label={U.residentProfileForActivation} name="residentId" rules={[{ required: true, message: U.residentProfileForActivation }]} style={{ marginBottom: 0 }}>
-              <Select options={[
-                ...residents.map((r) => ({ value: r.id, label: r.fullName })),
-                ...(!residents.some((r) => r.id === activating.residentId) && activating.residentId > 0
-                  ? [{ value: activating.residentId, label: U.residentFallback.replace('{id}', String(activating.residentId)) }]
-                  : []),
-              ]} />
-            </Form.Item>
-            <Form.Item name="identityVerified" valuePropName="checked" style={{ marginBottom: 0 }}>
+            {activating.user.source === 'SELF_REGISTERED' && (
+              <Form.Item label={U.residentProfileForActivation} name="residentId" rules={[{ required: true, message: U.residentProfileForActivation }]}>
+                <Select
+                  placeholder={U.residentProfile}
+                  options={residents.map((r) => ({
+                    value: r.id,
+                    label: [r.fullName, r.apartmentNumber ?? ''].filter(Boolean).join(' · '),
+                  }))}
+                />
+              </Form.Item>
+            )}
+            <Form.Item
+              name="identityVerified"
+              valuePropName="checked"
+              rules={[{
+                validator: (_, value: boolean) => (value ? Promise.resolve() : Promise.reject(new Error(U.identityVerified))),
+              }]}
+            >
               <Checkbox>{U.identityVerified}</Checkbox>
             </Form.Item>
-            <Form.Item label={U.verificationMethod} name="verificationMethod" style={{ marginBottom: 0 }}>
-              <Select
-                disabled={!identityVerifiedWatched}
-                options={[
-                  { value: 'IN_PERSON', label: U.inPerson },
-                  { value: 'PHONE', label: U.byPhone },
-                ]}
-              />
-            </Form.Item>
-            <Button htmlType='submit' type='primary'>{U.confirmActivation}</Button>
-            <Button onClick={() => setActivating(null)} htmlType='button'>{t.common.cancel}</Button>
+            {activating.user.source === 'SELF_REGISTERED' && (
+              <Form.Item label={U.verificationMethod} name="verificationMethod">
+                <Select
+                  disabled={!identityVerifiedWatched}
+                  options={[
+                    { value: 'IN_PERSON', label: U.inPerson },
+                    { value: 'PHONE', label: U.byPhone },
+                  ]}
+                />
+              </Form.Item>
+            )}
+            <Flex gap={8}>
+              <Button htmlType="submit" type="primary" loading={busyAction === 'activate'} disabled={busyAction === 'activate'}>
+                {U.confirmActivation}
+              </Button>
+              <Button onClick={() => setActivating(null)} htmlType="button">{t.common.cancel}</Button>
+            </Flex>
           </Form>
         </Modal>
       )}
@@ -617,29 +600,54 @@ export default function UserManagementPage() {
           title={`${REASON_TITLES[reasonAction.mode]} — ${reasonAction.user.username}`}
           onCancel={() => setReasonAction(null)}
           footer={null}
-          destroyOnHidden>
-
+          destroyOnHidden
+        >
+          {modalError && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={modalError} />}
+          {accountSummary(reasonAction.user)}
           <Form
             name="reasonAction"
             layout="vertical"
             onFinish={(v) => void onReasonSubmit(v)}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-              gap: 12,
-              alignItems: 'end'
-            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
           >
-            <Form.Item label={U.accountReason} name="reason" rules={[{ required: true, message: U.accountReason }]} style={{ marginBottom: 0 }}>
-              <Input maxLength={500} />
+            <Form.Item
+              label={reasonAction.mode === 'reject' ? U.reasonRejectLabel : reasonAction.mode === 'lock' ? U.reasonLockLabel : U.reasonCancelLabel}
+              name="reason"
+              rules={reasonAction.mode === 'cancel' ? [] : [{ required: true, message: reasonAction.mode === 'reject' ? U.reasonRejectLabel : U.reasonLockLabel }]}
+            >
+              <Input.TextArea rows={4} maxLength={500} />
             </Form.Item>
-            <Button htmlType='submit' type='primary'>
-              {reasonAction.mode === 'reject' && U.confirmRejection}
-              {reasonAction.mode === 'lock' && U.confirmLock}
-              {reasonAction.mode === 'cancel' && U.confirmCancellation}
-            </Button>
-            <Button onClick={() => setReasonAction(null)} htmlType='button'>{t.common.cancel}</Button>
+            <Flex gap={8}>
+              <Button htmlType="submit" type="primary" danger={reasonAction.mode !== 'lock'} loading={busyAction === 'reason'} disabled={busyAction === 'reason'}>
+                {reasonAction.mode === 'reject' && U.confirmRejection}
+                {reasonAction.mode === 'lock' && U.confirmLock}
+                {reasonAction.mode === 'cancel' && U.confirmCancellation}
+              </Button>
+              <Button onClick={() => setReasonAction(null)} htmlType="button">{t.common.cancel}</Button>
+            </Flex>
           </Form>
+        </Modal>
+      )}
+
+      {unlockTarget && (
+        <Modal
+          open
+          title={U.unlockTitle.replace('{user}', unlockTarget.username)}
+          onCancel={() => setUnlockTarget(null)}
+          footer={null}
+          destroyOnHidden
+        >
+          {modalError && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={modalError} />}
+          {accountSummary(unlockTarget)}
+          <Typography.Text style={{ display: 'block', marginBottom: 16 }}>
+            {U.unlockBody.replace('{user}', unlockTarget.username)}
+          </Typography.Text>
+          <Flex gap={8}>
+            <Button type="primary" loading={busyAction === 'unlock'} disabled={busyAction === 'unlock'} onClick={() => void onUnlock()}>
+              {U.unlockAccount}
+            </Button>
+            <Button onClick={() => setUnlockTarget(null)} htmlType="button">{t.common.cancel}</Button>
+          </Flex>
         </Modal>
       )}
 
@@ -649,35 +657,28 @@ export default function UserManagementPage() {
           title={U.editRolesTitle.replace('{user}', rolesEditing.user.username)}
           onCancel={() => setRolesEditing(null)}
           footer={null}
-          destroyOnHidden>
-
-          <Form name="editRoles" layout="vertical" onFinish={() => void onSaveRoles()} style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: 12,
-            alignItems: 'end'
-          }}>
+          destroyOnHidden
+        >
+          {modalError && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={modalError} />}
+          {accountSummary(rolesEditing.user)}
+          <Form name="editRoles" layout="vertical" onFinish={() => void onSaveRoles()} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <Field label={U.roles}>
-              <div style={{
-                display: 'flex',
-                gap: 12,
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                fontSize: 14
-              }}>
+              <Flex gap={12} wrap="wrap" align="center">
                 {assignableRoles.map((role) => (
                   <Checkbox
                     key={role}
                     checked={rolesEditing.roles.includes(role)}
                     onChange={() => toggleEditingRole(role)}
                   >
-                    {U.rolePrefix.replace('{role}', role)}
+                    {roleLabel(role)}
                   </Checkbox>
                 ))}
-              </div>
+              </Flex>
             </Field>
-            <Button htmlType='submit' type='primary'>{U.saveRoles}</Button>
-            <Button onClick={() => setRolesEditing(null)} htmlType='button'>{t.common.cancel}</Button>
+            <Flex gap={8}>
+              <Button htmlType="submit" type="primary" loading={busyAction === 'roles'} disabled={busyAction === 'roles'}>{U.saveRoles}</Button>
+              <Button onClick={() => setRolesEditing(null)} htmlType="button">{t.common.cancel}</Button>
+            </Flex>
           </Form>
         </Modal>
       )}
@@ -686,34 +687,83 @@ export default function UserManagementPage() {
         <Modal
           open
           title={U.resetTitle.replace('{user}', resetTarget.username)}
-          onOk={() => { const u = resetTarget; setResetTarget(null); void doResetPassword(u); }}
           onCancel={() => setResetTarget(null)}
-          okText={U.confirmReset}
-          cancelText={t.common.cancel}
+          footer={null}
           destroyOnHidden
         >
-          <Typography.Text>
+          {modalError && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={modalError} />}
+          {accountSummary(resetTarget)}
+          <Typography.Text style={{ display: 'block', marginBottom: 16 }}>
             {U.resetBody.replace('{user}', resetTarget.username)}
           </Typography.Text>
+          <Flex gap={8}>
+            <Button type="primary" loading={busyAction === 'reset'} disabled={busyAction === 'reset'} onClick={() => void doResetPassword()}>
+              {U.confirmReset}
+            </Button>
+            <Button onClick={() => setResetTarget(null)} htmlType="button">{t.common.cancel}</Button>
+          </Flex>
         </Modal>
       )}
 
-      {deleteTarget && (
-        <Modal
-          open
-          title={U.deleteTitle.replace('{user}', deleteTarget.username)}
-          onOk={() => { const u = deleteTarget; setDeleteTarget(null); void doDeleteUser(u); }}
-          onCancel={() => setDeleteTarget(null)}
-          okText={U.confirmDelete}
-          okType="danger"
-          cancelText={t.common.cancel}
-          destroyOnHidden
-        >
-          <Typography.Text>{U.deleteBody.replace('{user}', deleteTarget.username)}</Typography.Text>
-        </Modal>
-      )}
+      <Drawer
+        title={detailUser ? U.detailTitle.replace('{user}', detailUser.username) : ''}
+        placement="right"
+        size={640}
+        open={detailUser !== null}
+        onClose={() => setDetailUser(null)}
+        destroyOnHidden
+      >
+        {detailUser && (
+          <Descriptions bordered column={1} size="small">
+            <Descriptions.Item label={U.username}>{detailUser.username}</Descriptions.Item>
+            <Descriptions.Item label={U.resident}>{detailUser.residentFullName ?? U.noLinkedResident}</Descriptions.Item>
+            <Descriptions.Item label={U.apartment}>{detailUser.apartmentNumber ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={U.status}>{detailUser.status ? accountStatusLabel(detailUser.status) : '—'}</Descriptions.Item>
+            <Descriptions.Item label={U.source}>{detailUser.source ? accountSourceLabel(detailUser.source) : '—'}</Descriptions.Item>
+            <Descriptions.Item label={U.mustChangePasswordCol}>{yesNo(detailUser.mustChangePassword)}</Descriptions.Item>
+            <Descriptions.Item label={U.passwordInvalidatedCol}>{yesNo(detailUser.passwordInvalidated)}</Descriptions.Item>
+            <Descriptions.Item label={U.emailWord}>{detailUser.email ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={U.phoneWord}>{detailUser.phoneNumber ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={U.roles}>
+              {(detailUser.roles ?? []).map((role) => roleLabel(role)).join(', ')}
+            </Descriptions.Item>
+            <Descriptions.Item label={U.lockKind}>{lockKindLabel(detailUser.lockKind)}</Descriptions.Item>
+            <Descriptions.Item label={U.createdAtWord}>{detailUser.createdAt ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={U.lastActivated}>{detailUser.lastActivatedAt ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label={U.lastLoginWord}>{detailUser.lastLoginAt ?? '—'}</Descriptions.Item>
+          </Descriptions>
+        )}
+      </Drawer>
 
-
+      <Modal
+        open={handover !== null}
+        title={handover?.heading ?? ''}
+        closable={false}
+        mask={{ closable: false }}
+        keyboard={false}
+        footer={null}
+        destroyOnHidden
+        width={640}
+      >
+        {handover && (
+          <>
+            <Typography.Text style={{ display: 'block', marginBottom: 12 }}>{U.tempHandoverBody}</Typography.Text>
+            <Descriptions bordered column={1} size="small" style={{ marginBottom: 12 }}>
+              <Descriptions.Item label={U.username}>{handover.username}</Descriptions.Item>
+              <Descriptions.Item label={U.status}>{handover.statusLabel}</Descriptions.Item>
+              <Descriptions.Item label={U.mustChangePasswordCol}>{t.common.yes}</Descriptions.Item>
+            </Descriptions>
+            <Typography.Text copyable={false} style={{ display: 'block', fontSize: 20, marginBottom: 16 }}>
+              {handover.password}
+            </Typography.Text>
+            {copied && <Alert type="success" showIcon style={{ marginBottom: 12 }} title={U.copied} />}
+            <Flex gap={8}>
+              <Button onClick={() => void copyHandoverPassword()} htmlType="button">{U.copyPassword}</Button>
+              <Button type="primary" onClick={() => setHandover(null)} htmlType="button">{U.recordedHandover}</Button>
+            </Flex>
+          </>
+        )}
+      </Modal>
     </div>
   );
 }
